@@ -32,6 +32,8 @@ export type EditorBridge = {
   duplicateCard: (id: string) => void;
   toggleHidden: (id: string) => void;
   removeCard: (id: string) => void;
+  /** Some words on a card were clicked into: the settings can show the controls that style them. */
+  focusText?: (cardId: string, path: readonly (string | number)[]) => void;
 };
 
 export type RenderContextValue = {

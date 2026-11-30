@@ -2,7 +2,7 @@
 
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { ChevronsLeftRight } from "lucide-react";
-import { ASPECT_RATIOS, naturalRatio, sizesFor } from "@/lib/lookbook/media";
+import { aspectRatio, naturalRatio, sizesFor } from "@/lib/lookbook/media";
 import type { BeforeAfterCard as BeforeAfterCardType } from "@/lib/lookbook/types";
 import { useEditable, useRender } from "../context";
 import { Txt } from "../EditableText";
@@ -34,7 +34,7 @@ export function BeforeAfterCard({ card }: { card: BeforeAfterCardType }) {
 function SideBySide({ card }: { card: BeforeAfterCardType }) {
   const { theme } = useRender();
   const { style } = card;
-  const ratio = ASPECT_RATIOS[style.aspect] ?? naturalRatio(card.after) ?? naturalRatio(card.before) ?? 4 / 5;
+  const ratio = aspectRatio(style.aspect) ?? naturalRatio(card.after) ?? naturalRatio(card.before) ?? 4 / 5;
   const aspect = style.aspect === "auto" ? (ratio === 1 ? "1:1" : style.aspect) : style.aspect;
   const half = sizesFor({ desktop: 0.5, mobile: 0.5, maxWidth: theme.maxWidth });
   const radius = cardRadius(style, theme);
@@ -84,7 +84,7 @@ function Slider({ card }: { card: BeforeAfterCardType }) {
     setPosition(card.start);
   }
 
-  const ratio = ASPECT_RATIOS[style.aspect] ?? naturalRatio(card.after) ?? naturalRatio(card.before) ?? 4 / 5;
+  const ratio = aspectRatio(style.aspect) ?? naturalRatio(card.after) ?? naturalRatio(card.before) ?? 4 / 5;
   const radius = cardRadius(style, theme);
   const sizes = sizesFor({ desktop: 1, mobile: 1, maxWidth: Math.min(theme.maxWidth, 780) });
 

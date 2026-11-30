@@ -1,17 +1,69 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowUp, ImagePlus, Play, Plus, RefreshCw, Trash2, X } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import {
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  Ban,
+  CaseUpper,
+  Columns2,
+  Columns3,
+  Ellipsis,
+  Expand,
+  Frame,
+  GalleryHorizontal,
+  ImagePlus,
+  Layers,
+  Link2,
+  Mail,
+  LayoutDashboard,
+  LayoutGrid,
+  List,
+  Maximize,
+  MessageCircle,
+  Minus,
+  MoveHorizontal,
+  MoveVertical,
+  Newspaper,
+  PanelBottom,
+  PanelLeft,
+  PanelRight,
+  PanelTop,
+  Phone,
+  Play,
+  Plus,
+  Quote,
+  RectangleHorizontal,
+  RectangleVertical,
+  RefreshCw,
+  Rows2,
+  Rows3,
+  Shrink,
+  Smartphone,
+  Sparkle,
+  SlidersHorizontal,
+  Square,
+  Table,
+  Type,
+  X,
+} from "lucide-react";
 import { uid } from "@/lib/lookbook/defaults";
-import { ASPECT_LABELS, thumbOf } from "@/lib/lookbook/media";
+import { ASPECT_LABELS, customShapeParts, thumbOf } from "@/lib/lookbook/media";
 import { move } from "@/lib/lookbook/edit";
+import { cn } from "@/lib/utils";
+import { useEscapeKey } from "@/lib/useEscapeKey";
 import type { ResolvedTheme } from "@/lib/lookbook/theme";
 import {
   CARD_HINTS,
   CARD_LABELS,
   MEDIA_CARDS,
   VARIANTS,
-  type Aspect,
   type CardAnimation,
   type CardStyle,
   type ContactButton,
@@ -19,10 +71,12 @@ import {
   type LookbookCard,
   type Media,
   type MediaKind,
+  type PresetAspect,
 } from "@/lib/lookbook/types";
 import type { MediaSlot } from "../context";
-import { ColorField, Field, Hint, Range, Section, Segmented, Select, TextArea, TextInput, Toggle } from "./controls";
+import { ColorField, Field, HALVES, Hint, LAYOUT_ITEM, NumberInput, Range, Section, Segmented, Select, TextArea, TextInput, Toggle } from "./controls";
 import { CARD_ICONS } from "./cardMeta";
+import { WhatsAppIcon } from "../WhatsAppIcon";
 
 type InspectorProps = {
   card: LookbookCard;
@@ -31,12 +85,70 @@ type InspectorProps = {
   pickMedia: (slot: MediaSlot, kind: MediaKind) => void;
   /** Replays this card's entrance in the preview. */
   onReplay: () => void;
+  /** Words on this card were just clicked into: which (`field`, e.g. "title") and when (`n`). */
+  reveal?: { field: string; n: number } | null;
 };
 
-const ASPECTS: Aspect[] = ["auto", "1:1", "4:5", "3:4", "2:3", "3:2", "16:9", "9:16"];
+const ASPECTS: PresetAspect[] = ["auto", "1:1", "4:5", "3:4", "2:3", "3:2", "16:9", "9:16"];
+
+/** The controls that live in the Style section, which starts folded and so is opened first. */
+const STYLE_FIELDS = ["Title colour", "Text colour"];
+/** The brief ring on a control that clicked words led to. Spelled out here so Tailwind keeps the classes. */
+const REVEAL_RING = ["ring-2", "ring-gold/70", "ring-offset-2", "ring-offset-surface", "bg-gold/[0.06]"];
+
+/**
+ * Which control (by its label) styles the words at `field` on this card: a title's colour, the
+ * hero button's target, the price switch; any other words, the card's text colour.
+ */
+function controlFor(card: LookbookCard, field: string): string {
+  if (field === "title") return "Title colour";
+  if (field === "buttonLabel" && card.type === "hero") return "Button";
+  if (field === "price" && card.type === "spotlight") return "Show the price";
+  if ((field === "rows" || field === "priceLabel") && card.type === "specs") return "Show prices";
+  return "Text colour";
+}
+
+/** The small picture beside each layout's short name, keyed "<card type>:<layout id>". */
+const VARIANT_ICONS: Record<string, ReactNode> = {
+  "hero:overlay": <Layers />,
+  "hero:split": <Columns2 />,
+  "hero:stacked": <Rows2 />,
+  "hero:framed": <Frame />,
+  "gallery:grid": <LayoutGrid />,
+  "gallery:masonry": <LayoutDashboard />,
+  "gallery:carousel": <GalleryHorizontal />,
+  "gallery:editorial": <Newspaper />,
+  "spotlight:image-left": <PanelLeft />,
+  "spotlight:image-right": <PanelRight />,
+  "spotlight:image-top": <PanelTop />,
+  "spotlight:centered": <AlignCenter />,
+  "before_after:slider": <MoveHorizontal />,
+  "before_after:side-by-side": <Columns2 />,
+  "video:full": <Maximize />,
+  "video:framed": <Frame />,
+  "video:phone": <Smartphone />,
+  "story:classic": <AlignLeft />,
+  "story:quote": <Quote />,
+  "story:columns": <Columns2 />,
+  "story:dropcap": <CaseUpper />,
+  "specs:table": <Table />,
+  "specs:list": <List />,
+  "specs:cards": <LayoutGrid />,
+  "contact:stacked": <Rows3 />,
+  "contact:inline": <Columns3 />,
+  "contact:panel": <PanelBottom />,
+  "spacer:space": <MoveVertical />,
+  "spacer:line": <Minus />,
+  "spacer:ornament": <Sparkle />,
+  "spacer:dots": <Ellipsis />,
+};
+
+
+/** "Custom" is always last and always this icon, so it reads the same wherever it appears. */
+const CUSTOM_ICON = <SlidersHorizontal />;
 
 /** Everything about the selected card that isn't typed straight onto the page. */
-export function Inspector({ card, theme, update, pickMedia, onReplay }: InspectorProps) {
+export function Inspector({ card, theme, update, pickMedia, onReplay, reveal = null }: InspectorProps) {
   const Icon = CARD_ICONS[card.type];
   const set = (patch: Partial<LookbookCard>, key?: string) => update((current) => ({ ...current, ...patch }) as LookbookCard, key && `${card.id}:${key}`);
   const setStyle = (patch: Partial<CardStyle>, key?: string) =>
@@ -44,133 +156,217 @@ export function Inspector({ card, theme, update, pickMedia, onReplay }: Inspecto
   const setAnimation = (patch: Partial<CardAnimation>, key?: string) =>
     update((current) => ({ ...current, animation: { ...current.animation, ...patch } }), key && `${card.id}:anim:${key}`);
   const { style, animation } = card;
+  const customShape = style.aspect.startsWith("custom:");
+  const [shapeW, shapeH] = customShapeParts(style.aspect);
+  // The hero overlay with a set height: its Pictures section is just Fit and Shade (no Shape).
+  const showShade = card.type === "hero" && style.variant === "overlay";
+  const shadeOnly = showShade && card.height !== "auto";
   const swatches = [theme.colors.bg, theme.colors.surface, theme.colors.text, theme.colors.heading, theme.colors.accent, "#FFFFFF", "#000000"];
 
+  // Words on the page were clicked into: show the control that styles them, opening its section,
+  // scrolling it into view and ringing it briefly so the eye lands on it.
+  const root = useRef<HTMLDivElement>(null);
+  const revealLabel = reveal ? controlFor(card, reveal.field) : null;
+  const styleSignal = revealLabel && STYLE_FIELDS.includes(revealLabel) ? reveal?.n : undefined;
+  useEffect(() => {
+    if (!reveal || !revealLabel) return;
+    // A frame for a just-opened section to draw before looking for the control in it.
+    const frame = requestAnimationFrame(() => {
+      const target = root.current?.querySelector<HTMLElement>(`[data-field="${revealLabel}"]`);
+      if (!target) return;
+      target.scrollIntoView({ block: "center", behavior: "smooth" });
+      target.classList.add(...REVEAL_RING);
+      window.setTimeout(() => target.classList.remove(...REVEAL_RING), 1400);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [reveal, revealLabel]);
+
   return (
-    <div>
-      <div className="flex items-center gap-2 border-b border-white/[0.06] px-3 py-2">
+    <div ref={root}>
+      {/* Pinned on a large screen. Below that the drawer's top strip shows the card's name instead. */}
+      <div className="sticky top-0 z-10 hidden items-center lg:flex gap-1.5 border-b border-white/[0.06] bg-surface px-3 py-2">
         <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-gold/10 text-gold">
           <Icon size={13} />
         </span>
-        <p className="min-w-0 flex-1 truncate text-[12px] font-semibold text-cream">{CARD_LABELS[card.type]}</p>
+        <p className="min-w-0 truncate text-[12px] font-semibold text-cream">{CARD_LABELS[card.type]}</p>
         <Hint text={`${CARD_HINTS[card.type]}. Click any text on the page to change it.`} />
       </div>
 
       <Section title="Layout">
-        <Segmented
-          value={style.variant}
-          options={VARIANTS[card.type].map((variant) => ({ id: variant.id, label: variant.label }))}
-          onChange={(variant) => setStyle(card.type === "hero" ? { variant, fit: variant === "overlay" ? "fill" : "whole" } : { variant })}
-          columns={VARIANTS[card.type].length > 3 ? 2 : VARIANTS[card.type].length}
-        />
+        {/* One row where there's room (the tablet and phone drawer), wrapping in the slim desktop
+            panel. Every button is the same size everywhere. */}
+        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2.5">
+        <Field label="Type" hint="How this card is arranged.">
+          <Segmented
+            stack
+            itemWidth={LAYOUT_ITEM}
+            value={style.variant}
+            options={VARIANTS[card.type].map((variant) => ({ id: variant.id, label: variant.label, icon: VARIANT_ICONS[`${card.type}:${variant.id}`] }))}
+            onChange={(variant) => setStyle(card.type === "hero" ? { variant, fit: variant === "overlay" ? "fill" : "whole" } : { variant })}
+          />
+        </Field>
         {card.type !== "spacer" && (
           <>
-            <Field label="Width">
+            <Field label="Width" hint="Full runs edge to edge. Page matches the page's width. Narrow is a reading column. Custom takes your own number of pixels.">
               <Segmented
+                stack
+                itemWidth={LAYOUT_ITEM}
                 value={style.width}
                 options={[
-                  { id: "full", label: "Edge to edge" },
-                  { id: "wide", label: "Page" },
-                  { id: "narrow", label: "Narrow" },
+                  { id: "full", label: "Full", icon: <Expand />, title: "Edge to edge" },
+                  { id: "wide", label: "Page", icon: <RectangleHorizontal />, title: "The page's width" },
+                  { id: "narrow", label: "Narrow", icon: <RectangleVertical />, title: "A narrow reading column" },
+                  { id: "custom", label: "Custom", icon: CUSTOM_ICON, title: "Your own width in pixels" },
                 ]}
                 onChange={(width) => setStyle({ width })}
               />
+              {style.width === "custom" && (
+                <NumberInput
+                  label="Card width"
+                  value={style.customWidth}
+                  min={style.customWidthUnit === "vw" ? 30 : 280}
+                  max={style.customWidthUnit === "vw" ? 100 : 2400}
+                  units={[
+                    { id: "px", title: "Pixels: the same size on every screen" },
+                    { id: "vw", title: "vw: a share of the page's width, so it scales with the screen" },
+                  ]}
+                  unit={style.customWidthUnit}
+                  // Each unit has its own sensible number to start from.
+                  onUnitChange={(unit) => setStyle({ customWidthUnit: unit as "px" | "vw", customWidth: unit === "vw" ? 80 : 900 })}
+                  onChange={(customWidth) => setStyle({ customWidth }, "customWidth")}
+                />
+              )}
             </Field>
-            <Field label="Alignment">
+            <Field label="Align" hint="Where the words sit on the card.">
               <Segmented
+                stack
+                itemWidth={LAYOUT_ITEM}
                 value={style.align}
                 options={[
-                  { id: "left", label: <AlignLeft size={14} />, title: "Left" },
-                  { id: "center", label: <AlignCenter size={14} />, title: "Centre" },
-                  { id: "right", label: <AlignRight size={14} />, title: "Right" },
+                  { id: "left", label: "Left", icon: <AlignLeft /> },
+                  { id: "center", label: "Centre", icon: <AlignCenter /> },
+                  { id: "right", label: "Right", icon: <AlignRight /> },
                 ]}
                 onChange={(align) => setStyle({ align })}
               />
             </Field>
           </>
         )}
+        </div>
       </Section>
 
       <ContentSection card={card} set={set} update={update} pickMedia={pickMedia} />
 
       {MEDIA_CARDS.includes(card.type) && (
         <Section title="Pictures">
+          {/* Side by side where there's room, as in Layout; wraps in the slim desktop panel. Fit and Shade alone
+              split the row in two equal halves. */}
+          <div
+            className={cn(
+              "gap-x-6 gap-y-2.5",
+              shadeOnly ? "grid items-start sm:grid-cols-2 lg:grid-cols-1" : "flex flex-wrap items-start justify-between"
+            )}
+          >
           <Field label="Fit" hint={style.fit === "whole" ? "Every pixel shows. Nothing is cropped." : "Fills the frame edge to edge; edges may be trimmed."}>
             <Segmented
+              stack
+              itemWidth={LAYOUT_ITEM}
               value={style.fit}
               options={[
-                { id: "whole", label: "Whole" },
-                { id: "fill", label: "Fill" },
+                { id: "whole", label: "Whole", icon: <Shrink />, title: "Whole: nothing cropped" },
+                { id: "fill", label: "Fill", icon: <Maximize />, title: "Fill: covers the frame, may trim edges" },
               ]}
               onChange={(fit) => setStyle({ fit })}
             />
           </Field>
           {!(card.type === "hero" && style.variant === "overlay" && card.height !== "auto") && (
             <Field label="Shape" hint={card.type === "gallery" && style.variant === "grid" && style.aspect === "auto" ? "Original keeps each photo whole in a square tile." : undefined}>
-              <Segmented value={style.aspect} options={ASPECTS.map((id) => ({ id, label: ASPECT_LABELS[id] }))} onChange={(aspect) => setStyle({ aspect })} columns={4} />
+              <Segmented
+                stack
+                itemWidth={LAYOUT_ITEM}
+                value={customShape ? "custom" : (style.aspect as PresetAspect)}
+                options={[
+                  ...ASPECTS.map((id) => ({ id, label: ASPECT_LABELS[id], title: id === "auto" ? "Original shape" : undefined })),
+                  { id: "custom" as const, icon: CUSTOM_ICON, title: "Your own shape" },
+                ]}
+                onChange={(next) => setStyle({ aspect: next === "custom" ? `custom:${shapeW}:${shapeH}` : next })}
+              />
+              {customShape && (
+                <div className="flex items-center gap-1.5">
+                  <NumberInput label="Shape, width" value={shapeW} min={1} max={100} onChange={(w) => setStyle({ aspect: `custom:${w}:${shapeH}` }, "shape")} />
+                  <span className="text-[11px] text-faint">:</span>
+                  <NumberInput label="Shape, height" value={shapeH} min={1} max={100} onChange={(h) => setStyle({ aspect: `custom:${shapeW}:${h}` }, "shape")} />
+                </div>
+              )}
             </Field>
           )}
           {card.type === "hero" && style.variant === "overlay" && (
             <>
-              <Field label="Shade over the picture" hint="Keeps the words readable on a bright photo.">
-                <Range value={Math.round(style.overlay * 100)} min={0} max={85} onChange={(value) => setStyle({ overlay: value / 100 }, "overlay")} format={(value) => `${value}%`} />
-              </Field>
-              <Field label="Shade colour">
-                <ColorField value={style.overlayColor} allowClear clearLabel="Black" onChange={(overlayColor) => setStyle({ overlayColor })} swatches={["#000000", "#FFFFFF", theme.colors.bg, theme.colors.accent]} />
-              </Field>
+              {/* One field: how strong the shade is, then its colour. A set width, since a slider has no buttons to size it. */}
+              <div className="w-full">
+                <Field label="Shade" hint="A tint over the picture that keeps the words readable on a bright photo: how strong it is, and its colour.">
+                  <div className="space-y-1.5">
+                    <Range value={Math.round(style.overlay * 100)} min={0} max={85} onChange={(value) => setStyle({ overlay: value / 100 }, "overlay")} format={(value) => `${value}%`} />
+                    <ColorField value={style.overlayColor} allowClear clearLabel="Black" onChange={(overlayColor) => setStyle({ overlayColor })} swatches={["#000000", "#FFFFFF", theme.colors.bg, theme.colors.accent]} />
+                  </div>
+                </Field>
+              </div>
             </>
           )}
+          </div>
         </Section>
       )}
 
-      <Section title="Style" defaultOpen={false}>
-        {card.type !== "spacer" && (
-          <Field label="Background">
-            <Segmented
-              value={style.background}
-              options={[
-                { id: "none", label: "None" },
-                { id: "surface", label: "Soft" },
-                { id: "accent", label: "Accent" },
-                { id: "custom", label: "Colour" },
-              ]}
-              onChange={(background) => setStyle({ background, bgColor: background === "custom" ? style.bgColor ?? theme.colors.surface : style.bgColor })}
-            />
-          </Field>
-        )}
-        {style.background === "custom" && (
-          <ColorField value={style.bgColor} onChange={(bgColor) => setStyle({ bgColor }, "bg")} swatches={swatches} />
-        )}
-        <Field label="Text colour">
-          <ColorField value={style.textColor} allowClear clearLabel="Page's" onChange={(textColor) => setStyle({ textColor }, "text")} swatches={swatches} />
-        </Field>
-        <Field label="Title colour">
-          <ColorField value={style.headingColor} allowClear clearLabel="Page's" onChange={(headingColor) => setStyle({ headingColor }, "heading")} swatches={swatches} />
-        </Field>
-        <Field label="Text size">
-          <Range value={Math.round(style.textScale * 100)} min={70} max={180} step={5} onChange={(value) => setStyle({ textScale: value / 100 }, "scale")} format={(value) => `${value}%`} />
-        </Field>
-        <Field label="Corners" hint={style.radius === null ? `Following the page (${theme.radius}px).` : undefined}>
-          <div className="flex items-center gap-2">
-            <div className="min-w-0 flex-1">
-              <Range value={style.radius ?? theme.radius} min={0} max={48} onChange={(radius) => setStyle({ radius }, "radius")} format={(value) => `${value}px`} />
+      <Section title="Style" defaultOpen={false} openSignal={styleSignal}>
+        <div className={HALVES}>
+          {card.type !== "spacer" && (
+            <Field label="Background" hint="Behind this card: none, the page's soft colour, its accent, or any colour.">
+              <Segmented
+                stack
+                itemWidth={LAYOUT_ITEM}
+                value={style.background}
+                options={[
+                  { id: "none", label: "None", icon: <Ban /> },
+                  { id: "surface", label: "Soft", icon: <Square />, title: "The page's soft background colour" },
+                  { id: "accent", label: "Accent", icon: <Sparkle />, title: "The page's accent colour" },
+                  { id: "custom", label: "Colour", icon: CUSTOM_ICON, title: "Pick any colour" },
+                ]}
+                onChange={(background) => setStyle({ background, bgColor: background === "custom" ? style.bgColor ?? theme.colors.surface : style.bgColor })}
+              />
+              {style.background === "custom" && <ColorField value={style.bgColor} onChange={(bgColor) => setStyle({ bgColor }, "bg")} swatches={swatches} />}
+            </Field>
+          )}
+          <Field label="Corners" hint={style.radius === null ? `Following the page (${theme.radius}px).` : "Rounding of this card's corners and pictures."}>
+            <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <Range value={style.radius ?? theme.radius} min={0} max={48} onChange={(radius) => setStyle({ radius }, "radius")} format={(value) => `${value}px`} />
+              </div>
+              {style.radius !== null && (
+                <button type="button" onClick={() => setStyle({ radius: null })} className="shrink-0 text-[11px] text-faint hover:text-cream">
+                  Reset
+                </button>
+              )}
             </div>
-            {style.radius !== null && (
-              <button type="button" onClick={() => setStyle({ radius: null })} className="shrink-0 text-[11px] text-faint hover:text-cream">
-                Reset
-              </button>
-            )}
-          </div>
-        </Field>
-        <Field label="Padding, top and bottom">
-          <Range value={style.paddingY} min={0} max={200} step={4} onChange={(paddingY) => setStyle({ paddingY }, "padY")} format={(value) => `${value}px`} />
-        </Field>
-        <Field label="Padding, sides">
-          <Range value={style.paddingX} min={0} max={120} step={4} onChange={(paddingX) => setStyle({ paddingX }, "padX")} format={(value) => `${value}px`} />
-        </Field>
-        <Field label="Space above">
-          <Range value={style.spaceAbove} min={0} max={200} step={4} onChange={(spaceAbove) => setStyle({ spaceAbove }, "space")} format={(value) => `${value}px`} />
-        </Field>
+          </Field>
+          <Field label="Text colour">
+            <ColorField value={style.textColor} allowClear clearLabel="Page's" onChange={(textColor) => setStyle({ textColor }, "text")} swatches={swatches} />
+          </Field>
+          <Field label="Title colour">
+            <ColorField value={style.headingColor} allowClear clearLabel="Page's" onChange={(headingColor) => setStyle({ headingColor }, "heading")} swatches={swatches} />
+          </Field>
+          <Field label="Text size" hint="Scales every word on this card.">
+            <Range value={Math.round(style.textScale * 100)} min={70} max={180} step={5} onChange={(value) => setStyle({ textScale: value / 100 }, "scale")} format={(value) => `${value}%`} />
+          </Field>
+          <Field label="Space above" hint="Extra gap between this card and the one before it.">
+            <Range value={style.spaceAbove} min={0} max={200} step={4} onChange={(spaceAbove) => setStyle({ spaceAbove }, "space")} format={(value) => `${value}px`} />
+          </Field>
+          <Field label="Padding, up/down" hint="Space inside the card, above and below its content.">
+            <Range value={style.paddingY} min={0} max={200} step={4} onChange={(paddingY) => setStyle({ paddingY }, "padY")} format={(value) => `${value}px`} />
+          </Field>
+          <Field label="Padding, sides" hint="Space inside the card, left and right of its content.">
+            <Range value={style.paddingX} min={0} max={120} step={4} onChange={(paddingX) => setStyle({ paddingX }, "padX")} format={(value) => `${value}px`} />
+          </Field>
+        </div>
       </Section>
 
       {card.type !== "spacer" && (
@@ -184,48 +380,55 @@ export function Inspector({ card, theme, update, pickMedia, onReplay }: Inspecto
             )
           }
         >
-          <Segmented
-            value={animation.type}
-            options={[
-              { id: "none", label: "None" },
-              { id: "fade", label: "Fade" },
-              { id: "slide", label: "Slide" },
-              { id: "zoom", label: "Zoom" },
-              { id: "parallax", label: "Parallax" },
-            ]}
-            onChange={(type) => setAnimation({ type })}
-            columns={3}
-          />
-          {animation.type === "slide" && (
-            <Field label="From">
+          <div className={HALVES}>
+            <Field label="Effect" hint="How the card comes into view as the page scrolls.">
               <Segmented
-                value={animation.direction}
+                stack
+                value={animation.type}
                 options={[
-                  { id: "up", label: "Below" },
-                  { id: "down", label: "Above" },
-                  { id: "left", label: "Right" },
-                  { id: "right", label: "Left" },
+                  { id: "none", label: "None", icon: <Ban />, title: "No animation" },
+                  { id: "fade", label: "Fade", icon: <Layers />, title: "Fades in as it scrolls into view" },
+                  { id: "slide", label: "Slide", icon: <MoveVertical />, title: "Slides in as it scrolls into view" },
+                  { id: "zoom", label: "Zoom", icon: <Expand />, title: "Grows into place as it scrolls into view" },
+                  { id: "parallax", label: "Drift", icon: <Rows3 />, title: "Parallax: the picture drifts against the scroll" },
                 ]}
-                onChange={(direction) => setAnimation({ direction })}
+                onChange={(type) => setAnimation({ type })}
+                itemWidth={LAYOUT_ITEM}
               />
             </Field>
-          )}
-          {animation.type === "parallax" ? (
-            <Field label="Strength" hint="How far the picture drifts as the page scrolls.">
-              <Range value={Math.round(animation.strength * 100)} min={10} max={100} step={5} onChange={(value) => setAnimation({ strength: value / 100 }, "strength")} format={(value) => `${value}%`} />
-            </Field>
-          ) : (
-            animation.type !== "none" && (
-              <>
-                <Field label="Speed" hint="How long the entrance takes.">
-                  <Range value={animation.duration} min={0.2} max={2.5} step={0.1} onChange={(duration) => setAnimation({ duration }, "duration")} format={(value) => `${value.toFixed(1)}s`} />
-                </Field>
-                <Field label="Delay">
-                  <Range value={animation.delay} min={0} max={2} step={0.1} onChange={(delay) => setAnimation({ delay }, "delay")} format={(value) => `${value.toFixed(1)}s`} />
-                </Field>
-              </>
-            )
-          )}
+            {animation.type === "slide" && (
+              <Field label="From" hint="Which side it slides in from.">
+                <Segmented
+                  stack
+                  itemWidth={LAYOUT_ITEM}
+                  value={animation.direction}
+                  options={[
+                    { id: "up", label: "Below", icon: <ArrowUp /> },
+                    { id: "down", label: "Above", icon: <ArrowDown /> },
+                    { id: "left", label: "Right", icon: <ArrowLeft /> },
+                    { id: "right", label: "Left", icon: <ArrowRight /> },
+                  ]}
+                  onChange={(direction) => setAnimation({ direction })}
+                />
+              </Field>
+            )}
+            {animation.type === "parallax" ? (
+              <Field label="Strength" hint="How far the picture drifts as the page scrolls.">
+                <Range value={Math.round(animation.strength * 100)} min={10} max={100} step={5} onChange={(value) => setAnimation({ strength: value / 100 }, "strength")} format={(value) => `${value}%`} />
+              </Field>
+            ) : (
+              animation.type !== "none" && (
+                <>
+                  <Field label="Speed" hint="How long the entrance takes.">
+                    <Range value={animation.duration} min={0.2} max={2.5} step={0.1} onChange={(duration) => setAnimation({ duration }, "duration")} format={(value) => `${value.toFixed(1)}s`} />
+                  </Field>
+                  <Field label="Delay" hint="How long to wait before it starts.">
+                    <Range value={animation.delay} min={0} max={2} step={0.1} onChange={(delay) => setAnimation({ delay }, "delay")} format={(value) => `${value.toFixed(1)}s`} />
+                  </Field>
+                </>
+              )
+            )}
+          </div>
         </Section>
       )}
     </div>
@@ -249,38 +452,61 @@ function ContentSection({
   switch (card.type) {
     case "hero":
       body = (
-        <>
-          <MediaField label="Picture or clip" media={card.media} onPick={() => pickMedia("media", card.media?.kind ?? "image")} onPickVideo={() => pickMedia("media", "video")} onRemove={() => set({ media: null })} allowVideo />
-          <Field label="Height">
+        // Side by side where there's room, as in Layout; wraps in the slim desktop panel.
+        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2.5">
+          <MediaField label="Picture or clip" media={card.media} onPick={() => pickMedia("media", card.media?.kind ?? "image")} onPickVideo={() => pickMedia("media", "video")} onRemove={() => set({ media: null })} allowVideo compact />
+          <Field label="Height" hint="Screen fills the phone or monitor. Tall and Mid are most of it. Photo follows the picture's own shape. Custom takes your own pixels.">
             <Segmented
+              stack
               value={card.height}
               options={[
-                { id: "screen", label: "Screen" },
-                { id: "tall", label: "Tall" },
-                { id: "medium", label: "Medium" },
-                { id: "auto", label: "Photo's" },
+                { id: "screen", label: "Screen", icon: <Maximize />, title: "The full screen" },
+                { id: "tall", label: "Tall", icon: <RectangleVertical />, title: "Most of the screen" },
+                { id: "medium", label: "Mid", icon: <RectangleHorizontal />, title: "About half the screen" },
+                { id: "auto", label: "Photo", icon: <ImagePlus />, title: "The photo's own shape" },
+                { id: "custom", label: "Custom", icon: CUSTOM_ICON, title: "Your own height in pixels" },
               ]}
               onChange={(height) => set({ height })}
+              itemWidth={LAYOUT_ITEM}
             />
+            {card.height === "custom" && (
+              <NumberInput
+                label="Hero height"
+                value={card.customHeight}
+                min={card.customHeightUnit === "vh" ? 20 : 160}
+                max={card.customHeightUnit === "vh" ? 150 : 1600}
+                units={[
+                  { id: "px", title: "Pixels: the same size on every screen" },
+                  { id: "vh", title: "vh: a share of the screen's height, so it scales with the screen" },
+                ]}
+                unit={card.customHeightUnit}
+                onUnitChange={(unit) => set({ customHeightUnit: unit as "px" | "vh", customHeight: unit === "vh" ? 60 : 600 })}
+                onChange={(customHeight) => set({ customHeight }, "customHeight")}
+              />
+            )}
           </Field>
-          <Field label="Button goes to">
+          <Field label="Button" hint="Where the button scrolls to when tapped, or no button at all.">
             <Segmented
+              stack
+              itemWidth={LAYOUT_ITEM}
               value={card.buttonTarget}
               options={[
-                { id: "next", label: "Next card" },
-                { id: "contact", label: "Contact" },
-                { id: "none", label: "No button" },
+                { id: "next", label: "Next", icon: <ArrowDown />, title: "Scrolls to the next card" },
+                { id: "contact", label: "Contact", icon: <MessageCircle />, title: "Scrolls to the contact card" },
+                { id: "none", label: "None", icon: <Ban />, title: "No button" },
               ]}
               onChange={(buttonTarget) => set({ buttonTarget })}
             />
           </Field>
-        </>
+        </div>
       );
       break;
     case "gallery":
       body = (
-        <>
-          <GalleryItems card={card} update={update} pickMedia={pickMedia} />
+        <div className={HALVES}>
+          <div className="sm:col-span-2 lg:col-span-1">
+            <GalleryItems card={card} update={update} pickMedia={pickMedia} />
+          </div>
           <Field label="Columns on a computer">
             <Range value={card.columns} min={1} max={6} onChange={(columns) => set({ columns }, "columns")} />
           </Field>
@@ -290,51 +516,55 @@ function ContentSection({
           <Field label="Captions under photos" inline>
             <Toggle checked={card.showCaptions} onChange={(showCaptions) => set({ showCaptions })} />
           </Field>
-        </>
+        </div>
       );
       break;
     case "spotlight":
       body = (
-        <>
+        <div className={HALVES}>
           <MediaField label="Photo" media={card.media} onPick={() => pickMedia("media", "image")} onRemove={() => set({ media: null })} />
-          <Field label="Show the price" hint="Hidden prices are left out of the public page completely." inline>
-            <Toggle checked={card.showPrice} onChange={(showPrice) => set({ showPrice })} />
-          </Field>
-          {card.showPrice && (
-            <Field label="Price">
-              <TextInput value={card.price} onChange={(price) => set({ price }, "price")} placeholder="₹ 1,25,000" />
+          <div className="space-y-2.5">
+            <Field label="Show the price" hint="Hidden prices are left out of the public page completely." inline>
+              <Toggle checked={card.showPrice} onChange={(showPrice) => set({ showPrice })} />
             </Field>
-          )}
-        </>
+            {card.showPrice && (
+              <Field label="Price">
+                <TextInput value={card.price} onChange={(price) => set({ price }, "price")} placeholder="₹ 1,25,000" />
+              </Field>
+            )}
+          </div>
+        </div>
       );
       break;
     case "before_after":
       body = (
-        <>
+        <div className={HALVES}>
           <MediaField label="Before" media={card.before} onPick={() => pickMedia("before", "image")} onRemove={() => set({ before: null })} />
           <MediaField label="After" media={card.after} onPick={() => pickMedia("after", "image")} onRemove={() => set({ after: null })} />
           {card.style.variant === "slider" && (
-            <Field label="Divider starts at">
+            <Field label="Divider starts at" hint="Where the line between the two photos starts; clients drag it.">
               <Range value={card.start} min={5} max={95} onChange={(start) => set({ start }, "start")} format={(value) => `${value}%`} />
             </Field>
           )}
-        </>
+        </div>
       );
       break;
     case "video":
       body = (
-        <>
+        <div className={HALVES}>
           <MediaField label="Clip" media={card.media} onPick={() => pickMedia("media", "video")} onRemove={() => set({ media: null })} kind="video" />
-          <Field label="Play by itself" hint="Muted and looping, while on screen." inline>
-            <Toggle checked={card.autoplay} onChange={(autoplay) => set({ autoplay })} />
-          </Field>
-          <Field label="Loop" inline>
-            <Toggle checked={card.loop} onChange={(loop) => set({ loop })} />
-          </Field>
-          <Field label="Show controls" inline>
-            <Toggle checked={card.showControls} onChange={(showControls) => set({ showControls })} />
-          </Field>
-        </>
+          <div className="space-y-2.5">
+            <Field label="Play by itself" hint="Muted and looping, while on screen." inline>
+              <Toggle checked={card.autoplay} onChange={(autoplay) => set({ autoplay })} />
+            </Field>
+            <Field label="Loop" inline>
+              <Toggle checked={card.loop} onChange={(loop) => set({ loop })} />
+            </Field>
+            <Field label="Show controls" inline>
+              <Toggle checked={card.showControls} onChange={(showControls) => set({ showControls })} />
+            </Field>
+          </div>
+        </div>
       );
       break;
     case "specs":
@@ -378,6 +608,7 @@ function MediaField({
   onPickVideo,
   onRemove,
   allowVideo = false,
+  compact = false,
   kind = "image",
 }: {
   label: string;
@@ -386,23 +617,39 @@ function MediaField({
   onPickVideo?: () => void;
   onRemove: () => void;
   allowVideo?: boolean;
+  /** Replace and the clip button stacked beside the picture, so the field is narrow enough to share a row. */
+  compact?: boolean;
   kind?: MediaKind;
 }) {
   const thumb = media ? thumbOf(media) : null;
   return (
     <Field label={label}>
       <div className="flex items-center gap-2.5">
-        <button type="button" onClick={onPick} className="relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-white/[0.08] bg-white/[0.04] text-faint hover:border-gold/40">
-          {thumb ? (
-            // eslint-disable-next-line @next/next/no-img-element -- a small thumbnail
-            <img src={thumb} alt="" className="h-full w-full object-cover" />
-          ) : media?.kind === "video" ? (
-            <Play size={16} />
-          ) : (
-            <ImagePlus size={16} />
+        <div className="relative shrink-0">
+          <button type="button" onClick={onPick} className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-lg border border-white/[0.08] bg-white/[0.04] text-faint hover:border-gold/40">
+            {thumb ? (
+              // eslint-disable-next-line @next/next/no-img-element -- a small thumbnail
+              <img src={thumb} alt="" className="h-full w-full object-cover" />
+            ) : media?.kind === "video" ? (
+              <Play size={16} />
+            ) : (
+              <ImagePlus size={16} />
+            )}
+          </button>
+          {/* Always at the picture's top right, where people look for it. */}
+          {media && (
+            <button
+              type="button"
+              onClick={onRemove}
+              title="Remove"
+              aria-label="Remove"
+              className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-black/70 text-white shadow transition-colors hover:bg-red-500"
+            >
+              <X size={11} />
+            </button>
           )}
-        </button>
-        <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
+        </div>
+        <div className={cn("flex min-w-0 flex-1 gap-1.5", compact ? "flex-col items-start gap-1" : "flex-wrap")}>
           <button type="button" onClick={onPick} className="flex items-center gap-1 rounded-md border border-white/[0.08] px-2 py-1 text-[11.5px] font-medium text-cream hover:border-gold/40">
             {media ? <RefreshCw size={11} /> : <Plus size={11} />}
             {media ? "Replace" : kind === "video" ? "Add a clip" : "Add a photo"}
@@ -410,11 +657,6 @@ function MediaField({
           {allowVideo && onPickVideo && (
             <button type="button" onClick={onPickVideo} className="flex items-center gap-1 rounded-md border border-white/[0.08] px-2 py-1 text-[11.5px] font-medium text-cream hover:border-gold/40">
               <Play size={11} /> Use a clip
-            </button>
-          )}
-          {media && (
-            <button type="button" onClick={onRemove} className="flex items-center gap-1 rounded-md px-2 py-1 text-[11.5px] text-faint hover:text-red-400">
-              <Trash2 size={11} /> Remove
             </button>
           )}
         </div>
@@ -425,53 +667,177 @@ function MediaField({
 
 function GalleryItems({ card, update, pickMedia }: { card: Extract<LookbookCard, { type: "gallery" }>; update: InspectorProps["update"]; pickMedia: InspectorProps["pickMedia"] }) {
   const items = card.items;
+  // Which photo is open in the large preview, by id so it follows the photo when it's moved.
+  const [previewId, setPreviewId] = useState<string | null>(null);
   const moveItem = (index: number, by: -1 | 1) =>
     update((current) => (current.type === "gallery" ? { ...current, items: move(current.items, index, index + by) } : current));
   const remove = (id: string) =>
     update((current) => (current.type === "gallery" ? { ...current, items: current.items.filter((item) => item.id !== id) } : current));
+  const previewIndex = items.findIndex((item) => item.id === previewId && item.media);
   return (
-    <Field label={`Photos (${items.filter((item) => item.media).length})`}>
-      <div className="grid grid-cols-4 gap-1.5">
-        {items.map((item, index) => (
-          <div key={item.id} className="group relative aspect-square overflow-hidden rounded-md border border-white/[0.08] bg-white/[0.04]">
+    <Field label={`Photos (${items.filter((item) => item.media).length})`} hint="Tap a photo to see it large, move it or replace it.">
+      {/* Small tiles, the same size on every device: tap one to preview it. */}
+      <div className="flex flex-wrap gap-1.5 pt-1">
+        {items.map((item) => (
+          <div key={item.id} className="relative h-12 w-12 shrink-0">
             {item.media ? (
-              // eslint-disable-next-line @next/next/no-img-element -- a small thumbnail
-              <img src={thumbOf(item.media)} alt="" className="h-full w-full object-cover" />
+              <button
+                type="button"
+                onClick={() => setPreviewId(item.id)}
+                title="Tap to preview"
+                className="h-full w-full overflow-hidden rounded-md border border-white/[0.08] bg-white/[0.04] hover:border-gold/40"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element -- a small thumbnail */}
+                <img src={thumbOf(item.media)} alt="" className="h-full w-full object-cover" />
+              </button>
             ) : (
-              <button type="button" onClick={() => pickMedia(`gallery:${item.id}`, "image")} className="flex h-full w-full items-center justify-center text-faint hover:text-cream">
+              <button
+                type="button"
+                onClick={() => pickMedia(`gallery:${item.id}`, "image")}
+                title="Add a photo here"
+                className="flex h-full w-full items-center justify-center rounded-md border border-white/[0.08] bg-white/[0.04] text-faint hover:text-cream"
+              >
                 <ImagePlus size={14} />
               </button>
             )}
-            <div className="absolute inset-x-0 bottom-0 flex justify-between bg-black/55 opacity-0 transition-opacity group-hover:opacity-100 touch:opacity-100">
-              <button type="button" title="Earlier" disabled={index === 0} onClick={() => moveItem(index, -1)} className="p-1 text-white disabled:opacity-30">
-                <ArrowUp size={10} className="-rotate-90" />
-              </button>
-              <button type="button" title="Remove" onClick={() => remove(item.id)} className="p-1 text-white hover:text-red-300">
-                <X size={10} />
-              </button>
-              <button type="button" title="Later" disabled={index === items.length - 1} onClick={() => moveItem(index, 1)} className="p-1 text-white disabled:opacity-30">
-                <ArrowDown size={10} className="-rotate-90" />
-              </button>
-            </div>
+            {/* Always at the picture's top right, as on every other picture. */}
+            <button
+              type="button"
+              title="Remove"
+              aria-label="Remove"
+              onClick={() => remove(item.id)}
+              className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-black/70 text-white shadow transition-colors hover:bg-red-500"
+            >
+              <X size={9} />
+            </button>
           </div>
         ))}
         <button
           type="button"
           onClick={() => pickMedia("gallery:add", "image")}
-          className="flex aspect-square flex-col items-center justify-center gap-0.5 rounded-md border border-dashed border-gold/40 text-[10px] font-medium text-gold hover:bg-gold/[0.06]"
+          className="flex h-12 w-12 shrink-0 flex-col items-center justify-center gap-0.5 rounded-md border border-dashed border-gold/40 text-[10px] font-medium text-gold hover:bg-gold/[0.06]"
         >
           <Plus size={14} /> Add
         </button>
       </div>
+      {previewIndex >= 0 && (
+        <PhotoPreview
+          items={items}
+          index={previewIndex}
+          onIndex={(index) => setPreviewId(items[index]?.id ?? null)}
+          onMove={(by) => moveItem(previewIndex, by)}
+          onReplace={() => pickMedia(`gallery:${items[previewIndex].id}`, "image")}
+          onRemove={() => {
+            // Step to a neighbour, so the preview stays open on the next photo.
+            const next = items.filter((item) => item.media && item.id !== items[previewIndex].id);
+            remove(items[previewIndex].id);
+            setPreviewId(next.length ? next[Math.min(previewIndex, next.length - 1)].id : null);
+          }}
+          onClose={() => setPreviewId(null)}
+        />
+      )}
     </Field>
   );
 }
 
-const CONTACT_KINDS: { id: ContactKind; label: string }[] = [
-  { id: "whatsapp", label: "WhatsApp" },
-  { id: "phone", label: "Phone call" },
-  { id: "email", label: "Email" },
-  { id: "link", label: "Web link" },
+/** A gallery photo shown large, with the photos either side a tap away and the edits that need to see the photo. */
+function PhotoPreview({
+  items,
+  index,
+  onIndex,
+  onMove,
+  onReplace,
+  onRemove,
+  onClose,
+}: {
+  items: Extract<LookbookCard, { type: "gallery" }>["items"];
+  index: number;
+  onIndex: (index: number) => void;
+  onMove: (by: -1 | 1) => void;
+  onReplace: () => void;
+  onRemove: () => void;
+  onClose: () => void;
+}) {
+  useEscapeKey(onClose);
+  // Only photos are browsed; empty slots are skipped.
+  const withPhotos = items.map((item, i) => ({ item, i })).filter(({ item }) => item.media);
+  const position = withPhotos.findIndex(({ i }) => i === index);
+  const step = (by: -1 | 1) => {
+    const target = withPhotos[position + by];
+    if (target) onIndex(target.i);
+  };
+  const media = items[index].media!;
+  if (typeof document === "undefined") return null;
+  return createPortal(
+    <div className="fixed inset-0 z-[70] flex flex-col bg-black/85 backdrop-blur-sm" onClick={onClose} role="dialog" aria-modal="true" aria-label="Photo preview">
+      <div className="flex shrink-0 items-center justify-between px-3 py-2 text-white" onClick={(event) => event.stopPropagation()}>
+        <span className="text-[12px] tabular-nums text-white/70">
+          {position + 1} / {withPhotos.length}
+        </span>
+        <button type="button" onClick={onClose} aria-label="Close" className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-white/10">
+          <X size={16} />
+        </button>
+      </div>
+      <div className="relative flex min-h-0 flex-1 items-center justify-center px-12">
+        {/* eslint-disable-next-line @next/next/no-img-element -- the photo itself, shown large */}
+        <img src={media.url} alt="" className="max-h-full max-w-full rounded-md object-contain" onClick={(event) => event.stopPropagation()} />
+        <button
+          type="button"
+          aria-label="Previous photo"
+          disabled={position <= 0}
+          onClick={(event) => {
+            event.stopPropagation();
+            step(-1);
+          }}
+          className="absolute left-2 flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20 disabled:opacity-25"
+        >
+          <ArrowLeft size={16} />
+        </button>
+        <button
+          type="button"
+          aria-label="Next photo"
+          disabled={position >= withPhotos.length - 1}
+          onClick={(event) => {
+            event.stopPropagation();
+            step(1);
+          }}
+          className="absolute right-2 flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20 disabled:opacity-25"
+        >
+          <ArrowRight size={16} />
+        </button>
+      </div>
+      <div className="flex shrink-0 flex-wrap items-center justify-center gap-2 px-3 py-3" onClick={(event) => event.stopPropagation()}>
+        <PreviewAction icon={<ArrowLeft size={13} />} label="Move earlier" disabled={index === 0} onClick={() => onMove(-1)} />
+        <PreviewAction icon={<ArrowRight size={13} />} label="Move later" disabled={index === items.length - 1} onClick={() => onMove(1)} />
+        <PreviewAction icon={<RefreshCw size={13} />} label="Replace" onClick={onReplace} />
+        <PreviewAction icon={<X size={13} />} label="Remove" danger onClick={onRemove} />
+      </div>
+    </div>,
+    document.body
+  );
+}
+
+function PreviewAction({ icon, label, onClick, disabled, danger }: { icon: ReactNode; label: string; onClick: () => void; disabled?: boolean; danger?: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className={cn(
+        "flex items-center gap-1.5 rounded-full border border-white/15 px-3 py-1.5 text-[12px] font-medium text-white transition-colors hover:bg-white/10 disabled:opacity-30",
+        danger && "hover:border-red-400/60 hover:bg-red-500/20"
+      )}
+    >
+      {icon} {label}
+    </button>
+  );
+}
+
+const CONTACT_KINDS: { id: ContactKind; label: string; icon: ReactNode }[] = [
+  { id: "whatsapp", label: "WhatsApp", icon: <WhatsAppIcon /> },
+  { id: "phone", label: "Phone call", icon: <Phone /> },
+  { id: "email", label: "Email", icon: <Mail /> },
+  { id: "link", label: "Web link", icon: <Link2 /> },
 ];
 
 const VALUE_HINTS: Record<ContactKind, { label: string; placeholder: string }> = {
@@ -511,7 +877,7 @@ function ContactButtons({
           <div className="flex items-center gap-2">
             <span className="text-[10px] font-semibold uppercase tracking-wider text-faint">{index === 0 ? "Main button" : `Button ${index + 1}`}</span>
             <div className="ml-auto w-32">
-              <Select value={button.kind} options={CONTACT_KINDS} onChange={(kind) => setButton(button.id, { kind })} />
+              <Select label="Button type" value={button.kind} options={CONTACT_KINDS} onChange={(kind) => setButton(button.id, { kind })} />
             </div>
             <button type="button" title="Remove button" onClick={() => remove(button.id)} className="text-faint hover:text-red-400">
               <X size={14} />

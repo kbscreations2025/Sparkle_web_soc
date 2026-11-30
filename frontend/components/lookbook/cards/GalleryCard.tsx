@@ -2,7 +2,7 @@
 
 import { useRef, type CSSProperties } from "react";
 import { ChevronLeft, ChevronRight, ImagePlus, X } from "lucide-react";
-import { sizesFor, withAlpha } from "@/lib/lookbook/media";
+import { aspectRatio, sizesFor, withAlpha } from "@/lib/lookbook/media";
 import type { Aspect, GalleryCard as GalleryCardType, GalleryItem } from "@/lib/lookbook/types";
 import { cn } from "@/lib/utils";
 import { useEditable, useRender } from "../context";
@@ -283,7 +283,7 @@ function AddTile({ card, aspect }: { card: GalleryCardType; aspect: Aspect }) {
   const { editor, theme } = useRender();
   const editable = useEditable();
   if (!editable || !editor) return null;
-  const ratio = { "1:1": 1, "4:5": 0.8, "3:4": 0.75, "2:3": 2 / 3, "3:2": 1.5, "16:9": 16 / 9, "9:16": 9 / 16, auto: 0.8 }[aspect];
+  const ratio = aspectRatio(aspect) ?? 0.8;
   return (
     <button
       type="button"

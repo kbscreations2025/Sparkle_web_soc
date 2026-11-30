@@ -1,13 +1,13 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
-import { Check, ChevronDown, ImagePlus, RefreshCw, Trash2 } from "lucide-react";
+import { AlignCenter, AlignLeft, AlignRight, Blend, Check, ChevronDown, EyeOff, ImagePlus, RefreshCw, Square, Sun, X } from "lucide-react";
 import { FONT_LIST, fontOf } from "@/lib/lookbook/fonts";
 import type { ResolvedTheme } from "@/lib/lookbook/theme";
 import type { FontId, LookbookTheme } from "@/lib/lookbook/types";
 import { useDismissable } from "@/lib/useEscapeKey";
 import { cn } from "@/lib/utils";
-import { ColorField, Field, Range, Section, Segmented, TextInput, Toggle } from "./controls";
+import { ColorField, Field, HALVES, LAYOUT_ITEM, Range, Section, Segmented, TextInput, Toggle } from "./controls";
 
 type PageSettingsProps = {
   theme: LookbookTheme;
@@ -26,121 +26,140 @@ export function PageSettings({ theme, resolved, setTheme, pickLogo }: PageSettin
   return (
     <div>
       <Section title="Brand">
-        <Field label="Logo" hint="A PNG with a clear background works best.">
-          <div className="flex items-center gap-2.5">
-            <button type="button" onClick={pickLogo} className="flex h-12 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-white/[0.08] p-1" style={{ background: resolved.colors.bg }}>
-              {theme.logo ? (
-                // eslint-disable-next-line @next/next/no-img-element -- the logo's own file, transparency intact
-                <img src={theme.logo.url} alt="" className="max-h-full max-w-full object-contain" />
-              ) : (
-                <ImagePlus size={16} className="text-faint" />
-              )}
-            </button>
-            <div className="flex flex-wrap gap-1.5">
+        <div className={HALVES}>
+          <Field label="Logo" hint="A PNG with a clear background works best.">
+            <div className="flex items-center gap-2.5">
+              <div className="relative shrink-0">
+                <button type="button" onClick={pickLogo} className="flex h-12 w-16 items-center justify-center overflow-hidden rounded-lg border border-white/[0.08] p-1" style={{ background: resolved.colors.bg }}>
+                  {theme.logo ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- the logo's own file, transparency intact
+                    <img src={theme.logo.url} alt="" className="max-h-full max-w-full object-contain" />
+                  ) : (
+                    <ImagePlus size={16} className="text-faint" />
+                  )}
+                </button>
+                {/* Always at the picture's top right, as on every card. */}
+                {theme.logo && (
+                  <button
+                    type="button"
+                    onClick={() => setTheme({ logo: null })}
+                    title="Remove"
+                    aria-label="Remove logo"
+                    className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-black/70 text-white shadow transition-colors hover:bg-red-500"
+                  >
+                    <X size={11} />
+                  </button>
+                )}
+              </div>
               <button type="button" onClick={pickLogo} className="flex items-center gap-1 rounded-md border border-white/[0.08] px-2 py-1 text-[11.5px] font-medium text-cream hover:border-gold/40">
                 <RefreshCw size={11} /> {theme.logo ? "Replace" : "Add logo"}
               </button>
-              {theme.logo && (
-                <button type="button" onClick={() => setTheme({ logo: null })} className="flex items-center gap-1 rounded-md px-2 py-1 text-[11.5px] text-faint hover:text-red-400">
-                  <Trash2 size={11} /> Remove
-                </button>
-              )}
             </div>
-          </div>
-        </Field>
-        <Field label="Brand name" hint="Shown at the top of the page, beside the logo or on its own.">
-          <TextInput value={theme.brandName} onChange={(brandName) => setTheme({ brandName }, "brandName")} placeholder="Your brand" />
-        </Field>
-        <Field label="Position">
-          <Segmented
-            value={theme.logoPlacement}
-            options={[
-              { id: "left", label: "Left" },
-              { id: "center", label: "Centre" },
-              { id: "right", label: "Right" },
-              { id: "hidden", label: "Hide" },
-            ]}
-            onChange={(logoPlacement) => setTheme({ logoPlacement })}
-          />
-        </Field>
-        {theme.logo && (
-          <Field label="Logo size">
-            <Range value={theme.logoSize} min={20} max={120} step={2} onChange={(logoSize) => setTheme({ logoSize }, "logoSize")} format={(value) => `${value}px`} />
           </Field>
-        )}
+          <Field label="Brand name" hint="Shown at the top of the page, beside the logo or on its own.">
+            <TextInput value={theme.brandName} onChange={(brandName) => setTheme({ brandName }, "brandName")} placeholder="Your brand" />
+          </Field>
+          <Field label="Position" hint="Where the logo and brand name sit at the top of the page, or hide them.">
+            <Segmented
+              stack
+              itemWidth={LAYOUT_ITEM}
+              options={[
+                { id: "left", label: "Left", icon: <AlignLeft /> },
+                { id: "center", label: "Centre", icon: <AlignCenter /> },
+                { id: "right", label: "Right", icon: <AlignRight /> },
+                { id: "hidden", label: "Hide", icon: <EyeOff />, title: "Hide the logo and brand name" },
+              ]}
+              value={theme.logoPlacement}
+              onChange={(logoPlacement) => setTheme({ logoPlacement })}
+            />
+          </Field>
+          {theme.logo && (
+            <Field label="Logo size">
+              <Range value={theme.logoSize} min={20} max={120} step={2} onChange={(logoSize) => setTheme({ logoSize }, "logoSize")} format={(value) => `${value}px`} />
+            </Field>
+          )}
+        </div>
       </Section>
 
       <Section title="Colours">
-        <Field label="Page background">
-          <ColorField value={theme.bgColor} onChange={color("bgColor")} swatches={swatches} />
-        </Field>
-        <Field label="Background style">
-          <Segmented
-            value={theme.background}
-            options={[
-              { id: "solid", label: "Solid" },
-              { id: "glow", label: "Glow" },
-              { id: "gradient", label: "Gradient" },
-            ]}
-            onChange={(background) => setTheme({ background })}
-          />
-        </Field>
-        <Field label="Soft background" hint="Cards set to a soft background.">
-          <ColorField value={theme.surfaceColor} onChange={color("surfaceColor")} swatches={swatches} />
-        </Field>
-        <Field label="Titles">
-          <ColorField value={theme.headingColor} onChange={color("headingColor")} swatches={swatches} />
-        </Field>
-        <Field label="Text">
-          <ColorField value={theme.textColor} onChange={color("textColor")} swatches={swatches} />
-        </Field>
-        <Field label="Quiet text" hint="Captions, labels and small print.">
-          <ColorField value={theme.mutedColor} onChange={color("mutedColor")} swatches={swatches} />
-        </Field>
-        <Field label="Accent" hint="Buttons, small headings and ornaments.">
-          <ColorField value={theme.accentColor} onChange={color("accentColor")} swatches={swatches} />
-        </Field>
-        <Field label="Words on accent buttons">
-          <ColorField value={theme.accentTextColor} onChange={color("accentTextColor")} swatches={swatches} />
-        </Field>
+        <div className={HALVES}>
+          <Field label="Page background">
+            <ColorField value={theme.bgColor} onChange={color("bgColor")} swatches={swatches} />
+          </Field>
+          <Field label="Background style" hint="Solid is one flat colour; Glow adds a soft light at the top; Gradient fades gently down the page.">
+            <Segmented
+              stack
+              itemWidth={LAYOUT_ITEM}
+              value={theme.background}
+              options={[
+                { id: "solid", label: "Solid", icon: <Square /> },
+                { id: "glow", label: "Glow", icon: <Sun /> },
+                { id: "gradient", label: "Gradient", icon: <Blend /> },
+              ]}
+              onChange={(background) => setTheme({ background })}
+            />
+          </Field>
+          <Field label="Soft background" hint="Cards set to a soft background.">
+            <ColorField value={theme.surfaceColor} onChange={color("surfaceColor")} swatches={swatches} />
+          </Field>
+          <Field label="Accent" hint="Buttons, small headings and ornaments.">
+            <ColorField value={theme.accentColor} onChange={color("accentColor")} swatches={swatches} />
+          </Field>
+          <Field label="Titles">
+            <ColorField value={theme.headingColor} onChange={color("headingColor")} swatches={swatches} />
+          </Field>
+          <Field label="Text">
+            <ColorField value={theme.textColor} onChange={color("textColor")} swatches={swatches} />
+          </Field>
+          <Field label="Quiet text" hint="Captions, labels and small print.">
+            <ColorField value={theme.mutedColor} onChange={color("mutedColor")} swatches={swatches} />
+          </Field>
+          <Field label="Words on accent buttons">
+            <ColorField value={theme.accentTextColor} onChange={color("accentTextColor")} swatches={swatches} />
+          </Field>
+        </div>
       </Section>
 
       <Section title="Fonts">
-        <Field label="Big titles" hint="The hero's name.">
-          <FontPicker value={theme.displayFont} onChange={(displayFont) => setTheme({ displayFont })} />
-        </Field>
-        <Field label="Titles">
-          <FontPicker value={theme.headingFont} onChange={(headingFont) => setTheme({ headingFont })} />
-        </Field>
-        <Field label="Text">
-          <FontPicker value={theme.bodyFont} onChange={(bodyFont) => setTheme({ bodyFont })} />
-        </Field>
-        {(headingFont.variable || displayFont.variable) && (
-          <Field label="Title weight">
-            <Range value={theme.headingWeight} min={300} max={900} step={100} onChange={(headingWeight) => setTheme({ headingWeight }, "weight")} />
+        <div className={HALVES}>
+          <Field label="Big titles" hint="The hero's name.">
+            <FontPicker value={theme.displayFont} onChange={(displayFont) => setTheme({ displayFont })} />
           </Field>
-        )}
-        <Field label="Titles in capitals" inline>
-          <Toggle checked={theme.headingUppercase} onChange={(headingUppercase) => setTheme({ headingUppercase })} />
-        </Field>
-        <Field label="Title letter spacing">
-          <Range value={Math.round(theme.headingTracking * 100)} min={-4} max={30} onChange={(value) => setTheme({ headingTracking: value / 100 }, "tracking")} format={(value) => `${value / 100}em`} />
-        </Field>
-        <Field label="Text size">
-          <Range value={theme.baseSize} min={13} max={21} onChange={(baseSize) => setTheme({ baseSize }, "baseSize")} format={(value) => `${value}px`} />
-        </Field>
+          <Field label="Titles">
+            <FontPicker value={theme.headingFont} onChange={(headingFont) => setTheme({ headingFont })} />
+          </Field>
+          <Field label="Text">
+            <FontPicker value={theme.bodyFont} onChange={(bodyFont) => setTheme({ bodyFont })} />
+          </Field>
+          <Field label="Text size" hint="The size of body text across the page.">
+            <Range value={theme.baseSize} min={13} max={21} onChange={(baseSize) => setTheme({ baseSize }, "baseSize")} format={(value) => `${value}px`} />
+          </Field>
+          <Field label="Title letter spacing">
+            <Range value={Math.round(theme.headingTracking * 100)} min={-4} max={30} onChange={(value) => setTheme({ headingTracking: value / 100 }, "tracking")} format={(value) => `${value / 100}em`} />
+          </Field>
+          {(headingFont.variable || displayFont.variable) && (
+            <Field label="Title weight">
+              <Range value={theme.headingWeight} min={300} max={900} step={100} onChange={(headingWeight) => setTheme({ headingWeight }, "weight")} />
+            </Field>
+          )}
+          <Field label="Titles in capitals" inline>
+            <Toggle checked={theme.headingUppercase} onChange={(headingUppercase) => setTheme({ headingUppercase })} />
+          </Field>
+        </div>
       </Section>
 
       <Section title="Spacing" defaultOpen={false}>
-        <Field label="Corners">
-          <Range value={theme.radius} min={0} max={40} onChange={(radius) => setTheme({ radius }, "radius")} format={(value) => `${value}px`} />
-        </Field>
-        <Field label="Space between cards">
-          <Range value={theme.gap} min={0} max={120} step={4} onChange={(gap) => setTheme({ gap }, "gap")} format={(value) => `${value}px`} />
-        </Field>
-        <Field label="Content width" hint="How wide the page gets on a large screen.">
-          <Range value={theme.maxWidth} min={720} max={1440} step={20} onChange={(maxWidth) => setTheme({ maxWidth }, "maxWidth")} format={(value) => `${value}px`} />
-        </Field>
+        <div className={HALVES}>
+          <Field label="Corners" hint="Rounding of cards and pictures across the page.">
+            <Range value={theme.radius} min={0} max={40} onChange={(radius) => setTheme({ radius }, "radius")} format={(value) => `${value}px`} />
+          </Field>
+          <Field label="Space between cards">
+            <Range value={theme.gap} min={0} max={120} step={4} onChange={(gap) => setTheme({ gap }, "gap")} format={(value) => `${value}px`} />
+          </Field>
+          <Field label="Content width" hint="How wide the page gets on a large screen.">
+            <Range value={theme.maxWidth} min={720} max={1440} step={20} onChange={(maxWidth) => setTheme({ maxWidth }, "maxWidth")} format={(value) => `${value}px`} />
+          </Field>
+        </div>
       </Section>
     </div>
   );

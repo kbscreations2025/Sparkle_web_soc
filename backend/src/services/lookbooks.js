@@ -9,6 +9,7 @@ const { uploadLibraryImage } = require("../storage/libraryImage");
 const { buildLibraryKey, uploadObject, publicUrlFor } = require("../storage/r2");
 const { isOwnPublicUrl } = require("../storage/ownUrl");
 const { parseDesign, publicDesign, firstMedia, coverOf } = require("./lookbookDesign");
+const { reachFilter } = require("../permissions");
 
 /**
  * Live Lookbooks: interactive pages a person builds from cards and shares as
@@ -146,9 +147,12 @@ async function claimNearest(lookbook, base) {
 
 /* ── Shapes sent to the browser ─────────────────────────────────────────── */
 
-function toSummary(doc) {
+function toSummary(doc, viewer = null) {
   return {
     id: String(doc._id),
+    // Whose it is: a colleague's lookbook, seen through "result.read.others", is view-only.
+    ownerName: doc.userName || "",
+    mine: viewer ? sameId(doc.userId, viewer._id) : true,
     title: doc.title,
     slug: doc.slug,
     status: doc.status,
@@ -187,14 +191,19 @@ const cleanTitle = (value, fallback = "Untitled lookbook") =>
 
 /* ── The owner's operations ─────────────────────────────────────────────── */
 
-async function listLookbooks({ dbUser }) {
-  const rows = await Lookbook.find({ tenantId: dbUser.tenantId, userId: dbUser._id, deletedAt: null })
+/**
+ * The person's lookbooks, or with `team` everyone's they may read: the same reach as History
+ * (`reachFilter`), so the permission and the data scope decide who shows up here too.
+ */
+async function listLookbooks({ dbUser, team = false }) {
+  const filter = team ? reachFilter(dbUser, true) : { tenantId: dbUser.tenantId, userId: dbUser._id, deletedAt: null };
+  const rows = await Lookbook.find(filter)
     // A list needs names and dates, not whole pages.
     .select("-design -published.design")
     .sort({ _id: -1 })
     .limit(200)
     .lean();
-  return rows.map(toSummary);
+  return rows.map((row) => toSummary(row, dbUser));
 }
 
 async function getLookbook({ dbUser, id }) {

@@ -2,6 +2,8 @@ const express = require("express");
 const { requireAuth, requireAnyPermission } = require("../middleware/auth");
 const { DesignError } = require("../services/lookbookDesign");
 const lookbooks = require("../services/lookbooks");
+const { hasPermission } = require("../permissions");
+const templates = require("../services/lookbookTemplates");
 
 /**
  * Live Lookbook's builder: the owner's own pages, as plain REST. Each page is
@@ -13,6 +15,12 @@ const lookbooks = require("../services/lookbooks");
  * gets nothing. The public read is a separate router (publicLookbooks.js).
  */
 const LOOKBOOK_GRANTS = ["tool.live_lookbook.run", "tool.marketing_kit.run"];
+
+/** Making or removing a template is for the organization's admins. The role is a label, so it is checked here, where it is acted on. */
+function requireOrgAdmin(req, res, next) {
+  if (req.dbUser?.role === "admin") return next();
+  return res.status(403).json({ status: "error", code: "forbidden", message: "Only an admin can manage templates." });
+}
 
 const router = express.Router();
 router.use(requireAuth, requireAnyPermission(LOOKBOOK_GRANTS));
@@ -38,7 +46,12 @@ const run = (fn) => (req, res) => {
 router.get(
   "/",
   run(async (req, res) => {
-    res.json({ status: "success", lookbooks: await lookbooks.listLookbooks({ dbUser: req.dbUser }) });
+    const team = req.query.scope === "team";
+    res.json({
+      status: "success",
+      lookbooks: await lookbooks.listLookbooks({ dbUser: req.dbUser, team }),
+      canReadTeam: hasPermission(req.dbUser, "result.read.others"),
+    });
   })
 );
 
@@ -64,6 +77,37 @@ router.get(
   "/videos",
   run(async (req, res) => {
     res.json({ status: "success", ...(await lookbooks.listVideos({ dbUser: req.dbUser, before: req.query.before, limit: req.query.limit })) });
+  })
+);
+
+/** Templates made by the organization's admins: everyone with the tool may start from one. */
+router.get(
+  "/templates",
+  run(async (req, res) => {
+    res.json({ status: "success", templates: await templates.listTemplates({ dbUser: req.dbUser }) });
+  })
+);
+
+/** Admin only: turn one of the admin's own lookbooks into a template (pictures removed). */
+router.post(
+  "/templates",
+  requireOrgAdmin,
+  run(async (req, res) => {
+    const template = await templates.createTemplate({
+      dbUser: req.dbUser,
+      lookbookId: req.body?.lookbookId,
+      name: req.body?.name,
+      description: req.body?.description,
+    });
+    res.status(201).json({ status: "success", template });
+  })
+);
+
+router.delete(
+  "/templates/:id",
+  requireOrgAdmin,
+  run(async (req, res) => {
+    res.json({ status: "success", ...(await templates.deleteTemplate({ dbUser: req.dbUser, id: req.params.id })) });
   })
 );
 

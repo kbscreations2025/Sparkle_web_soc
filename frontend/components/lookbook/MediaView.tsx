@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { Film, Gem, ImagePlus, RefreshCw } from "lucide-react";
-import { ASPECT_RATIOS, naturalRatio, responsiveSources, thumbOf, withAlpha } from "@/lib/lookbook/media";
+import { aspectRatio, naturalRatio, responsiveSources, thumbOf, withAlpha } from "@/lib/lookbook/media";
 import type { Aspect, Fit, Media, MediaKind } from "@/lib/lookbook/types";
 import { cn } from "@/lib/utils";
 import { useCard, useEditable, useRender, type MediaSlot } from "./context";
@@ -73,7 +73,7 @@ export function MediaView({
         slot={slot}
         kind={kind}
         layout={layout}
-        ratio={ASPECT_RATIOS[aspect] ?? fallbackRatio}
+        ratio={aspectRatio(aspect) ?? fallbackRatio}
         radius={radius}
         label={label}
         className={className}
@@ -82,7 +82,7 @@ export function MediaView({
     );
   }
 
-  const chosen = ASPECT_RATIOS[aspect];
+  const chosen = aspectRatio(aspect);
   const ratio = chosen ?? naturalRatio(media) ?? (fit === "fill" ? fallbackRatio : null);
   const frameStyle: CSSProperties = {
     borderRadius: radius,

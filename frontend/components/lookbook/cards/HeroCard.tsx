@@ -10,12 +10,23 @@ import { Txt } from "../EditableText";
 import { MediaView } from "../MediaView";
 import { CardFrame, DisplayTitle, Eyebrow, Lead, buttonRadius, cardRadius, justifyFor } from "../parts";
 
-const HEIGHTS: Record<HeroCardType["height"], string | undefined> = {
+const HEIGHTS: Record<Exclude<HeroCardType["height"], "custom">, string | undefined> = {
   screen: "var(--lb-screen)",
   tall: "calc(var(--lb-screen) * 0.82)",
   medium: "calc(var(--lb-screen) * 0.6)",
   auto: undefined,
 };
+
+/** The hero's height: a preset's share of the screen, or the person's own number of px. */
+function heroHeight(card: HeroCardType): string | undefined {
+  if (card.height !== "custom") return HEIGHTS[card.height];
+  const n = Number(card.customHeight);
+  if (card.customHeightUnit === "vh") {
+    // A share of one screen, which in the builder's preview is the frame's height.
+    return `calc(var(--lb-screen) * ${(Number.isFinite(n) ? Math.min(150, Math.max(20, n)) : 60) / 100})`;
+  }
+  return `${Number.isFinite(n) ? Math.min(1600, Math.max(160, n)) : 600}px`;
+}
 
 /** The page's opening: a big picture or clip and the collection's name. */
 export function HeroCard({ card }: { card: HeroCardType }) {
@@ -47,7 +58,7 @@ function OverlayHero({ card }: { card: HeroCardType }) {
   const { theme, firstCardId } = useRender();
   const { style, media } = card;
   const radius = style.width === "full" ? 0 : cardRadius(style, theme);
-  const height = HEIGHTS[card.height];
+  const height = heroHeight(card);
   const overlayColor = safeColor(style.overlayColor, "#000000");
   const overlay = Math.min(0.9, Math.max(0, style.overlay));
   const parallax = card.animation.type === "parallax" ? card.animation.strength : null;
@@ -137,7 +148,7 @@ function SplitHero({ card }: { card: HeroCardType }) {
   const pictureRight = style.align === "right";
   return (
     <CardFrame card={card}>
-      <div className="grid items-center gap-8 @2xl:grid-cols-2 @2xl:gap-14" style={{ minHeight: HEIGHTS[card.height] }}>
+      <div className="grid items-center gap-8 @2xl:grid-cols-2 @2xl:gap-14" style={{ minHeight: heroHeight(card) }}>
         <div className={cn(pictureRight && "@2xl:order-2")}>
           <MediaView
             media={card.media}
@@ -197,7 +208,7 @@ function FramedHero({ card }: { card: HeroCardType }) {
   const radius = cardRadius(style, theme);
   return (
     <CardFrame card={card}>
-      <div className="flex flex-col items-center gap-8 @2xl:gap-12" style={{ minHeight: HEIGHTS[card.height] }}>
+      <div className="flex flex-col items-center gap-8 @2xl:gap-12" style={{ minHeight: heroHeight(card) }}>
         <div
           className="w-full max-w-[34rem] p-2.5 @2xl:p-3.5"
           style={{ border: "1px solid var(--lb-line)", borderRadius: radius ? radius + 10 : 0 }}

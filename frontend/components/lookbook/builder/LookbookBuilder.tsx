@@ -8,6 +8,7 @@ import {
   Check,
   CloudOff,
   Eye,
+  EyeOff,
   ExternalLink,
   Copy,
   ChevronDown,
@@ -34,7 +35,7 @@ import { cloneCard, newCard, uid } from "@/lib/lookbook/defaults";
 import { move } from "@/lib/lookbook/edit";
 import { resolveTheme } from "@/lib/lookbook/theme";
 import { thumbOf } from "@/lib/lookbook/media";
-import type { CardType, LookbookCard, LookbookMeta, LookbookTheme, Media } from "@/lib/lookbook/types";
+import { CARD_HINTS, CARD_LABELS, type CardType, type LookbookCard, type LookbookMeta, type LookbookTheme, type Media } from "@/lib/lookbook/types";
 import { useLookbookEditor, type SaveState } from "@/lib/lookbook/useLookbookEditor";
 import { cn } from "@/lib/utils";
 import type { EditorBridge, MediaRequest } from "../context";
@@ -44,7 +45,8 @@ import { publicUrl } from "@/lib/lookbook/slug";
 import { useDismissable } from "@/lib/useEscapeKey";
 import { LookbookRenderer } from "../LookbookRenderer";
 import { AddCardPrompt } from "./AddCardPrompt";
-import { CARD_DRAG_TYPE } from "./cardMeta";
+import { CARD_DRAG_TYPE, CARD_ICONS } from "./cardMeta";
+import { Hint } from "./controls";
 import { CardList } from "./CardList";
 import { CardRail } from "./CardRail";
 import { Inspector } from "./Inspector";
@@ -57,6 +59,10 @@ const SETTINGS_TABS = [
   { id: "page", label: "Page", icon: Palette },
   { id: "share", label: "Share", icon: Share2 },
 ] as const;
+
+/** Every view the drawer can show below a large screen: the card list, then the settings tabs. */
+const PANEL_TABS = [{ id: "cards" as const, label: "Cards", icon: Layers }, ...SETTINGS_TABS];
+type PanelTabId = (typeof PANEL_TABS)[number]["id"];
 
 type Device = "desktop" | "tablet" | "phone";
 type PanelTab = "card" | "page" | "share";
@@ -80,6 +86,47 @@ export function LookbookBuilder({ initial }: { initial: Lookbook }) {
   const [previewing, setPreviewing] = useState(false);
   const [tab, setTab] = useState<PanelTab>("page");
   const [mobilePanel, setMobilePanel] = useState<MobilePanel>("preview");
+  // The drawer's height below a large screen, as a share of the screen; the user drags it.
+  const [drawerVh, setDrawerVh] = useState(DRAWER_DEFAULT_VH);
+  // A phone gets a lower ceiling, so at least half its small screen always shows the page.
+  const isPhone = useIsPhone();
+  const drawerMax = isPhone ? DRAWER_MAX_VH_PHONE : DRAWER_MAX_VH;
+  const drawerHeight = Math.min(drawerVh, drawerMax);
+
+  /** Whether the drawer is showing this view. */
+  const isTabOpen = (id: PanelTabId) => (id === "cards" ? mobilePanel === "cards" : mobilePanel === "settings" && tab === id);
+  /** Opens the drawer on this view, or closes it when that view is the one already open. */
+  const toggleTab = (id: PanelTabId) => {
+    if (isTabOpen(id)) return setMobilePanel("preview");
+    if (id === "cards") return setMobilePanel("cards");
+    setTab(id);
+    setMobilePanel("settings");
+  };
+  // The same four, as small icons in the drawer's strip on a phone, so the bottom bar can step aside.
+  const stripTabs = (
+    // A small toggle bar: the four views in one rounded track, the open one filled.
+    <div role="group" aria-label="Drawer view" className="flex items-center gap-0.5 rounded-full border border-white/[0.08] bg-white/[0.04] p-0.5">
+      {PANEL_TABS.map(({ id, label, icon: Icon }) => {
+        const active = isTabOpen(id);
+        return (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={active}
+            aria-label={id === "share" ? "Link & share" : label}
+            title={id === "share" ? "Link & share" : label}
+            onClick={() => (active ? undefined : toggleTab(id))}
+            className={cn(
+              "flex h-6 w-7 items-center justify-center rounded-full transition-colors",
+              active ? "bg-gold text-black shadow-sm" : "text-muted hover:bg-white/[0.06] hover:text-cream"
+            )}
+          >
+            <Icon size={13} />
+          </button>
+        );
+      })}
+    </div>
+  );
   const [replay, setReplay] = useState(0);
   const [busy, setBusy] = useState<"publish" | "unpublish" | null>(null);
   /** A card type being dragged over the preview: where it would land. */
@@ -121,12 +168,23 @@ export function LookbookBuilder({ initial }: { initial: Lookbook }) {
   const selected = design.cards.find((card) => card.id === selectedId) ?? null;
 
   // "One screen" in the preview is the preview's own height, so a full-screen hero fills it.
+  // Below a large screen, though, the drawer takes part of that height, and a hero sized to what's
+  // left would look squashed. There the page is shown at this device's real screen height, as a
+  // client on it would see it, and the preview scrolls under the drawer instead.
   useEffect(() => {
     const element = scroller.current;
     if (!element) return;
-    const observer = new ResizeObserver(() => setScreenHeight(Math.round(element.clientHeight)));
+    const narrow = window.matchMedia("(max-width: 1023.98px)");
+    const measure = () =>
+      setScreenHeight(Math.round(narrow.matches && device === "desktop" ? window.innerHeight : element.clientHeight));
+    measure();
+    const observer = new ResizeObserver(measure);
     observer.observe(element);
-    return () => observer.disconnect();
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
   }, [device]);
 
   /* ── Card operations ─────────────────────────────────────────────── */
@@ -246,9 +304,25 @@ export function LookbookBuilder({ initial }: { initial: Lookbook }) {
 
   /* ── The renderer's bridge into the editor ───────────────────────── */
 
+  /**
+   * Words on the page were clicked into. When the card's settings are already showing, they jump
+   * to the controls for those words (title colour, button, price…). Nothing opens on its own: the
+   * page stays the place to type, the settings follow only if the person has them open.
+   */
+  const [textFocus, setTextFocus] = useState<{ cardId: string; field: string; n: number } | null>(null);
+  const isLarge = useMedia("(min-width: 1024px)");
+  const cardSettingsShowing = tab === "card" && (isLarge ? settingsOpen : mobilePanel === "settings");
+  const focusText = useCallback(
+    (cardId: string, path: readonly (string | number)[]) => {
+      if (!cardSettingsShowing) return;
+      setTextFocus({ cardId, field: String(path[0] ?? ""), n: Date.now() });
+    },
+    [cardSettingsShowing]
+  );
+
   const bridge = useMemo<EditorBridge>(
-    () => ({ selectedId, select, updateCard, pickMedia, moveCard, duplicateCard, toggleHidden, removeCard }),
-    [selectedId, select, updateCard, pickMedia, moveCard, duplicateCard, toggleHidden, removeCard]
+    () => ({ selectedId, select, updateCard, pickMedia, moveCard, duplicateCard, toggleHidden, removeCard, focusText }),
+    [selectedId, select, updateCard, pickMedia, moveCard, duplicateCard, toggleHidden, removeCard, focusText]
   );
 
   /* ── Keys ─────────────────────────────────────────────────────────── */
@@ -405,7 +479,8 @@ export function LookbookBuilder({ initial }: { initial: Lookbook }) {
 
   const panel = (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex shrink-0 items-center gap-0.5 border-b border-white/[0.06] p-1">
+      {/* Below a large screen the bottom bar picks the tab, so the drawer doesn't repeat it. */}
+      <div className="hidden shrink-0 items-center gap-0.5 border-b border-white/[0.06] p-1 lg:flex">
         {SETTINGS_TABS.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
@@ -440,6 +515,7 @@ export function LookbookBuilder({ initial }: { initial: Lookbook }) {
               update={(update, coalesce) => updateCard(selected.id, update, coalesce)}
               pickMedia={(slot, kind) => pickMedia({ cardId: selected.id, slot, kind })}
               onReplay={() => setReplay((n) => n + 1)}
+              reveal={textFocus?.cardId === selected.id ? textFocus : null}
             />
           ) : (
             <div className="flex flex-col items-center gap-1.5 px-4 py-8 text-center">
@@ -537,19 +613,22 @@ export function LookbookBuilder({ initial }: { initial: Lookbook }) {
   return (
     <div className={cn("flex min-h-0 flex-1 flex-col", fullscreen && "fixed inset-0 z-[50] bg-void")}>
       {/* Top bar */}
-      <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-white/[0.06] bg-surface px-2 py-0.5 md:px-3">
-        <Link href="/live-lookbook" title="All lookbooks" className="flex h-6 w-6 items-center justify-center rounded-md text-muted hover:bg-white/[0.05] hover:text-cream">
+      <div className="flex shrink-0 flex-nowrap items-center gap-1.5 border-b border-white/[0.06] bg-surface px-2 py-0.5 md:px-3">
+        <Link href="/live-lookbook" title="All lookbooks" className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted hover:bg-white/[0.05] hover:text-cream">
           <ArrowLeft size={16} />
         </Link>
-        <SaveBadge state={editor.saveState} />
+        <span className="shrink-0">
+          <SaveBadge state={editor.saveState} />
+        </span>
         <input
           value={editor.title}
           onChange={(event) => editor.setTitle(event.target.value)}
           aria-label="Lookbook name"
           title="Click to rename"
-          className="h-6 w-40 min-w-0 cursor-text border-0 border-b border-transparent bg-transparent px-1 text-[12px] font-semibold text-cream outline-none focus:border-gold/50 sm:w-56"
+          className="h-6 w-56 min-w-0 shrink cursor-text truncate border-0 border-b border-transparent bg-transparent px-1 text-[12px] font-semibold text-cream outline-none focus:border-gold/50"
         />
-        <div className="ml-auto flex items-center gap-1">
+        {/* Never wraps: the name above gives way first, so the bar stays one row at any width. */}
+        <div className="ml-auto flex shrink-0 items-center gap-1">
           <IconButton title="Undo (Ctrl+Z)" disabled={!editor.canUndo} onClick={editor.undo}>
             <Undo2 size={15} />
           </IconButton>
@@ -568,17 +647,10 @@ export function LookbookBuilder({ initial }: { initial: Lookbook }) {
               <Smartphone size={15} />
             </IconButton>
           </div>
-          <button
-            type="button"
-            onClick={() => setPreviewing((value) => !value)}
-            title={previewing ? "Back to editing" : "Try the page as a client would"}
-            className={cn(
-              "flex h-6 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-medium transition-colors",
-              previewing ? "border-gold/50 bg-gold/10 text-gold" : "border-white/[0.08] text-muted hover:text-cream"
-            )}
-          >
-            <Eye size={14} /> <span className="hidden sm:inline">{previewing ? "Previewing" : "Preview"}</span>
-          </button>
+          {/* An icon like the rest of the bar; the tooltip says what it does. Highlighted while previewing. */}
+          <IconButton title={previewing ? "Back to editing" : "Preview: try the page as a client would"} active={previewing} onClick={() => setPreviewing((value) => !value)}>
+            {previewing ? <EyeOff size={15} /> : <Eye size={15} />}
+          </IconButton>
           <IconButton title={fullscreen ? "Exit full screen (Esc)" : "Full screen: hide the app's menus"} active={fullscreen} onClick={() => setFullscreen((value) => !value)}>
             {fullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
           </IconButton>
@@ -680,53 +752,71 @@ export function LookbookBuilder({ initial }: { initial: Lookbook }) {
       )}
 
       {/* Three columns on a large screen; one at a time below that. */}
-      <div className="flex min-h-0 flex-1">
+      {/* Three columns on a large screen. Below that the page always stays in view, and Cards or
+          Settings open as a drawer under it, never taller than the user lets it be. */}
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row" style={{ ["--lb-drawer" as string]: `${drawerHeight}dvh` }}>
         {/* On a large screen the card list starts folded to a slim rail and opens on demand, so
-            the page gets the width. Below that it's the "Cards" tab, always in full. */}
+            the page gets the width. */}
         {!previewing && (
-        <aside
-          className={cn(
-            "w-full shrink-0 flex-col border-r border-white/[0.06] bg-surface lg:flex",
-            outlineOpen ? "lg:w-52 xl:w-60" : "lg:w-12",
-            mobilePanel === "cards" ? "flex" : "hidden"
-          )}
-        >
-          <div className={cn("min-h-0 flex-1 flex-col", outlineOpen ? "flex" : "flex lg:hidden")}>{outline}</div>
-          {!outlineOpen && <div className="hidden min-h-0 flex-1 lg:flex">{rail}</div>}
-        </aside>
+          <aside
+            className={cn(
+              "relative order-last shrink-0 flex-col bg-surface lg:order-none lg:flex lg:h-auto lg:border-r lg:border-white/[0.06]",
+              DRAWER,
+              outlineOpen ? "lg:w-52 xl:w-60" : "lg:w-12",
+              mobilePanel === "cards" ? "flex" : "hidden"
+            )}
+          >
+            <DrawerHandle overlay tabs={stripTabs} max={drawerMax} onResize={setDrawerVh} height={drawerHeight} onClose={() => setMobilePanel("preview")} />
+            <div className={cn("min-h-0 flex-1 flex-col", outlineOpen ? "flex" : "flex lg:hidden")}>{outline}</div>
+            {!outlineOpen && <div className="hidden min-h-0 flex-1 lg:flex">{rail}</div>}
+          </aside>
         )}
-        <div className={cn("min-w-0 flex-1 flex-col lg:flex", mobilePanel === "preview" ? "flex" : "hidden")}>{preview}</div>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">{preview}</div>
         {!previewing && (
-        <aside
-          className={cn(
-            "w-full shrink-0 flex-col border-l border-white/[0.06] bg-surface lg:flex",
-            settingsOpen ? "lg:w-[230px] xl:w-[250px]" : "lg:w-12",
-            mobilePanel === "settings" ? "flex" : "hidden"
-          )}
-        >
-          <div className={cn("min-h-0 flex-1 flex-col", settingsOpen ? "flex" : "flex lg:hidden")}>{panel}</div>
-          {!settingsOpen && <div className="hidden lg:flex">{settingsRail}</div>}
-        </aside>
+          <aside
+            className={cn(
+              "order-last shrink-0 flex-col bg-surface lg:order-none lg:flex lg:h-auto lg:border-l lg:border-white/[0.06]",
+              DRAWER,
+              settingsOpen ? "lg:w-[230px] xl:w-[250px]" : "lg:w-12",
+              mobilePanel === "settings" ? "flex" : "hidden"
+            )}
+          >
+            <DrawerHandle
+              label={tab === "card" && selected ? <CardTitle card={selected} /> : undefined}
+              tabs={stripTabs}
+              max={drawerMax}
+              onResize={setDrawerVh}
+              height={drawerHeight}
+              onClose={() => setMobilePanel("preview")}
+            />
+            <div className={cn("min-h-0 flex-1 flex-col", settingsOpen ? "flex" : "flex lg:hidden")}>{panel}</div>
+            {!settingsOpen && <div className="hidden lg:flex">{settingsRail}</div>}
+          </aside>
         )}
       </div>
 
-      <nav className="flex shrink-0 border-t border-white/[0.06] bg-surface lg:hidden">
-        {(
-          [
-            { id: "cards", label: "Cards", icon: Layers },
-            { id: "preview", label: "Page", icon: Eye },
-            { id: "settings", label: "Settings", icon: SlidersHorizontal },
-          ] as const
-        ).map(({ id, label, icon: Icon }) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setMobilePanel(id)}
-            className={cn("flex flex-1 flex-col items-center gap-0.5 py-2 text-[10.5px] font-medium", mobilePanel === id ? "text-gold" : "text-muted")}
-          >
-            <Icon size={16} /> {label}
-          </button>
-        ))}
+      {/* One slim bar for everything below a large screen: each button opens the drawer on its
+          view, and tapping the open one again closes it. The page itself is always in view. On a
+          phone it steps aside while a drawer is open: the same buttons sit in the drawer's strip. */}
+      <nav className={cn("flex h-9 shrink-0 border-t border-white/[0.06] bg-surface max-sm:h-8 lg:hidden", mobilePanel !== "preview" && "max-sm:hidden")}>
+        {PANEL_TABS.map(({ id, label, icon: Icon }) => {
+          const active = isTabOpen(id);
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={active}
+              title={id === "share" ? "Link & share" : label}
+              onClick={() => toggleTab(id)}
+              className={cn(
+                "flex flex-1 items-center justify-center gap-1.5 text-[10.5px] font-medium transition-colors max-sm:gap-1 max-sm:text-[9.5px]",
+                active ? "text-gold" : "text-muted hover:text-cream"
+              )}
+            >
+              <Icon size={13} className="max-sm:h-3 max-sm:w-3" /> {label}
+            </button>
+          );
+        })}
       </nav>
 
       {picker.element}
@@ -792,6 +882,119 @@ function placeMedia(card: LookbookCard, slot: string, media: Media[]): LookbookC
     return { ...card, items: [...items, ...queue.map((entry) => ({ id: uid(), media: entry, caption: "" }))] };
   }
   return card;
+}
+
+/* ── The drawer below a large screen ─────────────────────────────────── */
+
+const DRAWER_DEFAULT_VH = 42;
+// Never so tall that the page above it is lost, never so short that nothing fits.
+const DRAWER_MIN_VH = 22;
+const DRAWER_MAX_VH = 62;
+/** On a phone the drawer stops at 40% of the screen, so most of the small screen always shows the page. */
+const DRAWER_MAX_VH_PHONE = 40;
+
+/** How a side panel looks as a drawer: rounded top, lifted off the page. Undone from lg up. */
+// It rides up over the page's bottom edge (the page shows past its rounded corners), so it reads
+// as a sheet lying on top of the website rather than a panel below it, with a slight shadow.
+const DRAWER =
+  "relative z-20 -mt-4 h-[var(--lb-drawer)] w-full rounded-t-2xl border-t border-white/[0.12] shadow-[0_-12px_32px_-12px_rgba(0,0,0,0.25)] lg:z-auto lg:mt-0 lg:rounded-none lg:border-t-0 lg:shadow-none";
+
+/** The drawer's top: a grip to drag it taller or shorter, and a close button. Its name is in the bottom bar. Hidden from lg up. */
+function DrawerHandle({
+  height,
+  onResize,
+  onClose,
+  overlay = false,
+  label,
+  tabs,
+  max = DRAWER_MAX_VH,
+}: {
+  height: number;
+  onResize: (vh: number) => void;
+  onClose: () => void;
+  /** Lies over the content (which leaves room for it), so a column divider can run to the top. */
+  overlay?: boolean;
+  /** Shown at the left of the strip, e.g. the card being edited. */
+  label?: React.ReactNode;
+  /** The drawer's views as small icons, at the right of the strip on a phone. */
+  tabs?: React.ReactNode;
+  /** The tallest it may be dragged, as a share of the screen. */
+  max?: number;
+}) {
+  const start = useRef<{ y: number; vh: number } | null>(null);
+  return (
+    // Phone: one row — the name on the left, the grip in the space between, the views and close on
+    // the right — so nothing overlaps. From `sm` up: the grip across the whole strip, as before.
+    <div className={cn("shrink-0 lg:hidden", overlay ? "absolute inset-x-0 top-0 z-10" : "relative")}>
+      <div className="flex h-6 items-center max-sm:h-9 max-sm:gap-1.5 max-sm:px-2">
+        {label && <div className="flex h-6 min-w-0 shrink-0 items-center max-sm:max-w-[38%] sm:absolute sm:left-3 sm:top-0 sm:max-w-[70%]">{label}</div>}
+        <div
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label="Drag to resize"
+          aria-valuenow={Math.round(height)}
+          aria-valuemin={DRAWER_MIN_VH}
+          aria-valuemax={max}
+          tabIndex={0}
+          title="Drag to resize"
+          className="flex h-full min-w-[2.5rem] flex-1 cursor-row-resize touch-none items-center justify-center"
+          onPointerDown={(event) => {
+            start.current = { y: event.clientY, vh: height };
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }}
+          onPointerMove={(event) => {
+            if (!start.current) return;
+            const moved = ((start.current.y - event.clientY) / window.innerHeight) * 100;
+            onResize(Math.min(max, Math.max(DRAWER_MIN_VH, start.current.vh + moved)));
+          }}
+          onPointerUp={() => (start.current = null)}
+          onPointerCancel={() => (start.current = null)}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowUp") onResize(Math.min(max, height + 5));
+            if (event.key === "ArrowDown") onResize(Math.max(DRAWER_MIN_VH, height - 5));
+          }}
+        >
+          <span className="h-1 w-9 rounded-full bg-white/20" />
+        </div>
+        <div className="flex h-6 shrink-0 items-center gap-1 sm:absolute sm:right-2 sm:top-0">
+          {tabs && <div className="sm:hidden">{tabs}</div>}
+          <button type="button" onClick={onClose} aria-label="Close" title="Close" className="flex h-6 w-6 items-center justify-center rounded-md text-faint hover:bg-white/[0.05] hover:text-cream">
+            <ChevronDown size={14} />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Whether a media query matches, kept in step as the window is resized. */
+function useMedia(query: string) {
+  const [matches, setMatches] = useState(false);
+  useEffect(() => {
+    const list = window.matchMedia(query);
+    const update = () => setMatches(list.matches);
+    update();
+    list.addEventListener("change", update);
+    return () => list.removeEventListener("change", update);
+  }, [query]);
+  return matches;
+}
+
+/** True on a phone-sized screen (below Tailwind's `sm`). */
+const useIsPhone = () => useMedia("(max-width: 639.98px)");
+
+/** The card being edited, in the drawer's top strip: its icon, its name, and what it is beside the name. */
+function CardTitle({ card }: { card: LookbookCard }) {
+  const Icon = CARD_ICONS[card.type];
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-gold/10 text-gold">
+        <Icon size={11} />
+      </span>
+      <span className="truncate text-[12px] font-semibold text-cream">{CARD_LABELS[card.type]}</span>
+      <Hint text={`${CARD_HINTS[card.type]}. Click any text on the page to change it.`} />
+    </span>
+  );
 }
 
 function SaveBadge({ state }: { state: SaveState }) {

@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
-import { ChevronDown, Info } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Check, ChevronDown, Info } from "lucide-react";
+import { useDismissable } from "@/lib/useEscapeKey";
 import { cn } from "@/lib/utils";
 
 /*
@@ -9,8 +10,24 @@ import { cn } from "@/lib/utils";
  * the app, not on the page being built) and compact enough for a side panel.
  */
 
-export function Section({ title, children, defaultOpen = true, aside }: { title: string; children: ReactNode; defaultOpen?: boolean; aside?: ReactNode }) {
+export function Section({
+  title,
+  children,
+  defaultOpen = true,
+  aside,
+  openSignal,
+}: {
+  title: string;
+  children: ReactNode;
+  defaultOpen?: boolean;
+  aside?: ReactNode;
+  /** Changing it opens the section, e.g. to show a control the person just asked for. */
+  openSignal?: number;
+}) {
   const [open, setOpen] = useState(defaultOpen);
+  useEffect(() => {
+    if (openSignal) setOpen(true);
+  }, [openSignal]);
   return (
     <section className="border-b border-white/[0.06] last:border-b-0">
       <div className="flex items-center justify-between gap-2 px-3 py-2">
@@ -34,14 +51,32 @@ export function Hint({ text }: { text: string }) {
   );
 }
 
+/**
+ * A setting and its name.
+ *
+ * On a phone (below `sm`) the name sits to the left of the control, one line per setting, so the
+ * small drawer shows twice as much; from `sm` up it sits above, as before. The control's wrapper
+ * is `display: contents` from `sm` up, so the larger layouts are exactly what they were.
+ */
 export function Field({ label, hint, children, inline = false }: { label: string; hint?: string; children: ReactNode; inline?: boolean }) {
+  if (inline) {
+    return (
+      <div data-field={label} className="flex items-center justify-between gap-2 rounded-md transition-shadow">
+        <div className="flex min-w-0 flex-1 items-center gap-1">
+          <p className="truncate text-[11px] font-medium text-cream">{label}</p>
+          {hint && <Hint text={hint} />}
+        </div>
+        {children}
+      </div>
+    );
+  }
   return (
-    <div className={cn(inline ? "flex items-center justify-between gap-2" : "space-y-1")}>
-      <div className={cn("flex min-w-0 items-center gap-1", inline && "flex-1")}>
-        <p className="truncate text-[11px] font-medium text-cream">{label}</p>
+    <div data-field={label} className="space-y-1 rounded-md transition-shadow max-sm:flex max-sm:items-start max-sm:gap-2 max-sm:space-y-0">
+      <div className="flex min-w-0 items-center gap-1 max-sm:w-[4.75rem] max-sm:shrink-0 max-sm:flex-wrap max-sm:pt-1.5">
+        <p className="text-[11px] font-medium leading-tight text-cream sm:truncate">{label}</p>
         {hint && <Hint text={hint} />}
       </div>
-      {children}
+      <div className="min-w-0 space-y-1 max-sm:flex-1 sm:contents">{children}</div>
     </div>
   );
 }
@@ -51,17 +86,37 @@ export function Segmented<T extends string>({
   options,
   onChange,
   columns,
+  stack = false,
+  itemWidth,
 }: {
   value: T;
-  options: { id: T; label: ReactNode; title?: string }[];
+  /** `icon` sits before the (short) label; `title` is the tooltip, for an icon on its own or a word that needs saying more fully. */
+  options: { id: T; label?: ReactNode; icon?: ReactNode; title?: string }[];
   onChange: (value: T) => void;
   /** Wraps into a grid of this many columns instead of one row. */
   columns?: number;
+  /** Icon above a tiny label: how a row of four or five choices fits the narrow panel. */
+  stack?: boolean;
+  /**
+   * Every choice this wide (a CSS length), and the group only as wide as they are, so buttons are
+   * the same size on a phone, a tablet and the desktop panel, and groups can sit side by side.
+   */
+  itemWidth?: string;
 }) {
   return (
     <div
-      className={cn("gap-1 rounded-lg border border-white/[0.08] bg-white/[0.03] p-0.5", columns ? "grid" : "flex")}
-      style={columns ? { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` } : undefined}
+      className={cn(
+        "gap-0.5 rounded-lg border border-white/[0.08] bg-white/[0.03] p-0.5",
+        // Fixed-size buttons never shrink: in a panel too narrow for the row they wrap to a second line.
+        itemWidth ? "inline-flex max-w-full flex-wrap" : columns ? "grid" : "flex"
+      )}
+      style={
+        itemWidth
+          ? undefined
+          : columns
+            ? { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }
+            : undefined
+      }
       role="radiogroup"
     >
       {options.map((option) => (
@@ -70,14 +125,19 @@ export function Segmented<T extends string>({
           type="button"
           role="radio"
           aria-checked={value === option.id}
-          title={option.title}
+          title={option.title ?? (typeof option.label === "string" ? option.label : undefined)}
+          aria-label={option.title ?? (typeof option.label === "string" ? option.label : undefined)}
           onClick={() => onChange(option.id)}
+          style={itemWidth ? { width: itemWidth } : undefined}
           className={cn(
-            "flex min-h-6 flex-1 items-center justify-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] font-medium transition-colors",
+            "flex min-h-6 min-w-0 items-center justify-center rounded-md px-0.5 py-0.5 font-medium leading-none transition-colors",
+            itemWidth ? "flex-none" : "flex-1",
+            stack ? "min-h-9 flex-col gap-1 text-[9.5px]" : "gap-1 text-[10px]",
             value === option.id ? "bg-gold/15 text-gold shadow-[inset_0_0_0_1px_rgba(196,168,106,0.35)]" : "text-muted hover:text-cream"
           )}
         >
-          {option.label}
+          {option.icon && <span className="inline-flex shrink-0 [&>svg]:h-3 [&>svg]:w-3">{option.icon}</span>}
+          {option.label !== undefined && option.label !== null && <span className="truncate">{option.label}</span>}
         </button>
       ))}
     </div>
@@ -204,6 +264,82 @@ export function TextInput({ value, onChange, placeholder, type = "text", prefix 
   );
 }
 
+/**
+ * A number to type, for the "Custom" choice of a preset group. What is typed
+ * is kept as typed while the field has focus (so "1" on the way to "1200"
+ * isn't snapped to the minimum) and is applied as soon as it is in range, and
+ * pulled back into range on blur.
+ */
+export function NumberInput({
+  value,
+  min,
+  max,
+  onChange,
+  suffix,
+  label,
+  units,
+  unit,
+  onUnitChange,
+}: {
+  value: number;
+  min: number;
+  max: number;
+  onChange: (value: number) => void;
+  suffix?: string;
+  label: string;
+  /** Units to choose from, e.g. ["px", "vw"]; the chosen one is `unit`. Replaces `suffix`. */
+  units?: { id: string; title: string }[];
+  unit?: string;
+  onUnitChange?: (unit: string) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <div className="flex h-7 min-w-0 flex-1 items-center rounded-md border border-white/[0.08] bg-white/[0.03] focus-within:border-gold/40">
+      <input
+        type="number"
+        inputMode="numeric"
+        aria-label={label}
+        min={min}
+        max={max}
+        value={draft ?? String(Math.round(value * 100) / 100)}
+        onChange={(event) => {
+          setDraft(event.target.value);
+          const n = Number(event.target.value);
+          if (event.target.value !== "" && Number.isFinite(n) && n >= min && n <= max) onChange(n);
+        }}
+        onBlur={() => {
+          const n = Number(draft);
+          if (draft !== null && draft !== "" && Number.isFinite(n)) onChange(Math.min(max, Math.max(min, n)));
+          setDraft(null);
+        }}
+        className="h-full min-w-0 flex-1 bg-transparent px-2 text-[11.5px] tabular-nums text-cream outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+      />
+      {units && onUnitChange ? (
+        <div className="mr-0.5 flex shrink-0 gap-0.5 rounded-md bg-white/[0.04] p-0.5" role="radiogroup" aria-label="Unit">
+          {units.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              role="radio"
+              aria-checked={unit === option.id}
+              title={option.title}
+              onClick={() => onUnitChange(option.id)}
+              className={cn(
+                "rounded px-1.5 py-0.5 text-[10px] font-medium leading-none transition-colors",
+                unit === option.id ? "bg-gold/20 text-gold" : "text-faint hover:text-cream"
+              )}
+            >
+              {option.id}
+            </button>
+          ))}
+        </div>
+      ) : (
+        suffix && <span className="pr-2 text-[10.5px] text-faint">{suffix}</span>
+      )}
+    </div>
+  );
+}
+
 export function TextArea({ value, onChange, placeholder, rows = 3 }: { value: string; onChange: (value: string) => void; placeholder?: string; rows?: number }) {
   return (
     <textarea
@@ -216,18 +352,103 @@ export function TextArea({ value, onChange, placeholder, rows = 3 }: { value: st
   );
 }
 
-export function Select<T extends string>({ value, options, onChange }: { value: T; options: { id: T; label: string }[]; onChange: (value: T) => void }) {
+/**
+ * A dropdown drawn in the app's own style, each choice with its icon, so it reads at a glance
+ * (a browser's own list can't show icons). Closes on a pick, a click outside or Escape;
+ * arrow keys move through the list while it's open.
+ */
+export function Select<T extends string>({
+  value,
+  options,
+  onChange,
+  label,
+}: {
+  value: T;
+  options: { id: T; label: string; icon?: ReactNode }[];
+  onChange: (value: T) => void;
+  /** Read out for the button, e.g. "Button type". */
+  label?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const root = useRef<HTMLDivElement>(null);
+  const close = useCallback(() => setOpen(false), []);
+  useDismissable(root, open, close);
+  const current = options.find((option) => option.id === value) ?? options[0];
+
+  function openList() {
+    setActive(Math.max(0, options.findIndex((option) => option.id === value)));
+    setOpen(true);
+  }
+
   return (
-    <select
-      value={value}
-      onChange={(event) => onChange(event.target.value as T)}
-      className="h-7 w-full rounded-md border border-white/[0.08] bg-surface-raised px-2 text-[11.5px] text-cream outline-none focus:border-gold/40"
-    >
-      {options.map((option) => (
-        <option key={option.id} value={option.id}>
-          {option.label}
-        </option>
-      ))}
-    </select>
+    <div ref={root} className="relative w-full">
+      <button
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={label ? `${label}: ${current?.label}` : current?.label}
+        onClick={() => (open ? close() : openList())}
+        onKeyDown={(event) => {
+          if (!open && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+            event.preventDefault();
+            openList();
+            return;
+          }
+          if (!open) return;
+          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            event.preventDefault();
+            const by = event.key === "ArrowDown" ? 1 : -1;
+            setActive((index) => (index + by + options.length) % options.length);
+          } else if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            onChange(options[active].id);
+            close();
+          }
+        }}
+        className={cn(
+          "flex h-7 w-full items-center gap-1.5 rounded-md border bg-surface-raised px-2 text-left text-[11.5px] text-cream outline-none transition-colors",
+          open ? "border-gold/50" : "border-white/[0.08] hover:border-gold/30 focus-visible:border-gold/40"
+        )}
+      >
+        {current?.icon && <span className="inline-flex shrink-0 text-gold [&>svg]:h-3.5 [&>svg]:w-3.5">{current.icon}</span>}
+        <span className="min-w-0 flex-1 truncate">{current?.label}</span>
+        <ChevronDown size={13} className={cn("shrink-0 text-faint transition-transform", open && "rotate-180")} />
+      </button>
+      {open && (
+        <ul role="listbox" className="absolute right-0 top-full z-30 mt-1 min-w-full overflow-hidden rounded-lg border border-white/[0.1] bg-surface-raised py-1 shadow-xl">
+          {options.map((option, index) => {
+            const selected = option.id === value;
+            return (
+              <li key={option.id} role="option" aria-selected={selected}>
+                <button
+                  type="button"
+                  onMouseEnter={() => setActive(index)}
+                  onClick={() => {
+                    onChange(option.id);
+                    close();
+                  }}
+                  className={cn(
+                    "flex w-full items-center gap-2 whitespace-nowrap px-2.5 py-1.5 text-left text-[12px] transition-colors",
+                    index === active ? "bg-white/[0.06]" : "",
+                    selected ? "font-medium text-gold" : "text-cream"
+                  )}
+                >
+                  {option.icon && <span className={cn("inline-flex shrink-0 [&>svg]:h-3.5 [&>svg]:w-3.5", selected ? "text-gold" : "text-muted")}>{option.icon}</span>}
+                  <span className="flex-1">{option.label}</span>
+                  {selected && <Check size={12} className="shrink-0" />}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
   );
 }
+
+/** One button size for every fixed-size choice group, the same on every device. */
+export const LAYOUT_ITEM = "3rem";
+
+/** Two equal halves in the drawer (tablets, larger phones); one column on a small phone and in the slim desktop panel. */
+export const HALVES = "grid items-start gap-x-6 gap-y-2.5 sm:grid-cols-2 lg:grid-cols-1";

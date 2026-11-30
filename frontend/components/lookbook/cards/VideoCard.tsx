@@ -1,7 +1,7 @@
 "use client";
 
 import type { CSSProperties } from "react";
-import { ASPECT_RATIOS, naturalRatio, sizesFor } from "@/lib/lookbook/media";
+import { aspectRatio, naturalRatio, sizesFor } from "@/lib/lookbook/media";
 import type { VideoCard as VideoCardType } from "@/lib/lookbook/types";
 import { useEditable, useRender } from "../context";
 import { MediaView } from "../MediaView";
@@ -34,7 +34,7 @@ export function VideoCard({ card }: { card: VideoCardType }) {
 
   let body;
   if (variant === "phone") {
-    const ratio = ASPECT_RATIOS[style.aspect] ?? (naturalRatio(card.media) && naturalRatio(card.media)! < 1 ? naturalRatio(card.media)! : 9 / 16);
+    const ratio = aspectRatio(style.aspect) ?? (naturalRatio(card.media) && naturalRatio(card.media)! < 1 ? naturalRatio(card.media)! : 9 / 16);
     body = (
       <div
         className="relative mx-auto w-[min(19rem,74%)] overflow-hidden bg-black"

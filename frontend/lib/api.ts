@@ -2701,6 +2701,9 @@ export type LookbookStatus = "draft" | "published";
 
 export type LookbookSummary = {
   id: string;
+  /** Who made it. A colleague's lookbook (`mine` false) is view-only. */
+  ownerName?: string;
+  mine?: boolean;
   title: string;
   /** The public link's name: the page lives at /l/<slug>. */
   slug: string | null;
@@ -2734,8 +2737,33 @@ export type LookbookVideo = {
   createdAt: string;
 };
 
-export function listLookbooks() {
-  return apiRequest<{ lookbooks?: LookbookSummary[] }>("/api/lookbooks");
+/** The person's lookbooks; with `team`, everyone's they may read (their data scope, as in History). */
+export function listLookbooks(team = false) {
+  return apiRequest<{ lookbooks?: LookbookSummary[]; canReadTeam?: boolean }>(team ? "/api/lookbooks?scope=team" : "/api/lookbooks");
+}
+
+/** A page an admin shared with the organization, its pictures already taken out. */
+export type LookbookTemplate = {
+  id: string;
+  name: string;
+  description: string;
+  /** Open it with `normalizeDesign` (lib/lookbook/defaults.ts). */
+  design: unknown;
+  createdByName: string;
+  createdAt: string;
+};
+
+export function listLookbookTemplates() {
+  return apiRequest<{ templates?: LookbookTemplate[] }>("/api/lookbooks/templates");
+}
+
+/** Admin only: makes a template from one of the admin's own lookbooks. */
+export function createLookbookTemplate(body: { lookbookId: string; name: string; description?: string }) {
+  return apiRequest<{ template?: LookbookTemplate }>("/api/lookbooks/templates", { method: "POST", body: JSON.stringify(body) });
+}
+
+export function deleteLookbookTemplate(id: string) {
+  return apiRequest<{ deleted?: boolean }>(`/api/lookbooks/templates/${id}`, { method: "DELETE" });
 }
 
 export function fetchLookbook(id: string) {

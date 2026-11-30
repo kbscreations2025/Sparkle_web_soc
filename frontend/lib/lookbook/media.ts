@@ -1,5 +1,5 @@
 import type { HistoryOutput, LibraryItem } from "../api";
-import type { Aspect, ContactButton, Media } from "./types";
+import type { Aspect, ContactButton, Media, PresetAspect } from "./types";
 
 /* ── Pictures ────────────────────────────────────────────────────────── */
 
@@ -66,7 +66,7 @@ export function sizesFor({ desktop, mobile, maxWidth }: { desktop: number; mobil
   return `(min-width: ${maxWidth}px) ${Math.round(maxWidth * desktop)}px, (min-width: 768px) ${tablet}, ${phone}`;
 }
 
-export const ASPECT_RATIOS: Record<Aspect, number | null> = {
+export const ASPECT_RATIOS: Record<PresetAspect, number | null> = {
   auto: null,
   "1:1": 1,
   "4:5": 4 / 5,
@@ -77,7 +77,33 @@ export const ASPECT_RATIOS: Record<Aspect, number | null> = {
   "9:16": 9 / 16,
 };
 
-export const ASPECT_LABELS: Record<Aspect, string> = {
+/**
+ * A shape's width ÷ height: null for "Original", the number for a preset, and
+ * for a shape of the person's own ("custom:7:5"), what it says. Anything that
+ * doesn't read as two positive numbers is treated as "Original" rather than
+ * breaking the page.
+ */
+export function aspectRatio(aspect: Aspect): number | null {
+  if (aspect in ASPECT_RATIOS) return ASPECT_RATIOS[aspect as PresetAspect];
+  const [prefix, w, h] = String(aspect).split(":");
+  if (prefix !== "custom") return null;
+  return ratioOf(Number(w), Number(h));
+}
+
+/** The width ÷ height of two typed numbers, kept sane: a sliver or a skyscraper is a typo, not a design. */
+function ratioOf(w: number, h: number): number | null {
+  if (!(w > 0) || !(h > 0) || !Number.isFinite(w) || !Number.isFinite(h)) return null;
+  return Math.min(5, Math.max(0.2, w / h));
+}
+
+/** The two numbers of a custom shape, for the builder's fields; 4 × 5 when the shape isn't a custom one. */
+export function customShapeParts(aspect: Aspect): [number, number] {
+  const [prefix, w, h] = String(aspect).split(":");
+  if (prefix === "custom" && Number(w) > 0 && Number(h) > 0) return [Number(w), Number(h)];
+  return [4, 5];
+}
+
+export const ASPECT_LABELS: Record<PresetAspect, string> = {
   auto: "Original",
   "1:1": "Square",
   "4:5": "4:5",

@@ -117,10 +117,12 @@ export type CardType =
 
 export type Align = "left" | "center" | "right";
 /** Edge to edge, the page's content width, or a narrow reading column. */
-export type CardWidth = "full" | "wide" | "narrow";
+export type CardWidth = "full" | "wide" | "narrow" | "custom";
 /** "whole" shows every pixel of the picture; "fill" covers the frame and may trim edges. */
 export type Fit = "whole" | "fill";
-export type Aspect = "auto" | "1:1" | "4:5" | "3:4" | "2:3" | "3:2" | "16:9" | "9:16";
+export type PresetAspect = "auto" | "1:1" | "4:5" | "3:4" | "2:3" | "3:2" | "16:9" | "9:16";
+/** A preset, or a shape of the person's own written "custom:width:height", e.g. "custom:7:5" (see `aspectRatio`). */
+export type Aspect = PresetAspect | `custom:${number}:${number}`;
 export type CardBackground = "none" | "surface" | "accent" | "custom";
 
 export type CardStyle = {
@@ -128,6 +130,10 @@ export type CardStyle = {
   variant: string;
   align: Align;
   width: CardWidth;
+  /** How wide the card is, in px, when `width` is "custom". */
+  customWidth: number;
+  /** px, or vw: a share of the page's own width (so the builder's phone preview answers to it too). */
+  customWidthUnit: "px" | "vw";
   /** Padding inside the card, in px. */
   paddingY: number;
   paddingX: number;
@@ -171,7 +177,7 @@ type CardBase<T extends CardType> = {
   animation: CardAnimation;
 };
 
-export type HeroHeight = "screen" | "tall" | "medium" | "auto";
+export type HeroHeight = "screen" | "tall" | "medium" | "auto" | "custom";
 export type HeroButtonTarget = "next" | "contact" | "none";
 
 export type HeroCard = CardBase<"hero"> & {
@@ -180,6 +186,10 @@ export type HeroCard = CardBase<"hero"> & {
   title: string;
   subtitle: string;
   height: HeroHeight;
+  /** The hero's height in px, when `height` is "custom". */
+  customHeight: number;
+  /** px, or vh: a share of one screen. */
+  customHeightUnit: "px" | "vh";
   buttonLabel: string;
   buttonTarget: HeroButtonTarget;
 };
@@ -340,25 +350,25 @@ export const VARIANTS: { [T in CardType]: { id: string; label: string }[] } = {
     { id: "editorial", label: "Editorial" },
   ],
   spotlight: [
-    { id: "image-left", label: "Photo left" },
-    { id: "image-right", label: "Photo right" },
-    { id: "image-top", label: "Photo on top" },
-    { id: "centered", label: "Centred" },
+    { id: "image-left", label: "Left" },
+    { id: "image-right", label: "Right" },
+    { id: "image-top", label: "Top" },
+    { id: "centered", label: "Centre" },
   ],
   before_after: [
     { id: "slider", label: "Slider" },
-    { id: "side-by-side", label: "Side by side" },
+    { id: "side-by-side", label: "Side" },
   ],
   video: [
-    { id: "full", label: "Full width" },
+    { id: "full", label: "Full" },
     { id: "framed", label: "Framed" },
     { id: "phone", label: "Phone" },
   ],
   story: [
     { id: "classic", label: "Classic" },
     { id: "quote", label: "Quote" },
-    { id: "columns", label: "Two columns" },
-    { id: "dropcap", label: "Drop cap" },
+    { id: "columns", label: "2 cols" },
+    { id: "dropcap", label: "Cap" },
   ],
   specs: [
     { id: "table", label: "Table" },
@@ -367,13 +377,13 @@ export const VARIANTS: { [T in CardType]: { id: string; label: string }[] } = {
   ],
   contact: [
     { id: "stacked", label: "Stacked" },
-    { id: "inline", label: "In a row" },
+    { id: "inline", label: "Row" },
     { id: "panel", label: "Panel" },
   ],
   spacer: [
     { id: "space", label: "Space" },
     { id: "line", label: "Line" },
-    { id: "ornament", label: "Ornament" },
+    { id: "ornament", label: "Mark" },
     { id: "dots", label: "Dots" },
   ],
 };

@@ -72,7 +72,18 @@ export function CardFrame({
   const editing = mode === "edit" && editor !== null;
   const selected = editing && editor.selectedId === card.id;
 
-  const maxWidth = style.width === "full" ? undefined : style.width === "wide" ? theme.maxWidth : Math.min(theme.maxWidth, 780);
+  // The content's width as a CSS length, before the page's side margins are added back.
+  const contentWidth =
+    style.width === "full"
+      ? undefined
+      : style.width === "wide"
+        ? `${theme.maxWidth}px`
+        : style.width === "custom"
+          ? // vw is a share of the page's own width (a container unit), so the builder's phone preview answers to it too.
+            style.customWidthUnit === "vw"
+            ? `${clampNumber(style.customWidth, 30, 100)}cqw`
+            : `${clampNumber(style.customWidth, 280, 2400)}px`
+          : `${Math.min(theme.maxWidth, 780)}px`;
   const vars = {
     "--lb-scale": String(Math.min(2, Math.max(0.6, style.textScale || 1))),
     "--lb-t": colors.text,
@@ -117,7 +128,7 @@ export function CardFrame({
         <div
           className="mx-auto w-full"
           style={{
-            maxWidth: maxWidth ? `calc(${maxWidth}px + 2 * var(--lb-edge))` : undefined,
+            maxWidth: contentWidth ? `calc(${contentWidth} + 2 * var(--lb-edge))` : undefined,
             paddingInline: style.width === "full" ? undefined : "var(--lb-edge)",
           }}
         >

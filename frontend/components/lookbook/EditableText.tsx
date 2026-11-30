@@ -102,6 +102,7 @@ function EditableText({ value, path, as: Tag = "span", className, style, multili
       data-placeholder={placeholder}
       onInput={report}
       onKeyDown={onKeyDown}
+      onFocus={() => editor?.focusText?.(card.id, path)}
       onPaste={(event: React.ClipboardEvent<HTMLElement>) => {
         // `plaintext-only` already pastes plain text; this covers a browser without it.
         event.preventDefault();
