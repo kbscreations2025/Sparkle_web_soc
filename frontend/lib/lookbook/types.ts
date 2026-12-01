@@ -109,6 +109,7 @@ export type CardType =
   | "gallery"
   | "spotlight"
   | "before_after"
+  | "showcase"
   | "video"
   | "story"
   | "specs"
@@ -220,6 +221,17 @@ export type SpotlightCard = CardBase<"spotlight"> & {
   showPrice: boolean;
 };
 
+export type ShowcaseItem = { id: string; media: Media | null; title: string; subtitle: string };
+
+/** A big picture beside a curved wheel of names: scrolling or tapping a name brings its picture up. */
+export type ShowcaseCard = CardBase<"showcase"> & {
+  items: ShowcaseItem[];
+  /** Whether the card opens with a small heading and title above the picture. Off unless asked for. */
+  showHeading: boolean;
+  eyebrow: string;
+  title: string;
+};
+
 export type BeforeAfterCard = CardBase<"before_after"> & {
   before: Media | null;
   after: Media | null;
@@ -291,6 +303,7 @@ export type LookbookCard =
   | GalleryCard
   | SpotlightCard
   | BeforeAfterCard
+  | ShowcaseCard
   | VideoCard
   | StoryCard
   | SpecsCard
@@ -316,6 +329,7 @@ export const CARD_LABELS: Record<CardType, string> = {
   gallery: "Gallery",
   spotlight: "Spotlight",
   before_after: "Before / after",
+  showcase: "Showcase",
   video: "Turntable / video",
   story: "Story",
   specs: "Specs & prices",
@@ -327,7 +341,8 @@ export const CARD_HINTS: Record<CardType, string> = {
   hero: "A big picture or clip with the collection's name",
   gallery: "A grid or carousel; tap any photo to zoom",
   spotlight: "One piece, large, with its details",
-  before_after: "Drag to compare two photos",
+  before_after: "Tap a name on a curved list to change the picture",
+  showcase: "A big picture beside a curved list of names",
   video: "An Image to Video turntable, or any clip",
   story: "A paragraph, a quote or two columns of text",
   specs: "A table of pieces, with prices shown or hidden",
@@ -354,6 +369,10 @@ export const VARIANTS: { [T in CardType]: { id: string; label: string }[] } = {
     { id: "image-right", label: "Right" },
     { id: "image-top", label: "Top" },
     { id: "centered", label: "Centre" },
+  ],
+  showcase: [
+    { id: "arc", label: "Arc" },
+    { id: "list", label: "Straight" },
   ],
   before_after: [
     { id: "slider", label: "Slider" },
@@ -389,4 +408,4 @@ export const VARIANTS: { [T in CardType]: { id: string; label: string }[] } = {
 };
 
 /** The card types that hold pictures, and so have fit, aspect and overlay settings. */
-export const MEDIA_CARDS: CardType[] = ["hero", "gallery", "spotlight", "before_after", "video"];
+export const MEDIA_CARDS: CardType[] = ["hero", "gallery", "spotlight", "before_after", "showcase", "video"];

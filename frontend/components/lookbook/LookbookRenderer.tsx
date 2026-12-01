@@ -10,6 +10,7 @@ import { BeforeAfterCard } from "./cards/BeforeAfterCard";
 import { ContactCard, FloatingContact } from "./cards/ContactCard";
 import { GalleryCard } from "./cards/GalleryCard";
 import { HeroCard } from "./cards/HeroCard";
+import { ShowcaseCard } from "./cards/ShowcaseCard";
 import { SpecsCard } from "./cards/SpecsCard";
 import { SpotlightCard } from "./cards/SpotlightCard";
 import { SpacerCard, StoryCard } from "./cards/TextCards";
@@ -150,6 +151,8 @@ function CardView({ card }: { card: LookbookCard }) {
       return <SpotlightCard card={card} />;
     case "before_after":
       return <BeforeAfterCard card={card} />;
+    case "showcase":
+      return <ShowcaseCard card={card} />;
     case "video":
       return <VideoCard card={card} />;
     case "story":

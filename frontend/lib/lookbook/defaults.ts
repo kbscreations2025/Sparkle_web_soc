@@ -138,6 +138,16 @@ export function newCard<T extends CardType>(type: T): CardOf<T> {
       price: "",
       showPrice: false,
     },
+    showcase: {
+      showHeading: false,
+      eyebrow: "",
+      title: "",
+      items: [
+        { id: uid(), media: null, title: "First piece", subtitle: "A line about it" },
+        { id: uid(), media: null, title: "Second piece", subtitle: "A line about it" },
+        { id: uid(), media: null, title: "Third piece", subtitle: "A line about it" },
+      ],
+    },
     before_after: {
       before: null,
       after: null,

@@ -33,7 +33,7 @@ const MAX_STRING = 5000;
 const MAX_DEPTH = 8;
 const MAX_KEYS = 60;
 
-const CARD_TYPES = ["hero", "gallery", "spotlight", "before_after", "video", "story", "specs", "contact", "spacer"];
+const CARD_TYPES = ["hero", "gallery", "spotlight", "before_after", "showcase", "video", "story", "specs", "contact", "spacer"];
 const KEY_PATTERN = /^[A-Za-z][A-Za-z0-9_]{0,39}$/;
 const HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 const URL_KEYS = new Set(["url", "thumbnailUrl", "posterUrl"]);

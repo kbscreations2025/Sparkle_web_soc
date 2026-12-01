@@ -848,6 +848,7 @@ function leadPicture(cards: LookbookCard[]): string | null {
     if (card.type === "hero" || card.type === "spotlight") media = card.media;
     else if (card.type === "gallery") media = card.items.find((item) => item.media)?.media;
     else if (card.type === "before_after") media = card.after ?? card.before;
+    else if (card.type === "showcase") media = card.items.find((item) => item.media)?.media;
     if (media && media.kind === "image") return thumbOf(media);
   }
   return null;
@@ -868,6 +869,13 @@ function offsetWithin(element: HTMLElement, root: HTMLElement) {
 function placeMedia(card: LookbookCard, slot: string, media: Media[]): LookbookCard {
   const [first] = media;
   if (slot === "media" && (card.type === "hero" || card.type === "spotlight" || card.type === "video")) return { ...card, media: first };
+  if (card.type === "showcase" && slot.startsWith("showcase:")) {
+    const target = slot.slice("showcase:".length);
+    // The photo picked for a name goes to that name; extra photos picked with it fill the empty names after it.
+    const queue = [...media];
+    const items = card.items.map((item) => (item.id === target && queue.length ? { ...item, media: queue.shift()! } : item));
+    return { ...card, items: items.map((item) => (!item.media && queue.length ? { ...item, media: queue.shift()! } : item)) };
+  }
   if (slot === "before" && card.type === "before_after") return { ...card, before: first };
   if (slot === "after" && card.type === "before_after") return { ...card, after: first };
   if (card.type === "gallery" && slot.startsWith("gallery:")) {

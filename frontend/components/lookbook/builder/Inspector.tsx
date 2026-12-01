@@ -17,6 +17,7 @@ import {
   Ellipsis,
   Expand,
   Frame,
+  GalleryVerticalEnd,
   GalleryHorizontal,
   ImagePlus,
   Layers,
@@ -124,6 +125,8 @@ const VARIANT_ICONS: Record<string, ReactNode> = {
   "spotlight:centered": <AlignCenter />,
   "before_after:slider": <MoveHorizontal />,
   "before_after:side-by-side": <Columns2 />,
+  "showcase:arc": <GalleryVerticalEnd />,
+  "showcase:list": <List />,
   "video:full": <Maximize />,
   "video:framed": <Frame />,
   "video:phone": <Smartphone />,
@@ -536,6 +539,9 @@ function ContentSection({
         </div>
       );
       break;
+    case "showcase":
+      body = <ShowcaseItems card={card} update={update} pickMedia={pickMedia} />;
+      break;
     case "before_after":
       body = (
         <div className={HALVES}>
@@ -662,6 +668,74 @@ function MediaField({
         </div>
       </div>
     </Field>
+  );
+}
+
+/** The names on a Showcase card, each with its picture and line: add, reorder, remove. */
+function ShowcaseItems({ card, update, pickMedia }: { card: Extract<LookbookCard, { type: "showcase" }>; update: InspectorProps["update"]; pickMedia: InspectorProps["pickMedia"] }) {
+  const change = (fn: (items: Extract<LookbookCard, { type: "showcase" }>["items"]) => Extract<LookbookCard, { type: "showcase" }>["items"], key?: string) =>
+    update((current) => (current.type === "showcase" ? { ...current, items: fn(current.items) } : current), key && `${card.id}:${key}`);
+  const patch = (id: string, fields: Partial<Extract<LookbookCard, { type: "showcase" }>["items"][number]>, key?: string) =>
+    change((items) => items.map((item) => (item.id === id ? { ...item, ...fields } : item)), key);
+  return (
+    <div className="space-y-2">
+      <Field label="Heading" hint="A small heading and a title above the picture. Off by default; click them on the page to write." inline>
+        <Toggle checked={card.showHeading} onChange={(showHeading) => update((current) => (current.type === "showcase" ? { ...current, showHeading } : current))} />
+      </Field>
+      <p className="text-[11px] text-faint">Each name has its own picture. Scrolling the list on the page changes the picture.</p>
+      {card.items.map((item, index) => (
+        <div key={item.id} className="flex items-start gap-2 rounded-lg border border-white/[0.08] bg-white/[0.02] p-2">
+          <div className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => pickMedia(`showcase:${item.id}`, "image")}
+              title={item.media ? "Replace the photo" : "Add a photo"}
+              className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-md border border-white/[0.08] bg-white/[0.04] text-faint hover:border-gold/40"
+            >
+              {item.media ? (
+                // eslint-disable-next-line @next/next/no-img-element -- a small thumbnail
+                <img src={thumbOf(item.media)} alt="" className="h-full w-full object-cover" />
+              ) : (
+                <ImagePlus size={15} />
+              )}
+            </button>
+            {item.media && (
+              <button
+                type="button"
+                title="Remove the photo"
+                aria-label="Remove the photo"
+                onClick={() => patch(item.id, { media: null })}
+                className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-black/70 text-white shadow transition-colors hover:bg-red-500"
+              >
+                <X size={9} />
+              </button>
+            )}
+          </div>
+          <div className="min-w-0 flex-1 space-y-1">
+            <TextInput value={item.title} onChange={(title) => patch(item.id, { title }, `title:${item.id}`)} placeholder="Name" />
+            <TextInput value={item.subtitle} onChange={(subtitle) => patch(item.id, { subtitle }, `sub:${item.id}`)} placeholder="A line about it" />
+          </div>
+          <div className="flex shrink-0 flex-col items-center gap-0.5">
+            <button type="button" title="Move up" disabled={index === 0} onClick={() => change((items) => move(items, index, index - 1))} className="text-faint hover:text-cream disabled:opacity-25">
+              <ArrowUp size={12} />
+            </button>
+            <button type="button" title="Remove this name" disabled={card.items.length <= 1} onClick={() => change((items) => items.filter((entry) => entry.id !== item.id))} className="text-faint hover:text-red-400 disabled:opacity-25">
+              <X size={12} />
+            </button>
+            <button type="button" title="Move down" disabled={index === card.items.length - 1} onClick={() => change((items) => move(items, index, index + 1))} className="text-faint hover:text-cream disabled:opacity-25">
+              <ArrowDown size={12} />
+            </button>
+          </div>
+        </div>
+      ))}
+      <button
+        type="button"
+        onClick={() => change((items) => [...items, { id: uid(), media: null, title: "New piece", subtitle: "" }])}
+        className="flex items-center gap-1 text-[12px] font-medium text-gold hover:underline"
+      >
+        <Plus size={13} /> Add a name
+      </button>
+    </div>
   );
 }
 
