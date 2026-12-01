@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import { sizesFor } from "@/lib/lookbook/media";
 import type { ShowcaseCard as ShowcaseCardType } from "@/lib/lookbook/types";
 import { cn } from "@/lib/utils";
@@ -57,20 +57,31 @@ function placement(offset: number, arc: boolean, across: boolean) {
 }
 
 /**
- * How one of the stacked pictures looks as it comes and goes. The one leaving blurs and shrinks away
- * quickly; the one arriving waits for that, then pops up from small and blurred to sharp and full
- * size, easing out with a little overshoot. The wait is what keeps the two from showing together.
+ * How one of the stacked pictures looks as it comes and goes. The one leaving grows a little, blurs and
+ * fades; the one arriving starts in that same blurred, slightly enlarged state, so the two blur into one
+ * another, then it sharpens and settles back to normal. They overlap in the middle, so there is never
+ * a moment with nothing showing.
  */
-function pictureStyle(chosen: boolean, still: boolean): CSSProperties {
+function pictureStyle(chosen: boolean, still: boolean, quick: boolean): CSSProperties {
   const base: CSSProperties = chosen
-    ? { opacity: 1, filter: "blur(0px)", transform: "scale(1)", pointerEvents: "auto" }
-    : { opacity: 0, filter: "blur(16px)", transform: "scale(0.92)", pointerEvents: "none" };
+    ? { opacity: 1, filter: "blur(0px)", transform: "scale(1)", pointerEvents: "auto", zIndex: 1 }
+    : { opacity: 0, filter: `blur(${quick ? 5 : 16}px)`, transform: `scale(${quick ? 1.03 : 1.09})`, pointerEvents: "none", zIndex: 0 };
   if (still) return base;
+  // A fast spin (changes in quick succession) uses short, overlapping steps instead: a long fade that
+  // keeps restarting would never let any picture arrive.
+  if (quick) {
+    return {
+      ...base,
+      transition: chosen ? "opacity 160ms ease-out, filter 200ms ease-out, transform 200ms ease-out" : "opacity 160ms ease-out 140ms, filter 200ms ease-out, transform 200ms ease-out",
+    };
+  }
   return {
     ...base,
     transition: chosen
-      ? "opacity 520ms ease-out 260ms, filter 560ms ease-out 260ms, transform 620ms cubic-bezier(0.22, 1.25, 0.36, 1) 260ms"
-      : "opacity 280ms ease-in, filter 300ms ease-in, transform 300ms ease-in",
+      ? // Waits until the old one is part-way into its blur, so the two cross while both are soft.
+        "opacity 520ms ease-out 180ms, filter 640ms ease-out 180ms, transform 700ms cubic-bezier(0.2, 0.8, 0.2, 1) 180ms"
+      : // Stays a little while, then fades once the new one is on its way in.
+        "opacity 380ms ease-in 220ms, filter 520ms ease-in, transform 560ms ease-in",
   };
 }
 
@@ -89,7 +100,7 @@ function fold(value: number, count: number) {
   return ((((value + half) % count) + count) % count) - half;
 }
 
-type WheelNode = { el: HTMLDivElement; item: number; copy: number };
+type WheelNode = { el: HTMLDivElement; item: number; copy: number; sub?: HTMLElement | null };
 
 /**
  * A big picture beside a wheel of names. The chosen name is large with its line beneath; the rest
@@ -101,11 +112,22 @@ export function ShowcaseCard({ card }: { card: ShowcaseCardType }) {
   const { mode, theme, openZoom, reduceMotion } = useRender();
   const editable = useEditable();
   // The public page shows only entries that have a picture; the builder shows every one, to fill in.
-  const items = mode === "public" ? card.items.filter((item) => item.media) : card.items;
+  const items = useMemo(() => (mode === "public" ? card.items.filter((item) => item.media) : card.items), [mode, card.items]);
   const count = items.length;
   /** An ever-growing step count: the wheel only ever turns on, so going round the loop is just more of it. */
   const [active, setActive] = useState(0);
   const current = count ? ((active % count) + count) % count : 0;
+  // Whether this change of name followed the last one closely, as in a fast spin. Noted while drawing,
+  // when the chosen name changes, so the pictures below use the quick switch for exactly that change.
+  const lastCurrent = useRef(current);
+  const lastChangeAt = useRef(0);
+  const quickChange = useRef(false);
+  if (current !== lastCurrent.current) {
+    const now = Date.now();
+    quickChange.current = now - lastChangeAt.current < 900;
+    lastChangeAt.current = now;
+    lastCurrent.current = current;
+  }
   const radius = cardRadius(card.style, theme);
   const arc = card.style.variant !== "list";
 
@@ -142,7 +164,8 @@ export function ShowcaseCard({ card }: { card: ShowcaseCardType }) {
 
   const layout = () => {
     const spin = turn.current;
-    nodes.current.forEach(({ el, item, copy }) => {
+    nodes.current.forEach((node) => {
+      const { el, item, copy } = node;
       const offset = fold(item - spin, count) + copy * count;
       const distance = Math.abs(offset);
       if (distance > REACH + 0.5) {
@@ -166,9 +189,10 @@ export function ShowcaseCard({ card }: { card: ShowcaseCardType }) {
       }
       el.style.opacity = String(Math.max(0, Math.min(1, 0.74 - distance * 0.18 + near * 0.26)) * edge);
       el.style.pointerEvents = distance <= REACH ? "auto" : "none";
-      // Looked up each frame: the line is a different element once the name is chosen for editing.
-      const sub = el.querySelector<HTMLElement>("[data-sub]");
-      if (sub) sub.style.opacity = String(near);
+      // The line under the name. Remembered between frames; found again only when React has swapped it
+      // for another element (it does, once the name is chosen for editing).
+      if (!node.sub?.isConnected) node.sub = el.querySelector<HTMLElement>("[data-sub]");
+      if (node.sub) node.sub.style.opacity = String(near);
     });
   };
 
@@ -195,11 +219,12 @@ export function ShowcaseCard({ card }: { card: ShowcaseCardType }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- layout reads only refs and the values listed
   }, [active, count, arc, reduceMotion, mode, copies, acrossState]);
 
-  // New names (or a changed set) are placed at once, without waiting for the next frame.
+  // New names (or a changed set) are placed at once, without waiting for the next frame. Only when the
+  // set or the layout changes: a turn is placed frame by frame above, and other renders move nothing.
   useLayoutEffect(() => {
     layout();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  });
+  }, [items, copies, arc, acrossState]);
 
   // It advances itself on the live page and in Preview, never while editing (it would move under the
   // person's cursor). It waits while off screen or the tab is hidden.
@@ -220,7 +245,7 @@ export function ShowcaseCard({ card }: { card: ShowcaseCardType }) {
   const fillRef = useRef<HTMLParagraphElement>(null);
   const progress = useRef(0);
   const wave = useRef(0);
-  const liquidImage = liquid(theme.colors.accent);
+  const liquidImage = useMemo(() => liquid(theme.colors.accent), [theme.colors.accent]);
   useEffect(() => {
     progress.current = 0;
   }, [active]);
@@ -239,10 +264,13 @@ export function ShowcaseCard({ card }: { card: ShowcaseCardType }) {
           setActive((index) => index + 1);
         }
       }
-      fillRef.current?.style.setProperty("--fill", String(progress.current * 100));
-      // The surface drifts sideways, slowly, so the liquid looks alive even while it is held.
-      wave.current = (wave.current + elapsed * 0.03) % 28; // one wave is 28px wide, so wrapping there is seamless
-      fillRef.current?.style.setProperty("--wave", wave.current.toFixed(2));
+      const target = fillRef.current;
+      if (target) {
+        target.style.setProperty("--fill", (progress.current * 100).toFixed(2));
+        // The surface drifts sideways, slowly, so the liquid looks alive even while it is held.
+        wave.current = (wave.current + elapsed * 0.03) % 28; // one wave is 28px wide, so wrapping there is seamless
+        target.style.setProperty("--wave", wave.current.toFixed(1));
+      }
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
@@ -324,7 +352,7 @@ export function ShowcaseCard({ card }: { card: ShowcaseCardType }) {
                 key={item.id}
                 aria-hidden={index !== current}
                 className="absolute inset-0"
-                style={pictureStyle(index === current, reduceMotion)}
+                style={pictureStyle(index === current, reduceMotion, quickChange.current)}
               >
                 <MediaView
                   media={item.media}
