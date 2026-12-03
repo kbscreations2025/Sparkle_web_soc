@@ -58,12 +58,18 @@ function loadGoldSwatch() {
 }
 
 /**
- * Only the studio prompt's own first pass gets the swatch: "Write my own"
+ * The modes whose built-in prompt is the studio retouch (Shank Retouch is that prompt plus a brief for the
+ * band), and so share its models and gold swatch: one finish across both.
+ */
+const STUDIO_FINISH_VARIANTS = ["studio", "shank"];
+
+/**
+ * Only a studio-finish prompt's own first pass gets the swatch: "Write my own"
  * replaces that prompt (and the note explaining the swatch), and a refinement
  * changes only what it asks for.
  */
 function usesGoldSwatch({ isRefinement, customPrompt, variant }) {
-  return !isRefinement && variant === "studio" && !customPrompt?.trim();
+  return !isRefinement && STUDIO_FINISH_VARIANTS.includes(variant) && !customPrompt?.trim();
 }
 
 /**

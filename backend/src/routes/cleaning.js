@@ -15,6 +15,9 @@ router.use(requireAuth, requirePermission("tool.cleaning.run"));
 /** Which built-in prompt a first-pass run falls back to — see jobs/cleaning.js. */
 const VARIANTS = ["default", "new", "shank", "studio"];
 
+/** The modes that run the studio prompt (Shank Retouch is it plus a brief for the band), and so its models. */
+const STUDIO_FINISH_VARIANTS = ["studio", "shank"];
+
 /**
  * The only models a studio run may use — the ones that kept the design
  * intact and the gold consistent against the studio prompt (frontend
@@ -192,7 +195,9 @@ router.post("/", async (req, res) => {
   const parsedReferences = parseImages(referenceImages);
 
   const runModel =
-    !isRefinement && resolvedVariant === "studio" && !STUDIO_MODELS.includes(requestedModel) ? STUDIO_MODELS[0] : requestedModel;
+    !isRefinement && STUDIO_FINISH_VARIANTS.includes(resolvedVariant) && !STUDIO_MODELS.includes(requestedModel)
+      ? STUDIO_MODELS[0]
+      : requestedModel;
 
   // Resolved here as well as in the handler: the handler needs it to run, and
   // this copy is what the queue panel shows while the job is still waiting.

@@ -149,13 +149,47 @@ function segmentSeconds({ loopSeconds, degrees, min, max }) {
 /** Small grey copy the motion is measured on. */
 const MOTION_LONG_SIDE = 192;
 
-/** Every frame of a clip as a small grey image — what motion and retracing are measured on. */
-async function greyFrames(file, aspectRatio) {
+/**
+ * Near-white lifted to white, for a clip filmed on a white backdrop. A video
+ * model lets a white backdrop breathe a few levels up and down as it goes; on
+ * a measuring copy that breathing reads as motion where there is none, and in
+ * the finished clip it shows as the background pulsing at every join. Only
+ * the top of the range moves — unchanged up to `low`, white from `high`, a
+ * straight ramp between — so the piece, darker than that almost everywhere,
+ * is left alone.
+ */
+const WHITE_LIFT = { low: 222, high: 238 };
+
+function liftExpression(white, { low, high } = WHITE_LIFT) {
+  return `if(lt(val,${low}),val,if(gt(val,${high}),${white},val+(${white}-val)*(val-${low})/${high - low}))`;
+}
+
+/**
+ * Every frame of a clip as a small grey image — what motion and retracing are
+ * measured on. `white` lifts a white backdrop first (see WHITE_LIFT); `flip`
+ * mirrors every frame left to right.
+ */
+async function greyFrames(file, aspectRatio, { white = false, flip = false } = {}) {
   const width = aspectRatio === "9:16" ? 108 : MOTION_LONG_SIDE;
   const height = aspectRatio === "9:16" ? MOTION_LONG_SIDE : 108;
+  const lift = white ? `,lut=c0='${liftExpression(255)}'` : "";
+  const mirror = flip ? ",hflip" : "";
   const { stdout } = await run(
     ffmpegPath,
-    ["-hide_banner", "-loglevel", "error", "-i", file, "-vf", `scale=${width}:${height},format=gray`, "-fps_mode", "passthrough", "-f", "rawvideo", "-"],
+    [
+      "-hide_banner",
+      "-loglevel",
+      "error",
+      "-i",
+      file,
+      "-vf",
+      `scale=${width}:${height},format=gray${lift}${mirror}`,
+      "-fps_mode",
+      "passthrough",
+      "-f",
+      "rawvideo",
+      "-",
+    ],
     { encoding: "buffer", maxBuffer: 1 << 28 }
   );
   const size = width * height;
@@ -169,8 +203,8 @@ function meanDifference(a, b) {
 }
 
 /** How much each frame differs from the one before — the speed of the turn, frame by frame. */
-async function motionOf(file, aspectRatio) {
-  const frames = await greyFrames(file, aspectRatio);
+async function motionOf(file, aspectRatio, options) {
+  const frames = await greyFrames(file, aspectRatio, options);
   const motion = new Float64Array(Math.max(0, frames.length - 1));
   for (let f = 1; f < frames.length; f++) motion[f - 1] = meanDifference(frames[f], frames[f - 1]);
   return motion;
@@ -201,22 +235,40 @@ async function withFiles(buffers, fn) {
  * retraced quarter scored 0.29–0.40, quarters that kept turning 0.78–1.0.
  *
  * Returns reversed ÷ same-order: lower means more of a retrace.
+ *
+ * Mirror-aware. On a piece whose two halves mirror each other, a segment that
+ * carries on turning shows the previous one mirrored and reversed — which,
+ * for such a piece, looks just like the previous one reversed. Measured on a
+ * one-photo ring: its continuing quarter scored 0.49 here, three takes in a
+ * row, and each was a retake for nothing. So a segment only counts as turned
+ * back when it is clearly closer to the plain reverse than to the mirrored
+ * one; where the two can't be told apart, neither can anyone watching.
  */
 const RETRACE_RATIO = 0.6;
+/** How much closer than the mirrored reverse the plain reverse must be to call a segment turned back. */
+const MIRROR_MARGIN = 0.85;
 
-async function retraceScore(segment, previous, aspectRatio) {
+async function retraceScore(segment, previous, aspectRatio, { white = false } = {}) {
   return withFiles([segment, previous], async ([segmentFile, previousFile]) => {
-    const [now, before] = await Promise.all([greyFrames(segmentFile, aspectRatio), greyFrames(previousFile, aspectRatio)]);
+    const [now, before, mirrored] = await Promise.all([
+      greyFrames(segmentFile, aspectRatio, { white }),
+      greyFrames(previousFile, aspectRatio, { white }),
+      greyFrames(previousFile, aspectRatio, { white, flip: true }),
+    ]);
     if (now.length < 2 || before.length < 2) return 1;
     const samples = 9;
     let sameOrder = 0;
     let reversed = 0;
+    let mirroredReversed = 0;
     for (let s = 1; s < samples; s++) {
       const t = s / samples;
       const frame = now[Math.floor(t * (now.length - 1))];
+      const back = Math.floor((1 - t) * (before.length - 1));
       sameOrder += meanDifference(frame, before[Math.floor(t * (before.length - 1))]);
-      reversed += meanDifference(frame, before[Math.floor((1 - t) * (before.length - 1))]);
+      reversed += meanDifference(frame, before[back]);
+      mirroredReversed += meanDifference(frame, mirrored[back]);
     }
+    if (!(reversed < mirroredReversed * MIRROR_MARGIN)) return 1;
     return sameOrder > 0 ? reversed / sameOrder : 1;
   });
 }
@@ -235,9 +287,9 @@ function retraced(score) {
  */
 const SNAP_RATIO = 4;
 
-async function turnJump(buffer, aspectRatio) {
+async function turnJump(buffer, aspectRatio, options) {
   return withFiles([buffer], async ([file]) => {
-    const motion = await motionOf(file, aspectRatio);
+    const motion = await motionOf(file, aspectRatio, options);
     if (!motion.length) return Infinity;
     const mean = motion.reduce((sum, step) => sum + step, 0) / motion.length;
     return mean > 0 ? Math.max(...motion) / mean : Infinity;
@@ -247,6 +299,67 @@ async function turnJump(buffer, aspectRatio) {
 /** Whether a segment snapped rather than turned — see SNAP_RATIO. */
 function snapped(jump) {
   return jump > SNAP_RATIO;
+}
+
+/** How many times a segment that turned back is filmed again, keeping the best take. */
+const MAX_RETAKES = 2;
+
+/**
+ * Films every segment at once, then checks each and films it again — up to
+ * MAX_RETAKES times, keeping the best take — when it:
+ *  - snapped: held still, then jumped to its last frame (turnJump). A snap
+ *    is a visible jump no evening-out can mend, so it gets the same retakes
+ *    as a turn that went backwards: one retake was not always enough;
+ *  - turned back: played the segment before it in reverse, which is how the
+ *    turn "goes backwards and forwards again" (retraceScore).
+ * One segment that fails fails the whole call: a turn with a missing quarter
+ * is not a turntable.
+ *
+ * `film(segment)` makes one take and resolves to `{ buffer, ...anything }`;
+ * `onFilmed(segment)` is told as each first take lands (for a progress bar).
+ *
+ * @returns `{ filmed, scores }` — the kept take per segment, in order, and how
+ *   well each carried on from the one before (1 = fully; below 0.6 it turned back).
+ */
+async function filmSegments({ segments, film, aspectRatio, white = false, onFilmed, log = console.warn }) {
+  const shoot = async (segment) => {
+    const take = await film(segment);
+    return { ...take, jump: await turnJump(take.buffer, aspectRatio, { white }) };
+  };
+
+  const filmed = await Promise.all(
+    segments.map(async (segment) => {
+      let take = await shoot(segment);
+      for (let retake = 0; retake < MAX_RETAKES && snapped(take.jump); retake++) {
+        log(`${segment.from} → ${segment.to} snapped (${take.jump.toFixed(1)}×), filming it again`);
+        const again = await shoot(segment);
+        if (again.jump < take.jump) take = again;
+      }
+      await onFilmed?.(segment);
+      return take;
+    })
+  );
+
+  // Each segment against the one before it: refilm any that turned back. The
+  // scores are taken afresh every round, since a retake changes what the
+  // segment after it is measured against.
+  const scoreAll = () =>
+    Promise.all(filmed.map((take, k) => (k === 0 ? 1 : retraceScore(take.buffer, filmed[k - 1].buffer, aspectRatio, { white }))));
+  let scores = await scoreAll();
+  for (let round = 0; round < MAX_RETAKES; round++) {
+    const turnedBack = scores.map((score, k) => (k > 0 && retraced(score) ? k : -1)).filter((k) => k > 0);
+    if (!turnedBack.length) break;
+    log(`${turnedBack.map((k) => `${segments[k].from} → ${segments[k].to} (${scores[k].toFixed(2)})`).join(", ")} turned back, filming again`);
+    await Promise.all(
+      turnedBack.map(async (k) => {
+        const retake = await shoot(segments[k]);
+        const score = await retraceScore(retake.buffer, filmed[k - 1].buffer, aspectRatio, { white });
+        if (score > scores[k] && !snapped(retake.jump)) filmed[k] = retake;
+      })
+    );
+    scores = await scoreAll();
+  }
+  return { filmed, scores };
 }
 
 /**
@@ -289,11 +402,16 @@ function evenFrames(motion, count) {
  * segment ends on the front photo, which is where the clip begins, so that
  * frame is left out and the clip loops without a repeated frame.
  *
+ * `white` says the turn was filmed on a white backdrop (a studio 360°): the
+ * speed is then measured with that backdrop lifted to white, and the finished
+ * clip's backdrop is lifted the same way, so it stays one white from the first
+ * frame to the last instead of breathing at the joins (see WHITE_LIFT).
+ *
  * @param segments  MP4 buffers, in turn order
  * @param degrees   the angle each segment turns through
  * @returns the MP4 bytes
  */
-async function assembleLoop(segments, { degrees, loopSeconds, fps, aspectRatio, width, height }) {
+async function assembleLoop(segments, { degrees, loopSeconds, fps, aspectRatio, width, height, white = false }) {
   return withFiles(segments, async (files, dir) => {
     // The loop's frames, shared out by angle — every frame of it is one step of the same turn.
     const total = Math.round(loopSeconds * fps);
@@ -301,17 +419,22 @@ async function assembleLoop(segments, { degrees, loopSeconds, fps, aspectRatio, 
     const counts = degrees.map((angle) => Math.floor((total * angle) / turned));
     for (let k = 0; k < total - counts.reduce((sum, n) => sum + n, 0); k++) counts[k % counts.length] += 1;
 
-    const picks = await Promise.all(files.map(async (file, index) => evenFrames(await motionOf(file, aspectRatio), counts[index])));
+    const picks = await Promise.all(files.map(async (file, index) => evenFrames(await motionOf(file, aspectRatio, { white }), counts[index])));
 
     const chains = picks.map((indices, index) => {
       // Inside the quotes the commas are the expression's, not the filter graph's.
       const select = indices.map((n) => `eq(n,${n})`).join("+");
       return (
         `[${index}:v]select='${select}',setpts=N/(${fps}*TB),` +
-        `scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1[s${index}]`
+        // Studio range on the way in, so the lift below knows where white is (235).
+        `scale=${width}:${height}:force_original_aspect_ratio=decrease${white ? ":out_range=tv" : ""},` +
+        `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2${white ? ":color=white" : ""},setsar=1[s${index}]`
       );
     });
-    const join = `${picks.map((_, index) => `[s${index}]`).join("")}concat=n=${picks.length}:v=1:a=0,format=yuv420p[out]`;
+    // Luma only: a round trip through RGB would re-convert every colour, and
+    // the stones' and metal's colours are exactly what must not move.
+    const lift = white ? `,lutyuv=y='${liftExpression(235, { low: 206, high: 222 })}'` : "";
+    const join = `${picks.map((_, index) => `[s${index}]`).join("")}concat=n=${picks.length}:v=1:a=0,format=yuv420p${lift}[out]`;
 
     const out = path.join(dir, "turntable.mp4");
     await run(
@@ -348,9 +471,13 @@ module.exports = {
   frameSize,
   framePhotos,
   planTurntable,
+  segmentSeconds,
   turnJump,
   snapped,
   retraceScore,
   retraced,
+  filmSegments,
+  motionOf,
+  withFiles,
   assembleLoop,
 };

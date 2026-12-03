@@ -422,6 +422,25 @@ const TURNTABLE = {
   maxSegmentSeconds: 10,
   /** Of the finished loop. Below Wan's own 30, so evening the speed out only ever drops frames, never repeats one. */
   fps: 24,
+  /**
+   * Draws the studio frames the turn is filmed between (video/keyframes.js).
+   * Nano Banana 2.1 because it was the most faithful retoucher in the cleaning
+   * bench, and in a test on a bracelet shot from three mismatched heights it
+   * redrew the side and back at the front's camera height and lit them alike.
+   * 2K is ample: the clip is at most 1080p.
+   */
+  keyframeModel: "google/gemini-nano-banana-2.1",
+  keyframeQuality: "2K",
+  /**
+   * Reads the photos and checks the drawn frames — which way a side photo
+   * faces, whether the back differs from the front, how high the camera was.
+   * Google's flagship reasoning model on OpenRouter, called there directly:
+   * the app's default text model (Gemini 2.5 Pro) is no longer served on
+   * OpenRouter, which is all a 360°'s tenant is sure to have. (Gemini 4 Carbon
+   * and Neon are blocked on this account's key; Argon answered.) If it fails
+   * the run still films: the stops are planned from the slots, unchecked.
+   */
+  readerModel: "google/gemini-4-argon",
 };
 
 /**
@@ -430,7 +449,7 @@ const TURNTABLE = {
  * preset is — and the background and light are the photos' own, since both
  * ends of the clip are photographs.
  */
-function buildTurntableSegmentPrompt({ from, to, degrees, designSpec, description }) {
+function buildTurntableSegmentPrompt({ from, to, degrees, designSpec, description, studio = false }) {
   const spec = designSpec?.trim();
   return [
     `Jewellery product turntable shot. The piece turns smoothly on an invisible turntable by exactly ${degrees} degrees, at one constant speed from the first frame to the last, from the ${from.toLowerCase()} view in the first frame to the ${to.toLowerCase()} view in the last frame. It never pauses, eases, reverses or swings back.`,
@@ -441,7 +460,15 @@ function buildTurntableSegmentPrompt({ from, to, degrees, designSpec, descriptio
      * backwards. Naming one direction everywhere is what keeps them agreeing.
      */
     "Turning direction: clockwise as seen from above — the side of the piece nearest the camera moves to the viewer's left — the same direction as every other part of this turn. It never turns back the way it came, and never repeats views it has already shown.",
-    "The camera does not move, zoom or tilt. The piece stays centred and the same size, on exactly the background and under exactly the lighting of the two frames.",
+    /*
+     * Both ends of a studio turn are frames drawn on pure white (see
+     * video/keyframes.js), so the backdrop is named as what it is: a model
+     * told only "the frames' background" drifted it to a pale grey mid-turn,
+     * which pulses at every join.
+     */
+    studio
+      ? "The camera does not move, zoom or tilt. The piece stays centred and the same size, on the same seamless pure white (#FFFFFF) background with the same soft contact shadow and the same soft, even studio light as in the two frames: the background stays perfectly white and still in every frame, and only the piece moves."
+      : "The camera does not move, zoom or tilt. The piece stays centred and the same size, on exactly the background and under exactly the lighting of the two frames.",
     `The piece is one rigid object and must stay exactly as it appears in the two frames${spec ? `: ${spec}` : ""}. Every count, shape and proportion is a hard requirement. Nothing is added, removed, redesigned, mirrored or morphed, and anything the turn reveals must agree with both frames.`,
     REALISTIC_SHINE_CLAUSE,
     "No text, no hands, no props, no second piece.",
@@ -449,6 +476,327 @@ function buildTurntableSegmentPrompt({ from, to, degrees, designSpec, descriptio
   ]
     .filter(Boolean)
     .join(" ");
+}
+
+/*
+ * ── The studio 360°: reading the photos, then drawing the frames to film between ──
+ *
+ * People's photos of one piece rarely agree: one shot from above, one level
+ * with it, one closer, each on its own backdrop under its own light. Pinned
+ * as they are, every quarter-turn has to bend one photo into the next — the
+ * piece grows, tilts and re-lights mid-turn, which is the "frame disturbance"
+ * in those clips. So before anything is filmed the photos are read (what each
+ * really shows, whatever its slot says) and redrawn as one matching set of
+ * studio frames: one camera, one distance, one light, pure white. The turn is
+ * then filmed between frames that already agree. See video/keyframes.js.
+ */
+
+/** What each photograph can be read as showing — see buildPieceReadingPrompt. */
+const PHOTO_SHOWS = [
+  "front",
+  "side-front-left",
+  "side-front-right",
+  "back",
+  "three-quarter",
+  "top",
+  "bottom",
+  "detail",
+  "worn",
+  "unclear",
+];
+
+/**
+ * One vision call, answered as JSON, that replaces the free-text design spec
+ * on a studio 360°. Besides the spec it settles what the turn needs: whether
+ * the two sides mirror each other (then one side frame, flipped, is the
+ * other), whether the back looks like the front (then only half a turn is
+ * filmed), how high the camera was (which the frames are scaled by), and what
+ * each photograph actually shows — so a top view left in the Back slot is a
+ * reference, not a stop the turn has to land on.
+ */
+function buildPieceReadingPrompt(viewCount = 1, labels = [], { hasFront = true } = {}) {
+  const named = Array.isArray(labels) ? labels.filter(Boolean).slice(0, viewCount) : [];
+  const labelled =
+    named.length === viewCount
+      ? ` They were labelled, in order: ${named.join(", ")} — but the labels can be wrong, so judge each photograph by what it actually shows.`
+      : "";
+  /*
+   * Which view everything is judged against. With a Front photo that is
+   * simply the first photograph; without one, the model decides where the
+   * piece's front is, so that a Side and a Back alone still make a turn —
+   * the front is then drawn from them (see video/keyframes.js).
+   */
+  const frontIs = hasFront
+    ? "the view of the FIRST photograph"
+    : "the piece's FRONT — the face a buyer looks at first: a ring's head facing the camera, a pendant's or charm's decorated face, a bracelet's clasp or centrepiece facing the camera, an earring's face. No photograph is labelled as the front, so decide where it is from the piece itself";
+
+  return `You are a GIA-certified gemologist and an experienced jewellery photographer. You are given ${viewCount === 1 ? "a photograph" : `${viewCount} photographs`} of ONE single piece of jewellery, which is about to be filmed turning through a full circle on a turntable.${labelled}
+
+The turn is judged against ${frontIs}. Study every photograph closely — together they are all the evidence there is of the piece, and the frames of the turn will be drawn from your answer.
+
+Answer with:
+• spec — a precise structural specification of the piece itself, so that it can be reproduced exactly. Cover only what is visible, in this order: type and sub-type; metal colour and finish of each component, and any two-tone boundaries; the centre or primary stone (cut, shape, proportions, orientation, colour); the setting (type, EXACT prong count, gallery); a halo (present or not, and the NUMBER of stones); accent stones (setting, shape, how far they run, the COUNT per side); the band, shank, chain or cord (profile, width, link or weave pattern); any clasp or bail; decorative detail (milgrain, engraving, texture) and where it is. One continuous block of comma-separated factual descriptors, every count as a number, nothing about background, light or camera, no evaluative adjectives, under 180 words.
+• symmetric — true when the piece's left and right halves, seen from the front, are mirror images of each other (the same stones, counts, spacing and detail on both sides), so that its two side views are mirror images too. False for anything one-sided: a bypass or crossover, a toi-et-moi, an off-centre stone, detail on one side only.
+• sameFromBehind — true when the piece seen from directly behind looks essentially as it does from the front (most rings standing upright, many pendants and charms). False when the back clearly differs: a clasp, bail, setting, gallery, stones or decoration that face the front only — a bracelet whose clasp faces the camera, for example.
+• frontElevation — the camera's height for the turn, as an angle in degrees above the level of the piece: ${hasFront ? "the height of the FIRST photograph" : "the height of the photographs that show the piece from around its sides (use about 20 if they are all taken from directly above)"} — 0 = level with it, 20 = looking slightly down onto it, 45 = well above it, 90 = straight down from above.
+• angles — how the piece looks from each of the four stops of the turn, seen from that camera height, worked out from ALL the photographs and from the piece's symmetry: "front"; "side" (turned 90 degrees clockwise seen from above, so the front points to the LEFT of the image); "back" (from directly behind); "otherSide" (the front pointing to the RIGHT). For each, in one to three plain sentences: the outline and proportions from there (how tall, how wide, how far the head, setting or clasp stands out from the band, cord or chain, and how thick that looks), which parts face the camera and which are hidden, and how many stones are visible on each part. Be concrete and consistent with the spec — these descriptions are what an artist will draw the unseen angles from. Where a photograph shows an angle directly, describe what it shows.
+• photos — one entry per photograph, in the order given:
+  – shows — how this photograph sees the piece, judged against that front: "front"; "side-front-left" (from a side, with the front pointing to the LEFT of this image); "side-front-right" (the front pointing to the RIGHT); "back" (from directly behind); "three-quarter" (between the front or back and a side); "top" (looking down from above); "bottom"; "detail" (a close-up of only part of the piece); "worn" (on a person or a hand); or "unclear".
+  – whole — true when the whole piece is in this photograph, uncropped, and on its own (not worn or held).`;
+}
+
+/** The answer's shape — Gemini's structured-output schema (OpenRouter converts it, see toJsonSchema). */
+function PIECE_READING_SCHEMA() {
+  const { Type } = require("@google/genai");
+  return {
+    type: Type.OBJECT,
+    properties: {
+      spec: { type: Type.STRING },
+      symmetric: { type: Type.BOOLEAN },
+      sameFromBehind: { type: Type.BOOLEAN },
+      frontElevation: { type: Type.INTEGER },
+      angles: {
+        type: Type.OBJECT,
+        properties: {
+          front: { type: Type.STRING },
+          side: { type: Type.STRING },
+          back: { type: Type.STRING },
+          otherSide: { type: Type.STRING },
+        },
+        required: ["front", "side", "back", "otherSide"],
+      },
+      photos: {
+        type: Type.ARRAY,
+        items: {
+          type: Type.OBJECT,
+          properties: { shows: { type: Type.STRING, enum: PHOTO_SHOWS }, whole: { type: Type.BOOLEAN } },
+          required: ["shows", "whole"],
+        },
+      },
+    },
+    required: ["spec", "symmetric", "sameFromBehind", "frontElevation", "angles", "photos"],
+  };
+}
+
+const STUDIO_FRAME_BACKDROP =
+  "BACKGROUND: flat, pure white (#FFFFFF) from edge to edge, with no gradient, vignette, horizon line, stand, prop, hand or reflection; one soft, light-grey contact shadow directly beneath the piece where it rests.";
+
+/**
+ * Even and symmetrical on purpose: a frame lit from one side changes its
+ * light as the piece turns, and the far side's frame is often the near
+ * side's mirrored (see video/keyframes.js), which would move the light.
+ */
+const STUDIO_FRAME_LIGHT =
+  "LIGHT: soft, even, symmetrical studio light from the front and above, with no strong light from either side and no hard shadows, so the piece looks equally well lit from every side as it turns.";
+
+/** The studio retouch's finish, short — the same no-added-sparkle rule the cleaning prompts hold to. */
+const STUDIO_FRAME_FINISH =
+  "FINISH: clean, polished metal that keeps its fine natural texture; crisp edges and detail; brilliant, natural stones. No added sparkle, stars, light rays, flares or glow. It must read as a real photograph retouched by a studio, not a render.";
+
+/** The opening frame: the Front photo retouched onto white, camera untouched. */
+function buildFrontKeyframePrompt() {
+  return [
+    "Turn this jewellery photograph into the opening frame of a 360-degree turntable video on a pure white studio backdrop. This is a RETOUCH of the exact piece shown, not a new design.",
+    "1. KEEP THE PIECE IDENTICAL: the same design, shape and proportions; every stone, prong, link, weave, engraving and texture exactly as photographed; the same metal colour. Keep the piece's orientation and the camera angle exactly as they are: the camera does not move. If the piece is worn, held or on a stand, remove the person, hand or stand and show the piece alone, at the same angle.",
+    "2. FRAMING: the whole piece, centred in the frame, filling about 60% of the frame height, with generous white space all round and nothing cropped.",
+    `3. ${STUDIO_FRAME_BACKDROP}`,
+    `4. ${STUDIO_FRAME_LIGHT}`,
+    `5. ${STUDIO_FRAME_FINISH}`,
+  ].join("\n");
+}
+
+/**
+ * The turned stops, said as amounts and as which way the front points — the
+ * same clockwise turn the segment prompt names, so the frames and the motion
+ * between them agree on direction.
+ */
+const TURNED_STOPS = {
+  side: {
+    degrees: 90,
+    name: "SIDE",
+    view: "seen from its side, with the part that faces the camera in image 1 now pointing to the LEFT of the frame",
+  },
+  back: {
+    degrees: 180,
+    name: "BACK",
+    view: "seen from directly behind: the part that faces the camera in image 1 now faces directly away from the camera, on the far side of the piece",
+  },
+  "other-side": {
+    degrees: 270,
+    name: "OTHER SIDE",
+    view: "seen from its other side, with the part that faces the camera in image 1 now pointing to the RIGHT of the frame",
+  },
+};
+
+/** How a photograph's view reads in a prompt — PHOTO_SHOWS in words. */
+const SHOWS_IN_WORDS = {
+  front: "from the front",
+  "side-front-left": "from a side",
+  "side-front-right": "from a side",
+  back: "from behind",
+  "three-quarter": "from a three-quarter angle",
+  top: "from above",
+  bottom: "from below",
+  detail: "in close-up",
+  worn: "being worn",
+  unclear: "from another angle",
+};
+
+/** A photograph sent as evidence of the piece, said as what it shows. */
+function referenceLine(n, shows) {
+  /*
+   * A view from above or below says so outright. Given a top view of a
+   * bracelet as "for reference", the model drew its back as the top view —
+   * the clasp's top edge, a bar and a latch box, where from behind the
+   * horseshoe's back face would show.
+   */
+  if (shows === "top" || shows === "bottom") {
+    return `Image ${n} is a photograph of the same piece looking straight ${shows === "top" ? "down from above" : "up from below"}: it shows the piece's ${shows === "top" ? "top" : "underside"}, NOT how it looks from the front, back or side — use it only to understand the piece's shape and depth.`;
+  }
+  return `Image ${n} is a photograph of the same piece ${SHOWS_IN_WORDS[shows] || SHOWS_IN_WORDS.unclear}, for reference.`;
+}
+
+/**
+ * What the reading worked out about the piece, for a frame no photograph
+ * shows: how it looks from that angle (`guide`, from the reading's `angles`)
+ * and the spec, whose counts are what a drawn angle most often loses. With
+ * only two photographs these are most of what an unseen angle is drawn from.
+ */
+function knownLines({ guide, spec, angleName }) {
+  return [
+    guide ? `- HOW IT LOOKS FROM ${angleName}, worked out from all the photographs: ${guide.trim()}` : "",
+    spec ? `- THE PIECE IS EXACTLY: ${spec.trim().replace(/[\s.,;]*$/, ".")} Every count and shape there is a hard requirement.` : "",
+  ].filter(Boolean);
+}
+
+/** What a failed check found wrong with an earlier attempt, so the next one fixes exactly that. */
+function correctionsLine(corrections) {
+  return corrections?.trim()
+    ? [`- CORRECTIONS: an earlier attempt at this frame got these wrong — make sure every one is right this time: ${corrections.trim()}`]
+    : [];
+}
+
+/**
+ * The opening frame when no photograph shows the front: drawn from the
+ * photographs there are (a Side and a Back, say) and the reading's account of
+ * the front, at the turn's camera height. Every other frame is then drawn
+ * from this one, exactly as from a retouched Front photo.
+ *
+ * `photos` are what each photograph shows (PHOTO_SHOWS), in the order sent.
+ */
+function buildDrawnFrontKeyframePrompt({ photos = [], guide, spec, elevation = 20, corrections }) {
+  return [
+    "These are photographs of ONE piece of jewellery, from different angles:",
+    ...photos.map((shows, k) => referenceLine(k + 1, shows)),
+    "None of them shows the piece from the front. Create the opening frame of a 360-degree turntable video: this same piece seen from the FRONT.",
+    ...knownLines({ guide, spec, angleName: "THE FRONT" }),
+    "- THE PIECE: exactly the piece in the photographs — the same design, proportions, stones, prongs, links, weave, texture and metal colour; nothing added, removed or redesigned, and everything visible agrees with every photograph. It rests the same way up as in the photographs, as it would sit on a turntable.",
+    `- THE PHOTOGRAPH: the camera looks down onto the piece from about ${Math.round(elevation)} degrees above it. The whole piece is centred, filling about 60% of the frame height, with generous white space all round and nothing cropped.`,
+    `- ${STUDIO_FRAME_BACKDROP}`,
+    `- ${STUDIO_FRAME_LIGHT}`,
+    `- ${STUDIO_FRAME_FINISH}`,
+    ...correctionsLine(corrections),
+  ].join("\n");
+}
+
+/**
+ * A turned stop, drawn from the opening frame plus whatever else is known.
+ *
+ * `inputs` lists the images sent after image 1 (always the opening frame), in
+ * order: `{ kind: "frame", stop }` for a frame already drawn, `{ kind: "photo" }`
+ * for a photograph of this very angle, `{ kind: "reference", shows }` for any
+ * other photograph. Camera, distance, light and backdrop are always image 1's;
+ * only the piece's appearance comes from the photographs — and, where none
+ * shows this angle, from the reading's `guide` to it and the `spec`.
+ * `corrections` is what the check found wrong with an earlier attempt.
+ */
+function buildTurnedKeyframePrompt({ stop, inputs = [], symmetric = true, elevation = null, guide, spec, corrections }) {
+  const target = TURNED_STOPS[stop];
+  /*
+   * Said in degrees as well as "as image 1": a side photo shot nearly level
+   * pulled the drawn side frame down towards its own height — the bracelet's
+   * loop came out long and flat beside the front frame's open oval — and no
+   * rescaling can mend proportions.
+   */
+  const height =
+    Number.isFinite(elevation) && elevation > 3
+      ? ` The camera looks down onto the piece from about ${Math.round(elevation)} degrees above it, exactly as in image 1 — keep that view even where a photograph was taken from lower or higher, so the piece shows as much of its top as it does in image 1.`
+      : " The camera is level with the piece, exactly as in image 1 — keep that view even where a photograph was taken from higher up.";
+  const hasPhoto = inputs.some((input) => input.kind === "photo");
+  const lines = inputs.map((input, k) => {
+    const n = k + 2;
+    if (input.kind === "frame") {
+      const done = TURNED_STOPS[input.stop];
+      return `Image ${n} is the finished frame after it has turned ${done.degrees} degrees: its ${done.name} view, ${done.view}.`;
+    }
+    if (input.kind === "photo") {
+      return `Image ${n} is a photograph of the same piece from this very angle: take the piece's appearance here from it. It may have been taken from a different height or distance, on another background or under other light — none of that carries over.`;
+    }
+    return referenceLine(n, input.shows);
+  });
+
+  const unseen =
+    stop === "back"
+      ? "No photograph shows this angle, so work out how the piece looks from behind from all the images: its outline is close to the mirror image of its outline in image 1, now showing the back faces of the parts that face the camera in image 1. Parts that would be hidden from behind stay hidden, and nothing is added that the images do not support."
+      : symmetric
+        ? "No photograph shows this angle, so work it out from the images: the piece is symmetrical, so this side is the exact mirror image of the opposite side."
+        : "No photograph shows this angle, so work it out from the images, keeping every one-sided detail on the side where it really is.";
+
+  return [
+    "Image 1 is the finished opening frame of a 360-degree turntable video of a piece of jewellery: its FRONT view.",
+    ...lines,
+    `Create the frame of the same video after the piece has turned exactly ${target.degrees} degrees on the turntable (clockwise, seen from above): the piece ${target.view}.`,
+    ...knownLines({ guide, spec, angleName: `THIS ANGLE (${target.name})` }),
+    `- THE PIECE: exactly the same piece — the same design, proportions, stones, prongs, links, weave, texture and metal colour as in the other images; nothing added, removed or redesigned, and everything visible agrees with every image.${hasPhoto ? "" : ` ${unseen}`} It rests on the turntable exactly as in image 1 — the same way up, at the same tilt — and has only turned about its vertical axis.`,
+    `- THE PHOTOGRAPH is exactly image 1's: the same camera height and the same downward angle onto the piece, the same distance — the piece at the same scale as in image 1 — centred in the frame, on the same pure white background, under the same soft even light, with the same kind of soft contact shadow. Only the piece has turned; the camera has not moved.${height}`,
+    `- ${STUDIO_FRAME_FINISH}`,
+    ...correctionsLine(corrections),
+  ].join("\n");
+}
+
+/**
+ * The check on each drawn frame before any filming, against the person's own
+ * photographs — the only truth about the piece. A side frame that faces the
+ * wrong way films as the turn going backwards, and a frame that redesigned
+ * the piece films as it morphing; both are far cheaper to catch on a still.
+ * `problems` says exactly what is wrong, and goes back into the redraw as
+ * corrections (buildTurnedKeyframePrompt), so the second attempt is aimed.
+ *
+ * Images: for a turned stop, the front frame, then the frame being checked;
+ * for a drawn front, just that frame. The photographs follow, `photos` saying
+ * what each shows.
+ */
+function buildKeyframeCheckPrompt({ stop, photos = [] }) {
+  const drawnFront = stop === "front";
+  const checked = drawnFront ? 1 : 2;
+  const target = TURNED_STOPS[stop];
+  return [
+    drawnFront
+      ? "Image 1 is a drawn frame meant to show a piece of jewellery from the FRONT, as the opening frame of a 360-degree turntable video."
+      : `Image 1 is the FRONT frame of a 360-degree turntable video of a piece of jewellery. Image 2 is a drawn frame meant to show the same piece after it has turned ${target.degrees} degrees on the turntable (clockwise, seen from above), from the same camera: ${target.view}.`,
+    ...photos.map((shows, k) => `Image ${checked + 1 + k} is a photograph of the real piece ${SHOWS_IN_WORDS[shows] || SHOWS_IN_WORDS.unclear}.`),
+    `Check image ${checked} against the photographs, which are the truth about the piece. Answer:`,
+    "- samePiece: true when it is the same piece — the same parts, outline and proportions, setting, band, chain or clasp, the same number and placement of stones, the same metal colour — allowing for the different angle. Seen from the side or from behind, a clasp, bail, setting or gallery shows faces no photograph may show, and can look quite different: that alone is not a redesign. False when something has clearly been added, removed, merged, resized or redesigned.",
+    drawnFront
+      ? '- orientation: "correct" when it shows the piece from the front; "wrong" when it shows another angle.'
+      : '- orientation: "correct" when it shows the angle described; "mirrored" when it shows the opposite side instead (the front pointing the other way); "wrong" when it shows some other angle.',
+    "- whole: true when the whole piece is visible, uncropped, on a plain white background.",
+    '- problems: when samePiece is false or the orientation is not correct, say briefly and specifically what in the drawn frame disagrees with the photographs — for example "5 accent stones on the left shoulder where the photographs show 6" or "the clasp faces the camera where it should be on the far side". Otherwise an empty string.',
+  ].join("\n");
+}
+
+function KEYFRAME_CHECK_SCHEMA() {
+  const { Type } = require("@google/genai");
+  return {
+    type: Type.OBJECT,
+    properties: {
+      samePiece: { type: Type.BOOLEAN },
+      orientation: { type: Type.STRING, enum: ["correct", "mirrored", "wrong"] },
+      whole: { type: Type.BOOLEAN },
+      problems: { type: Type.STRING },
+    },
+    required: ["samePiece", "orientation", "whole", "problems"],
+  };
 }
 
 const ASPECT_RATIOS = ["16:9", "9:16"];
@@ -470,6 +818,14 @@ module.exports = {
   REFERENCE_MODE,
   TURNTABLE,
   buildTurntableSegmentPrompt,
+  PHOTO_SHOWS,
+  buildPieceReadingPrompt,
+  PIECE_READING_SCHEMA,
+  buildFrontKeyframePrompt,
+  buildDrawnFrontKeyframePrompt,
+  buildTurnedKeyframePrompt,
+  buildKeyframeCheckPrompt,
+  KEYFRAME_CHECK_SCHEMA,
   ASPECT_RATIOS,
   DEFAULT_ASPECT_RATIO,
   RESOLUTIONS,

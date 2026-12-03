@@ -39,13 +39,26 @@ async function withRetry(fn, classifyError) {
 function classifyApiError(err, providerLabel, explainOther) {
   const code = typeof err?.status === "number" ? err.status : undefined;
   const raw = err?.error?.message || err?.message || String(err);
-  const text = `${raw} ${code ?? ""}`.toLowerCase();
+  // Node's fetch reports a dropped connection as a bare "fetch failed", with
+  // the reason (a reset socket, "other side closed") only on its cause — read
+  // both, so a blip mid-request is retried like the timeout it is.
+  const cause = err?.cause ? ` ${err.cause.code || ""} ${err.cause.message || ""}` : "";
+  const text = `${raw} ${code ?? ""}${cause}`.toLowerCase();
 
   if (code === 429 || code === 500 || code === 503 || text.includes("overloaded") || text.includes("rate limit") || text.includes("quota")) {
     return { message: "This model is under heavy load right now. Please try again shortly.", code, retryable: true };
   }
 
-  if (text.includes("timeout") || text.includes("timed out") || text.includes("econnreset") || text.includes("aborted") || text.includes("network")) {
+  if (
+    text.includes("timeout") ||
+    text.includes("timed out") ||
+    text.includes("econnreset") ||
+    text.includes("aborted") ||
+    text.includes("network") ||
+    text.includes("fetch failed") ||
+    text.includes("socket") ||
+    text.includes("other side closed")
+  ) {
     return { message: "The request timed out. Please try again.", code, retryable: true };
   }
 

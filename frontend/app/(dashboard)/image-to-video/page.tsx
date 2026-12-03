@@ -3,8 +3,9 @@
 import { useRef, useState } from "react";
 import { ErrorBanner, RunButton } from "@/components/studio/ToolChrome";
 import Image from "next/image";
-import { Download, Film, Loader2, Plus, X } from "lucide-react";
+import { Download, Film, Loader2, Maximize2, Plus, X } from "lucide-react";
 import { JobProgressBar } from "@/components/studio/JobProgressBar";
+import { Lightbox } from "@/components/studio/Lightbox";
 import { AspectChips } from "@/components/studio/AspectChips";
 import { OptionChips } from "@/components/studio/OptionChips";
 import { PromptCard } from "@/components/studio/PromptCard";
@@ -49,11 +50,13 @@ const PERMISSION = "tool.image_to_video.run";
  * coherent: mirroring is meaningless if you don't know which side you're
  * looking at.
  *
- * Only the four angles a pinned 360° turns through (VIDEO_TURNTABLE) — Top
- * and loose extra views are gone, as they never reached the clip itself.
- * Their labels must stay as the backend reads them. Other side is its own
- * photo rather than a mirrored Side: a bypass shank or a one-sided pavé is
- * not the same from both sides.
+ * Only the four angles a 360° turns through (VIDEO_TURNTABLE) — Top and
+ * loose extra views are gone, as they never reached the clip itself. Their
+ * labels must stay as the backend reads them, though for a studio 360° they
+ * are hints: the backend reads what each photo really shows, so a top view
+ * left in the Back slot is used as a reference, not as the back. Other side
+ * is its own photo rather than a mirrored Side: a bypass shank or a one-sided
+ * pavé is not the same from both sides.
  *
  * Each empty slot shows a faded example of its angle, so it is clear which
  * photo goes where. Back and Other side are the Front and Side examples
@@ -119,6 +122,8 @@ export default function ImageToVideoPage() {
    */
   const [librarySlot, setLibrarySlot] = useState<NamedViewId | null>(null);
   const canBrowseLibrary = can(user, LIBRARY_PERMISSION);
+  /** The angle whose photo is open full size — a tile is too small to judge a photo by. */
+  const [previewSlot, setPreviewSlot] = useState<NamedViewId | null>(null);
   /**
    * The run this page is following. State rather than a ref because the
    * progress bar renders from it — a ref write would not re-render, so the
@@ -164,30 +169,18 @@ export default function ImageToVideoPage() {
   const viewLabels = filledNamed.map((view) => view.label);
 
   /*
-   * The pinned 360°: the orbit camera with a Front photo and at least one more
-   * angle around the piece. The turn is then filmed between those photos —
-   * each one is exactly what the clip shows at that angle — rather than
-   * rebuilt from references the way any other multi-view run is.
+   * The studio 360°: the orbit camera with any photo of the piece. The backend
+   * studies the photos together, works out every angle the turn needs, draws
+   * one matching set of studio frames — one camera height, one distance, one
+   * light, pure white — checks each against the photos, and films the turn
+   * between them (backend video/keyframes.js). Any one or two angles are
+   * enough; with no Front photo the front is drawn too.
    */
-  const pinnedAngles = filledNamed.filter((view) => (VIDEO_TURNTABLE.angles as readonly string[]).includes(view.label));
-  /*
-   * Decided by the photos, not the slot names — the same plan the backend
-   * makes (video/turntable.js planTurntable). The same photo in two slots
-   * means the piece looks the same from those angles; with Back the same as
-   * Front (or no Back at all), only Front → Side → Back is filmed and the
-   * loop plays it twice.
-   */
-  const samePhoto = (a: NamedViewId, b: NamedViewId) => Boolean(slots[a]) && slots[a] === slots[b];
-  const distinctPinned = pinnedAngles.filter((view, i) => pinnedAngles.findIndex((other) => slots[other.id] === slots[view.id]) === i).length;
-  const turntable = camera === "orbit" && Boolean(slots.front) && distinctPinned >= 2;
-  const sideId: NamedViewId | null = slots.side ? "side" : slots["other-side"] ? "other-side" : null;
-  const halfTurn =
-    turntable &&
-    Boolean(sideId) &&
-    (!slots.back || samePhoto("front", "back")) &&
-    (!(slots.side && slots["other-side"]) || samePhoto("side", "other-side"));
+  const turntable = camera === "orbit" && photos.length > 0;
   const loopSeconds = nearestLength(VIDEO_TURNTABLE.lengths, durationSeconds);
   const multiView = photos.length > 1;
+  /** A 360° starts from any photo; every other camera opens on the Front photo itself. */
+  const canRun = camera === "orbit" ? photos.length > 0 : Boolean(slots.front);
 
   /*
    * With more than one view the settings are not all the user's to choose.
@@ -203,13 +196,18 @@ export default function ImageToVideoPage() {
       : { model, aspectRatio, resolution, durationSeconds };
 
   /**
-   * What each angle is for, tagged on its empty slot so the minimum is plain:
-   * Front is the one photo every clip needs; with the 360° orbit, Side is what
-   * turns it into a pinned turn; the rest only make it more exact.
+   * What each angle is for, tagged on its empty slot so the best inputs are
+   * plain. A 360° takes any photos, and Front + Side carry the most design;
+   * the Back matters only when it differs from the front, the Other side only
+   * on a one-sided piece. Every other camera opens on the Front photo itself.
    */
   function needOf(id: NamedViewId): { label: string; tone: "required" | "recommended" | "optional" } {
+    if (camera === "orbit") {
+      if (id === "front" || id === "side") return { label: "Recommended", tone: "recommended" };
+      if (id === "back") return { label: "If it differs", tone: "optional" };
+      return { label: "If one-sided", tone: "optional" };
+    }
     if (id === "front") return { label: "Required", tone: "required" };
-    if (id === "side" && camera === "orbit") return { label: "For 360°", tone: "recommended" };
     return { label: "Optional", tone: "optional" };
   }
 
@@ -243,8 +241,8 @@ export default function ImageToVideoPage() {
   }
 
   async function handleRender() {
-    // Every clip starts from the Front photo — the one photo a run needs.
-    if (!slots.front) return;
+    // A 360° starts from any photo; every other clip from the Front photo.
+    if (!canRun) return;
     setError("");
     setVideoUrl(null);
     setStatus("rendering");
@@ -395,6 +393,17 @@ export default function ImageToVideoPage() {
 
                       {src && (
                         <>
+                          {/* Top-left, opposite the remove button: the tile itself
+                              still replaces the photo, as before. */}
+                          <button
+                            type="button"
+                            onClick={() => setPreviewSlot(view.id)}
+                            aria-label={`Preview the ${view.label} view`}
+                            title="Preview"
+                            className="absolute left-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-black/55 text-white/85 backdrop-blur-sm transition-colors hover:bg-black/75"
+                          >
+                            <Maximize2 size={11} />
+                          </button>
                           {/* Bottom-left, so a long name like "Other side" never runs under the remove button. */}
                           <span className="pointer-events-none absolute bottom-1.5 left-1.5 max-w-[calc(100%-0.75rem)] truncate rounded-full bg-black/55 px-1.5 py-0.5 text-[10px] font-medium text-white/85 backdrop-blur-sm">
                             {view.label}
@@ -432,14 +441,17 @@ export default function ImageToVideoPage() {
                 onFiles={(files) => librarySlot && acceptSlot(librarySlot, files)}
                 room={1}
               />
+              <Lightbox src={previewSlot ? slots[previewSlot] : null} onClose={() => setPreviewSlot(null)} />
 
               <p className="text-[11px] leading-relaxed text-faint">
-                {!slots.front
+                {!canRun
                   ? camera === "orbit"
-                    ? "Minimum: one Front photo. Add the Side too and the 360° follows your photos; Back and Other side make every angle exact."
+                    ? "Any one or two angles work — two give a near-exact 360°. Front and Side carry the most design; add the Back if it differs from the front. Any background, any distance."
                     : "Minimum: one Front photo — the clip starts from it. The other angles are optional and help the piece stay true as it moves."
                   : turntable
-                    ? `${pinnedAngles.length} angles pinned — the turn passes exactly through each of these photos.`
+                    ? photos.length === 1
+                      ? "One photo — every other angle is worked out from it and drawn before filming. A second angle makes the turn near-exact."
+                      : `${photos.length} photos — every angle of the turn is worked out from them and checked against them, so the turn keeps the real design.`
                     : !multiView
                     ? "One view — the clip opens on this exact photo. Add a side or back so a turn shows the real thing rather than an invented one."
                     : photos.length <= VIDEO_REFERENCE_VIEWS
@@ -453,50 +465,31 @@ export default function ImageToVideoPage() {
               {VIDEO_CAMERA_STYLES.find((entry) => entry.id === camera)?.description}
             </p>
 
-            {/* The one place where what the user uploaded decides whether
-                they get what they asked for: a full turn from a single
-                photo means the model invents the half it was never shown. */}
-            {camera === "orbit" && photos.length > 0 && !multiView && (
-              <p className="-mt-1 rounded-lg border border-gold/20 bg-gold/[0.06] px-2.5 py-2 text-[11px] leading-relaxed text-gold/90">
-                A full turn from one photo means the back and far side are invented — they won&apos;t match the real
-                piece. Add a side and a back view and the turn is pinned to your photos instead.
-              </p>
-            )}
-
-            {/* What a pinned 360° is, and what would make it fully pinned —
-                said here because it is the camera choice that turns it on. */}
+            {/* What a studio 360° does with the photos — said here because it
+                is the camera choice that turns it on. */}
             {turntable && (
               <p className="-mt-1 rounded-lg border border-gold/20 bg-gold/[0.06] px-2.5 py-2 text-[11px] leading-relaxed text-gold/90">
-                {halfTurn ? (
-                  <>
-                    Pinned 360°: Front → Side → Back is filmed on Wan 3.0 and played twice —{" "}
-                    {slots.back
-                      ? "your Back is the same photo as your Front, so the piece looks the same from behind and the second half of the turn is the first half again."
-                      : "with no Back photo the piece is taken to look the same from behind, as most jewellery does."}{" "}
-                    Every turn lands exactly on your photos, and only half the turn is paid for.
-                  </>
-                ) : (
-                  <>
-                    Pinned 360°: filmed as {pinnedAngles.length} turns between your photos ({[...pinnedAngles.map((view) => view.label), "Front"].join(" → ")}) on
-                    Wan 3.0, each landing exactly on your next photo, then joined into one seamless loop.
-                  </>
-                )}{" "}
-                Any turn that comes back turning the wrong way is filmed again.
+                Studio 360°: your photos are studied together and every angle the turn needs is worked out from
+                them, then drawn as matching studio frames — one camera height, one size, one light, pure white — and
+                checked against your photos, so nothing jumps and the design holds. Each quarter-turn is filmed
+                between those frames on Wan 3.0 and joined at one steady speed into a seamless loop. A piece that
+                looks the same from behind films only half the turn, and is charged for half.
               </p>
             )}
 
           </div>
 
           <div className="space-y-4">
-            {/* A pinned 360° opens and lands on the photos themselves, so
-                their own backdrop and light are the clip's — a mood can't
-                apply, and is shown greyed rather than silently ignored. */}
+            {/* A studio 360° is filmed between frames drawn on pure white —
+                one backdrop for every angle is what keeps the joins clean —
+                so a mood can't apply, and is shown greyed rather than
+                silently ignored. */}
             <div className={cn(turntable && "pointer-events-none opacity-45")}>
               <OptionChips label="Mood" options={VIDEO_MOOD_STYLES} value={mood} onChange={setMood} />
             </div>
             <p className="-mt-1 text-[11px] text-faint">
               {turntable
-                ? "A pinned 360° keeps your photos' own background and light."
+                ? "A 360° is filmed on seamless studio white, so every angle matches."
                 : VIDEO_MOOD_STYLES.find((entry) => entry.id === mood)?.description}
             </p>
 
@@ -573,15 +566,17 @@ export default function ImageToVideoPage() {
 
             <RunButton
               onClick={handleRender}
-              disabled={!slots.front || rendering}
+              disabled={!canRun || rendering}
               icon={rendering ? <Loader2 size={14} className="animate-spin" /> : <Film size={14} />}
             >
               {rendering
                 ? "Rendering…"
-                : !slots.front
-                  ? "Add the Front photo to start"
+                : !canRun
+                  ? camera === "orbit"
+                    ? "Add a photo to start"
+                    : "Add the Front photo to start"
                   : turntable
-                  ? `Film a pinned 360° · ${effective.durationSeconds}s`
+                  ? `Film a studio 360° · ${effective.durationSeconds}s`
                   : `Animate ${multiView ? `these ${photos.length} views` : "this photo"} · ${effective.durationSeconds}s`}
             </RunButton>
 
@@ -591,12 +586,14 @@ export default function ImageToVideoPage() {
                 <p className="text-[11px] text-faint">
                   {job.phase === "analysing"
                     ? "Reading the piece — stones, setting, band — so the clip can't drift from it…"
-                    : job.phase === "joining"
+                    : job.phase === "framing"
+                      ? "Drawing matching studio frames of every angle, so nothing jumps as it turns…"
+                      : job.phase === "joining"
                       ? "Evening out the speed and joining the turns into one loop…"
                       : job.phase === "saving"
                         ? "Saving the clip…"
                         : loopResult
-                          ? "Filming each turn between your photos — this takes a few minutes."
+                          ? "Filming each quarter-turn between the studio frames — this takes a few minutes."
                           : "Rendering — this takes a few minutes."}{" "}
                   You can leave
                   this page; it will be in your queue and your history when it&apos;s done.

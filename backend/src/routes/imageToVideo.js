@@ -16,7 +16,7 @@ const {
   REFERENCE_MODE,
   TURNTABLE,
 } = require("../prompts/video");
-const { planTurntable } = require("../video/turntable");
+const { planTurntable, segmentSeconds } = require("../video/turntable");
 const gemini = require("../providers/gemini");
 const openrouter = require("../providers/openrouter");
 
@@ -63,39 +63,39 @@ function oneOf(value, allowed, fallback) {
 }
 
 /**
- * The pinned turntable (see jobs/imageToVideo.js filmTurntable): the photos
- * the client labelled Front, Side, Back and Other side are the angles the
- * piece turns through, one segment between each and the next.
+ * The 360° turntable (see jobs/imageToVideo.js filmTurntable): a studio 360°
+ * from whatever photos came — any one or two angles are enough.
  *
- * What the photos show decides the plan, not the slots they sit in. The same
- * photo in Front and Back says the piece looks the same from behind — then the
- * second half of a turn is the first half again, so only Front → Side → Back
- * is filmed and the loop plays it twice. Filming the full turn between those
- * repeated photos is what made it swing back: between two identical frames a
- * model has no way to tell which way to keep turning.
+ * The job reads the photos and draws one matching set of studio frames to
+ * film between (video/keyframes.js): the slots the photos sit in are hints,
+ * the photos may be shot however they were, and with no Front photo the
+ * front is drawn from the others.
  *
- * Priced by what is filmed — every filmed segment, each a little longer than
- * its share of the loop — rather than by the length of the finished loop.
+ * Held for the most a 360° can film — four quarter-turns, each a little longer
+ * than its share of the loop — and charged for what the job actually filmed:
+ * half a turn for a piece alike from behind settles at half.
+ *
+ * The plan for the photos as they are (planTurntable) still rides along, for
+ * the job to fall back on if the studio frames can't be drawn. It needs two
+ * different angles; with only a Front there is nothing to fall back to.
  */
 function queueTurntable(req, res, { parsedViews, viewLabels, description, aspectRatio, resolution, durationSeconds, preview, conversationId }) {
   const labels = readViewLabels(viewLabels, parsedViews.length) ?? [];
+
+  const clipSeconds = nearest(durationSeconds || TURNTABLE.defaultLength, TURNTABLE.lengths);
+  const heldSeconds = segmentSeconds({
+    loopSeconds: clipSeconds,
+    degrees: [90, 90, 90, 90],
+    min: TURNTABLE.minSegmentSeconds,
+    max: TURNTABLE.maxSegmentSeconds,
+  }).reduce((sum, seconds) => sum + seconds, 0);
+
   const pinned = TURNTABLE.angles
     .map((angle) => ({ label: angle.label, degrees: angle.degrees, index: labels.indexOf(angle.label) }))
     .filter((angle) => angle.index >= 0);
+  const photoPlan = pinned[0]?.label === "Front" && pinned.length >= 2 ? planTurntable({ pinned, images: parsedViews, loopSeconds: clipSeconds }) : null;
+  const fallback = photoPlan && !photoPlan.error ? photoPlan : null;
 
-  if (pinned[0]?.label !== "Front" || pinned.length < 2) {
-    return res.status(400).json({
-      status: "error",
-      message: "A pinned 360° needs the Front photo and at least one of Side, Back or Other side.",
-      code: "invalid",
-    });
-  }
-
-  const clipSeconds = nearest(durationSeconds || TURNTABLE.defaultLength, TURNTABLE.lengths);
-  const plan = planTurntable({ pinned, images: parsedViews, loopSeconds: clipSeconds });
-  if (plan.error) return res.status(400).json({ status: "error", message: plan.error, code: "invalid" });
-  const { segments, loop, halfTurn, distinct } = plan;
-  const filmedSeconds = segments.reduce((sum, segment) => sum + segment.seconds, 0);
   const pickedResolution = oneOf(resolution, RESOLUTIONS, DEFAULT_RESOLUTION);
   const pickedAspect = oneOf(aspectRatio, ASPECT_RATIOS, DEFAULT_ASPECT_RATIO);
   const label = openrouter.videoLabelFor(TURNTABLE.model);
@@ -105,25 +105,28 @@ function queueTurntable(req, res, { parsedViews, viewLabels, description, aspect
     tool: "image_to_video",
     request: {
       provider: "openrouter",
-      // Sampled apart from ordinary clips by the duration estimator: several
-      // segments filmed at once, then joined, is its own kind of wait.
-      model: `${TURNTABLE.model}:${pickedResolution}:${clipSeconds}s:turntable${segments.length}`,
+      // Sampled apart from ordinary clips by the duration estimator: reading,
+      // drawing the frames, then filming several segments at once and joining
+      // them is its own kind of wait.
+      model: `${TURNTABLE.model}:${pickedResolution}:${clipSeconds}s:studio360`,
       modelId: TURNTABLE.model,
       modelLabel: label,
       quality: pickedResolution,
-      durationSeconds: filmedSeconds,
+      durationSeconds: heldSeconds,
       aspectRatio: pickedAspect,
       mode: "turntable",
     },
     payload: {
       turntable: true,
+      studio: true,
       image: parsedViews[0],
       images: parsedViews,
       viewLabels: labels,
-      pinned,
-      segments,
-      loop,
-      halfTurn,
+      // The fallback: the photos pinned as they are.
+      pinned: fallback ? pinned : null,
+      segments: fallback?.segments ?? null,
+      loop: fallback?.loop ?? null,
+      halfTurn: fallback?.halfTurn ?? false,
       clipSeconds,
       description: description || null,
       camera: "orbit",
@@ -135,7 +138,7 @@ function queueTurntable(req, res, { parsedViews, viewLabels, description, aspect
       conversationId: conversationId || null,
     },
     preview,
-    message: `queued a pinned ${clipSeconds}s 360° from ${distinct} photos on ${label}${halfTurn ? " (half turn, played twice)" : ""}`,
+    message: `queued a ${clipSeconds}s studio 360° from ${parsedViews.length} photo${parsedViews.length === 1 ? "" : "s"} on ${label}`,
   });
 }
 

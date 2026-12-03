@@ -86,6 +86,21 @@ function sizeBlock(kind, { size, description }) {
   ].join(" ");
 }
 
+/**
+ * How the new piece is finished: the same standard the studio cleaning sets for a product shot, applied
+ * to the piece alone. Not the white background or the contact shadow — the photo's own scene stays as it
+ * was. The tones are the studio prompt's, so a swapped-in piece matches the cleaned catalogue.
+ *
+ * Without this the model draws the piece as dull and as dusty as a casual product photo of it, and a
+ * swap comes back looking like an edit rather than a finished jewellery image.
+ */
+const PIECE_FINISH =
+  "FINISH OF THE NEW PIECE: it must look like a piece that has been professionally cleaned and retouched by a jewellery studio, as if just polished, and photographed in this scene's light. " +
+  "METAL: clean, polished and shiny with natural highlight transitions, and no scratches, dents, tarnish, fingerprints, dust, smudges, casting marks or reflections of a camera or photographer. Keep the metal's fine natural grain; never smooth it into plastic or chrome, and it must look clearly brighter and cleaner than a dull product photo. " +
+  "Metal colour — the piece's own metal, in these tones, which follow the photo's light but do not drift from them: yellow gold is a bright, saturated, clean yellow gold (highlights about #F5EBBE, midtones about #DEC65F, deep reflections about #AA7D0F; never orange, copper, brown, green or washed out); white gold, platinum and silver are bright, clean, neutral white metal with no yellow or blue cast; rose gold is a soft, even, warm rose. Two-tone pieces stay two-tone, and blackened settings around black stones stay black. " +
+  "DIAMONDS: brilliant, ice-white and razor-sharp, with strong contrast between bright facets and crisp dark facets; coloured and black stones keep their exact colour, only cleaner and more lustrous. The brilliance comes only from the facets themselves — no star or cross-shaped twinkles, no light rays, no glitter, no lens flare, no glow, nothing drawn on top of the stones or the metal. " +
+  "DETAIL: prongs, bezels, milgrain and pavé beads stay crisp and exactly where they are. This finish is for the new piece only: it changes nothing about the photo's background, skin or lighting.";
+
 const KEEP_THE_PHOTO = (kind) =>
   `EVERYTHING ELSE STAYS EXACTLY AS IT IS: the same framing and crop, the same pose, the same ${kind.body}, skin and nails, the same background and lighting, the same white balance, exposure and colours. Do not warm, cool, tint, brighten, smooth or retouch anything. Apart from the jewellery, the output must line up with image 1 pixel for pixel.`;
 
@@ -110,6 +125,7 @@ function buildReplacePrompt({ category = "ring", size, description, hasPiece, ch
       : `THE NEW PIECE: ${description}. Draw it exactly as described; where the description is silent, keep it simple and elegant rather than inventing extra detail. Do not carry anything over from the piece being removed.`,
     hasPiece && description ? `The person describes the new piece as: "${description}". Treat this as the truth about it — above all about its size.` : "",
     sizeBlock(kind, { size, description }),
+    PIECE_FINISH,
     UNDERNEATH(kind),
     `FIT: worn naturally — ${kind.fit}, with a soft contact shadow where it touches the skin, lit by the same light as the rest of the photo and reflecting the same surroundings.`,
     change ? `ALSO: ${change}` : "",

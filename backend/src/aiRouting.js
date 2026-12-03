@@ -246,12 +246,18 @@ async function routeProviderCall({ tenant, provider, modelId, prompt, images, qu
  *
  * `output` is `{ text, finishReason, blocked, truncated }` rather than image
  * bytes — see `gemini.generateText`.
+ *
+ * `provider: "openrouter"` with an OpenRouter id calls a model that only
+ * OpenRouter serves, on the tenant's OpenRouter keys alone — the studio 360°'s
+ * reader (TURNTABLE.readerModel), which runs where Wan and Nano Banana do.
  */
-async function routeTextCall({ tenant, modelId, prompt, images, parts, ...options }) {
+async function routeTextCall({ tenant, provider = "gemini", modelId, prompt, images, parts, ...options }) {
   return runOnCandidates(
     tenant,
-    candidatesFor(tenant, "gemini", modelId),
-    "This organization has no Gemini or OpenRouter key configured. Ask a super admin to add one.",
+    candidatesFor(tenant, provider, modelId),
+    provider === "openrouter"
+      ? noKeyMessage("openrouter")
+      : "This organization has no Gemini or OpenRouter key configured. Ask a super admin to add one.",
     ({ mod, apiKey, modelId: resolvedModelId }) => mod.generateText({ apiKey, modelId: resolvedModelId, prompt, images, parts, ...options })
   );
 }

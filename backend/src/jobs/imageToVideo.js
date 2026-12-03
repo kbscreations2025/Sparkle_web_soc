@@ -1,7 +1,7 @@
 const { registerJobHandler } = require("./registry");
 const { loadJobActor } = require("./actor");
 const { toResult, historyPrompt } = require("./generationRunner");
-const { routeVideoCall, routeTextCall } = require("../aiRouting");
+const { routeVideoCall, routeTextCall, routeProviderCall } = require("../aiRouting");
 const { recordGeneration } = require("../generationService");
 const {
   buildImageAnimationPrompt,
@@ -12,7 +12,8 @@ const {
   REFERENCE_MODE,
   TURNTABLE,
 } = require("../prompts/video");
-const { frameSize, framePhotos, turnJump, snapped, retraceScore, retraced, assembleLoop } = require("../video/turntable");
+const { frameSize, framePhotos, filmSegments, assembleLoop } = require("../video/turntable");
+const { readPiece, planStops, studioSegments, makeKeyframes, STOP_LABELS } = require("../video/keyframes");
 const gemini = require("../providers/gemini");
 const openrouter = require("../providers/openrouter");
 
@@ -44,35 +45,12 @@ registerJobHandler(IMAGE_TO_VIDEO_JOB, async ({ job, data, setProgress, withProg
   const views = (Array.isArray(data.images) && data.images.length ? data.images : [data.image]).filter(Boolean);
   const multiView = views.length > 1;
 
-  /*
-   * Read the piece before filming it.
-   *
-   * Best-effort on purpose. This is a paid, minutes-long run, and a clip
-   * made without the spec is still a clip — losing the whole job because a
-   * text model was briefly unavailable would be a far worse trade than
-   * filming with the standard guardrails alone. Failure is logged and the
-   * run continues.
-   */
-  const designSpec = await withProgress({ from: 5, to: 15, phase: "analysing" }, async ({ stepDone }) => {
-    try {
-      const { output } = await routeTextCall({
-        tenant,
-        modelId: gemini.DEFAULT_TEXT_MODEL,
-        prompt: buildDesignSpecPrompt(views.length, data.viewLabels || []),
-        images: views.map((view) => ({ mimeType: view.mimeType, base64: view.base64 })),
-      });
-      await stepDone(null);
-      return output?.text?.trim() || null;
-    } catch (err) {
-      console.error("[imageToVideo] design analysis failed, filming without it:", err.message);
-      await stepDone(null);
-      return null;
-    }
-  });
-
+  // A turntable reads the piece its own way — see filmTurntable.
   if (data.turntable) {
-    return filmTurntable({ job, data, setProgress, withProgress, dbUser, tenant, views, designSpec });
+    return filmTurntable({ job, data, setProgress, withProgress, dbUser, tenant, views });
   }
+
+  const designSpec = await readDesignSpec({ tenant, views, labels: data.viewLabels, withProgress });
 
   const prompt = buildImageAnimationPrompt({
     camera: data.camera,
@@ -188,105 +166,82 @@ registerJobHandler(IMAGE_TO_VIDEO_JOB, async ({ job, data, setProgress, withProg
 });
 
 /**
- * The pinned turntable: a full turn filmed as segments between the person's
- * own photos — front → side → back → other side → front, or as many of those
- * as were given — each segment pinned to a photo at both ends. Every
- * photographed angle is therefore the photograph itself; the model only
- * animates the turn between two known views. The segments are then evened
+ * Reads the piece into a written specification before filming it, for a
+ * clip to be held to (see DESIGN_SPEC_PROMPT).
+ *
+ * Best-effort on purpose. This is a paid, minutes-long run, and a clip
+ * made without the spec is still a clip — losing the whole job because a
+ * text model was briefly unavailable would be a far worse trade than
+ * filming with the standard guardrails alone. Failure is logged and the
+ * run continues.
+ */
+async function readDesignSpec({ tenant, views, labels, withProgress }) {
+  return withProgress({ from: 5, to: 15, phase: "analysing" }, async ({ stepDone }) => {
+    try {
+      const { output } = await routeTextCall({
+        tenant,
+        modelId: gemini.DEFAULT_TEXT_MODEL,
+        prompt: buildDesignSpecPrompt(views.length, labels || []),
+        images: views.map((view) => ({ mimeType: view.mimeType, base64: view.base64 })),
+      });
+      await stepDone(null);
+      return output?.text?.trim() || null;
+    } catch (err) {
+      console.error("[imageToVideo] design analysis failed, filming without it:", err.message);
+      await stepDone(null);
+      return null;
+    }
+  });
+}
+
+/**
+ * The turntable: a full turn filmed as quarter-turn segments, each pinned to
+ * a frame at both ends — front → side → back → other side → front, or for a
+ * piece alike from behind, Front → Side → Back played twice. The model only
+ * animates the turn between two known views; the segments are then evened
  * out and joined into one seamless loop (video/turntable.js).
  *
- * The route plans which segments to film from what the photos show (see
- * queueTurntable): normally one per pair of neighbouring angles; for a piece
- * whose Back is the same photo as its Front, just Front → Side → Back, played
- * twice.
+ * What the segments are pinned to:
+ *  - a studio 360° (`data.studio`, every run since 2026-12-03): matching
+ *    studio frames drawn from the photos — whatever they are, however they
+ *    were shot — at one camera height, distance and light on pure white
+ *    (video/keyframes.js). If drawing them fails, it films between the
+ *    photos as they are, below, when there are two angles to film between.
+ *  - otherwise the person's photos as they are, letterboxed to the clip's
+ *    shape, on the plan the route made from them (queueTurntable).
  *
- * All segments are filmed at once. One that fails fails the run: a turn with
- * a missing quarter is not a turntable. Then each is checked, and refilmed —
- * up to twice, keeping the best take — when it:
- *  - snapped: held still, then jumped to its last frame (turnJump);
- *  - turned back: played the segment before it in reverse, which is how the
- *    turn "goes backwards and forwards again" (retraceScore).
- * Extra takes are on us: the run is priced by its segments, not its takes.
+ * All segments are filmed at once and checked; one that snapped or turned
+ * back is filmed again (filmSegments). Extra takes are on us: the run is
+ * priced by its segments, not its takes.
  */
-const MAX_RETAKES = 2;
-
-async function filmTurntable({ job, data, setProgress, withProgress, dbUser, tenant, views, designSpec }) {
-  const pinned = data.pinned.map((entry) => ({ ...entry, image: views[entry.index] }));
+async function filmTurntable({ job, data, setProgress, withProgress, dbUser, tenant, views }) {
   const size = frameSize(data.resolution, data.aspectRatio);
-  const frames = await framePhotos(
-    pinned.map((entry) => entry.image),
-    size
-  );
+  const log = (message) => console.warn(`[imageToVideo] turntable job ${job._id}: ${message}`);
 
-  // Jobs queued before plans existed: every neighbouring pair, played once.
-  const plan =
-    data.segments ??
-    pinned.map((entry, index) => {
-      const next = (index + 1) % pinned.length;
-      return {
-        fromPin: index,
-        toPin: next,
-        from: entry.label,
-        to: pinned[next].label,
-        degrees: (pinned[next].degrees - entry.degrees + 360) % 360 || 360,
-        seconds: data.segmentSeconds[index],
-      };
-    });
-  const loop = data.loop ?? plan.map((_, index) => index);
-  const segments = plan.map((segment) => ({ ...segment, first: frames[segment.fromPin], last: frames[segment.toPin] }));
+  const prepared =
+    (data.studio && (await prepareStudioTurn({ data, tenant, views, size, withProgress, log }))) ||
+    (await preparePhotoTurn({ data, tenant, views, size, withProgress }));
+  const { frames, segments, loop, designSpec, studio } = prepared;
 
+  const segmentPrompt = (segment) => buildTurntableSegmentPrompt({ ...segment, designSpec, description: data.description, studio });
   const film = async (segment) => {
     const result = await routeVideoCall({
       tenant,
       provider: "openrouter",
       modelId: TURNTABLE.model,
-      prompt: buildTurntableSegmentPrompt({ ...segment, designSpec, description: data.description }),
-      frames: { first: segment.first, last: segment.last },
+      prompt: segmentPrompt(segment),
+      frames: { first: frames[segment.fromPin], last: frames[segment.toPin] },
       // A turntable has nothing to say; silence is also cheaper.
       generateAudio: false,
       config: { aspectRatio: data.aspectRatio, resolution: data.resolution, durationSeconds: segment.seconds },
     });
-    const buffer = Buffer.from(result.output.base64, "base64");
-    return { ...result, buffer, jump: await turnJump(buffer, data.aspectRatio) };
+    return { ...result, buffer: Buffer.from(result.output.base64, "base64") };
   };
 
-  const filmed = await withProgress({ from: 15, to: 72, phase: "generating", steps: segments.length }, ({ stepDone }) =>
-    Promise.all(
-      segments.map(async (segment) => {
-        let take = await film(segment);
-        if (snapped(take.jump)) {
-          console.warn(`[imageToVideo] turntable job ${job._id}: ${segment.from} → ${segment.to} snapped (${take.jump.toFixed(1)}×), filming it again`);
-          const retake = await film(segment);
-          if (retake.jump < take.jump) take = retake;
-        }
-        await stepDone(null);
-        return take;
-      })
-    )
+  const { filmed, scores } = await withProgress(
+    { from: studio ? 30 : 15, to: 78, phase: "generating", steps: segments.length },
+    ({ stepDone }) => filmSegments({ segments, film, aspectRatio: data.aspectRatio, white: studio, onFilmed: () => stepDone(null), log })
   );
-
-  // Each segment against the one before it: refilm any that turned back. The
-  // scores are taken afresh every round, since a retake changes what the
-  // segment after it is measured against.
-  await setProgress(74, "generating");
-  const scoreAll = () =>
-    Promise.all(filmed.map((take, k) => (k === 0 ? 1 : retraceScore(take.buffer, filmed[k - 1].buffer, data.aspectRatio))));
-  let scores = await scoreAll();
-  for (let round = 0; round < MAX_RETAKES; round++) {
-    const turnedBack = scores.map((score, k) => (k > 0 && retraced(score) ? k : -1)).filter((k) => k > 0);
-    if (!turnedBack.length) break;
-    console.warn(
-      `[imageToVideo] turntable job ${job._id}: ${turnedBack.map((k) => `${segments[k].from} → ${segments[k].to} (${scores[k].toFixed(2)})`).join(", ")} turned back, filming again`
-    );
-    await Promise.all(
-      turnedBack.map(async (k) => {
-        const retake = await film(segments[k]);
-        const score = await retraceScore(retake.buffer, filmed[k - 1].buffer, data.aspectRatio);
-        if (score > scores[k] && !snapped(retake.jump)) filmed[k] = retake;
-      })
-    );
-    scores = await scoreAll();
-  }
 
   await setProgress(82, "joining");
   const clip = await assembleLoop(
@@ -296,13 +251,14 @@ async function filmTurntable({ job, data, setProgress, withProgress, dbUser, ten
       loopSeconds: data.clipSeconds,
       fps: TURNTABLE.fps,
       aspectRatio: data.aspectRatio,
+      white: studio,
       ...size,
     }
   );
 
   await setProgress(90, "saving");
   const modelLabel = openrouter.videoLabelFor(TURNTABLE.model);
-  const prompt = historyPrompt(segments.map((segment) => buildTurntableSegmentPrompt({ ...segment, designSpec, description: data.description })));
+  const prompt = historyPrompt(segments.map(segmentPrompt));
 
   const saved = await recordGeneration({
     tenant,
@@ -322,17 +278,21 @@ async function filmTurntable({ job, data, setProgress, withProgress, dbUser, ten
       aspectRatio: data.aspectRatio,
       resolution: data.resolution,
       durationSeconds: data.clipSeconds,
-      angles: pinned.map((entry) => entry.label),
+      angles: prepared.angles,
       segmentSeconds: segments.map((segment) => segment.seconds),
-      halfTurn: Boolean(data.halfTurn),
+      halfTurn: prepared.halfTurn,
+      /** Filmed between drawn studio frames rather than the photos as they are. */
+      studio,
+      /** What the vision pass read off the photos — so a bad turn can be traced to a bad reading. */
+      reading: prepared.reading ?? null,
       // How well each segment carried on from the one before (1 = fully; below 0.6 it turned back).
       turnScores: scores.map((score) => Number(score.toFixed(2))),
       viewCount: views.length,
       designSpec: designSpec || null,
     },
-    // The pinned photos, in the order the piece turns through them — the
-    // first is the opening frame, and what the poster is drawn from.
-    inputImages: pinned.map((entry) => ({ image: entry.image, role: "uploaded" })),
+    // The photos, the front first — it is what the clip opens on, and what
+    // the poster is drawn from.
+    inputImages: prepared.photos.map((image) => ({ image, role: "uploaded" })),
     outputImages: [{ image: { mimeType: "video/mp4", base64: clip.toString("base64") }, role: "generated" }],
     durationMs: data.clipSeconds * 1000,
     providerId: filmed[0].providerId,
@@ -348,6 +308,143 @@ async function filmTurntable({ job, data, setProgress, withProgress, dbUser, ten
     modelLabel,
     provider: "openrouter",
   });
+}
+
+/**
+ * A studio 360°'s frames: the photos read, the stops planned and drawn, the
+ * frames lined up (video/keyframes.js). Null when they could not be drawn —
+ * the turn is then filmed between the photos as they are.
+ *
+ * The reading is best-effort like every analysis here: without it the stops
+ * are planned from the slot names, as the turntable always did.
+ */
+async function prepareStudioTurn({ data, tenant, views, size, withProgress, log }) {
+  // The Front first, when there is one: every other photo is judged against it,
+  // and the clip opens on it. Without one, the reading decides where the front
+  // is and the opening frame is drawn (video/keyframes.js).
+  const labels = data.viewLabels || [];
+  const frontAt = Math.max(0, labels.indexOf("Front"));
+  const order = [frontAt, ...views.map((_, i) => i).filter((i) => i !== frontAt)];
+  const photos = order.map((i) => views[i]);
+  const photoLabels = order.map((i) => labels[i] ?? null);
+
+  const callText = async ({ prompt, images, responseSchema, maxOutputTokens }) =>
+    (
+      await routeTextCall({
+        tenant,
+        provider: "openrouter",
+        modelId: TURNTABLE.readerModel,
+        prompt,
+        images,
+        responseSchema,
+        thinkingBudget: 2048,
+        ...(maxOutputTokens ? { maxOutputTokens } : {}),
+      })
+    ).output?.text ?? "";
+  const callImage = async ({ prompt, images, aspectRatio }) =>
+    (
+      await routeProviderCall({
+        tenant,
+        provider: "openrouter",
+        modelId: TURNTABLE.keyframeModel,
+        prompt,
+        images,
+        quality: TURNTABLE.keyframeQuality,
+        aspectRatio,
+      })
+    ).output;
+
+  const reading = await withProgress({ from: 5, to: 12, phase: "analysing" }, async ({ stepDone }) => {
+    try {
+      return await readPiece({ views: photos, labels: photoLabels, callText });
+    } catch (err) {
+      log(`reading the photos failed, planning from their slots: ${err.message}`);
+      return null;
+    } finally {
+      await stepDone(null);
+    }
+  });
+  if (!reading) log("the reading came back unreadable — planning from the slots");
+
+  const plan = planStops({ reading, views: photos, labels: photoLabels });
+  try {
+    const frames = await withProgress(
+      { from: 12, to: 30, phase: "framing", steps: plan.stops.filter((stop) => !stop.mirror).length },
+      ({ stepDone }) =>
+        makeKeyframes({
+          views: photos,
+          reading,
+          plan,
+          size,
+          aspectRatio: data.aspectRatio,
+          callImage,
+          callText,
+          onStop: () => stepDone(null),
+          log,
+        })
+    );
+    return {
+      frames,
+      ...studioSegments(plan, data.clipSeconds),
+      designSpec: reading?.spec || null,
+      studio: true,
+      halfTurn: plan.halfTurn,
+      angles: plan.stops.map((stop) => STOP_LABELS[stop.id]),
+      reading,
+      photos,
+    };
+  } catch (err) {
+    log(`could not draw the studio frames (${err.message}) — filming between the photos as they are`);
+    return null;
+  }
+}
+
+/**
+ * The turn pinned to the photos as they are, letterboxed to the clip's shape,
+ * on the plan the route made from them. It needs two different angles to film
+ * between, which a studio 360° from one photo does not have.
+ */
+async function preparePhotoTurn({ data, tenant, views, size, withProgress }) {
+  if (!Array.isArray(data.pinned) || data.pinned.length < 2 || (!data.segments && !data.segmentSeconds)) {
+    const err = new Error("Couldn't prepare the 360° frames this time. Please try again — adding a Side photo helps.");
+    err.expose = true;
+    err.noRetry = true;
+    throw err;
+  }
+
+  const designSpec = await readDesignSpec({ tenant, views, labels: data.viewLabels, withProgress });
+  const pinned = data.pinned.map((entry) => ({ ...entry, image: views[entry.index] }));
+  const frames = await framePhotos(
+    pinned.map((entry) => entry.image),
+    size
+  );
+
+  // Jobs queued before plans existed: every neighbouring pair, played once.
+  const segments =
+    data.segments ??
+    pinned.map((entry, index) => {
+      const next = (index + 1) % pinned.length;
+      return {
+        fromPin: index,
+        toPin: next,
+        from: entry.label,
+        to: pinned[next].label,
+        degrees: (pinned[next].degrees - entry.degrees + 360) % 360 || 360,
+        seconds: data.segmentSeconds[index],
+      };
+    });
+
+  return {
+    frames,
+    segments,
+    loop: data.loop ?? segments.map((_, index) => index),
+    designSpec,
+    studio: false,
+    halfTurn: Boolean(data.halfTurn),
+    angles: pinned.map((entry) => entry.label),
+    reading: null,
+    photos: pinned.map((entry) => entry.image),
+  };
 }
 
 module.exports = { IMAGE_TO_VIDEO_JOB };

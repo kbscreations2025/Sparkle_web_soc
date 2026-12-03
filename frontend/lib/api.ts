@@ -1745,11 +1745,12 @@ export const VIDEO_REFERENCE_MODE = {
 } as const;
 
 /**
- * The pinned 360° — mirrors TURNTABLE in `backend/src/prompts/video.js`.
- * With the orbit camera, a Front photo and at least one more of Side, Back
- * and Other side, the turn is filmed as segments between those photos on
- * Wan 3.0, each landing exactly on the next photo, and joined into one loop.
- * `angles` are the view labels it pins, in the order the piece turns.
+ * The studio 360° — mirrors TURNTABLE in `backend/src/prompts/video.js`.
+ * With the orbit camera and a Front photo, the backend reads the photos,
+ * draws one matching set of studio frames from them (one camera height,
+ * size and light, pure white) and films the turn as quarter-turns between
+ * those on Wan 3.0, joined into one loop at a steady speed.
+ * `angles` are the view labels it reads, in the order the piece turns.
  */
 export const VIDEO_TURNTABLE = {
   model: "alibaba/wan-3.0" as VideoModelId,
