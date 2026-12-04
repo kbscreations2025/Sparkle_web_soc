@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarRange, ChevronDown, Film, Loader2, type LucideIcon, MoreHorizontal, Search, SlidersHorizontal, Users, X } from "lucide-react";
-import { TOOLS } from "@/lib/nav";
+import { CLEANING_SUBTOOLS, TOOLS } from "@/lib/nav";
 import { KIT_LABEL } from "@/lib/marketingKits";
 import { useDismissable } from "@/lib/useEscapeKey";
 import { cn } from "@/lib/utils";
@@ -12,8 +12,15 @@ import { cn } from "@/lib/utils";
  * every filter beside it.
  */
 
-// Only tools that leave results behind: a filter for one that makes none would always come up empty.
-const TOOL_OPTIONS = TOOLS.filter((t) => t.inHistory !== false).map((t) => ({ id: t.id, label: t.label }));
+/*
+ * Only tools that leave results behind: a filter for one that makes none would
+ * always come up empty. Image Cleaning's own cards follow it as tools of their
+ * own (CLEANING_SUBTOOLS) — "Image Cleaning" then means plain cleaning only.
+ */
+const TOOL_OPTIONS = TOOLS.filter((t) => t.inHistory !== false).flatMap((t) => [
+  { id: t.id, label: t.label },
+  ...(t.id === "cleaning" ? CLEANING_SUBTOOLS.map((card) => ({ id: card.id, label: card.label })) : []),
+]);
 
 /**
  * One half of the segmented History / Marketing Kits toggle.

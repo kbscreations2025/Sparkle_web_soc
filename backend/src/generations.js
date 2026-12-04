@@ -22,6 +22,20 @@ const GENERATION_TOOLS = [
   "product_background",
 ];
 
+/**
+ * Image Cleaning's cards with pages of their own. Their runs are recorded as
+ * `tool: "cleaning"` with a `request.params.mode`, and History lists each as
+ * a tool of its own — its own filter, its own badge — rather than burying
+ * them under Image Cleaning, which then means plain cleaning only. Key: the
+ * id History filters by (frontend lib/nav.ts CLEANING_SUBTOOLS); value: the
+ * mode the run carries.
+ */
+const CLEANING_SUBTOOLS = {
+  shank_retouch: "shank",
+  views_generator: "product_views",
+  jewellery_swap: "replacement",
+};
+
 const GENERATION_STATUSES = ["pending", "processing", "completed", "failed"];
 
 /** Whether an asset went into a generation or came out of it. */
@@ -74,6 +88,7 @@ function toPublicAsset(snapshot) {
 
 module.exports = {
   GENERATION_TOOLS,
+  CLEANING_SUBTOOLS,
   GENERATION_STATUSES,
   ASSET_KINDS,
   ASSET_ROLES,

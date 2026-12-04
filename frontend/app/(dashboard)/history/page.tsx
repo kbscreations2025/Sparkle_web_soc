@@ -17,7 +17,7 @@ import {
   type HistoryItem,
   type MarketingKitSummary,
 } from "@/lib/api";
-import { conversationHref, TOOL_LABELS, workspacePathFor } from "@/lib/nav";
+import { conversationHref, historyToolOf, TOOL_LABELS, workspacePathFor } from "@/lib/nav";
 import { usePageToolbar } from "@/lib/page-toolbar-context";
 import { useAuth } from "@/lib/auth-context";
 import { can } from "@/lib/permissions";
@@ -1475,7 +1475,7 @@ export default function HistoryPage() {
                       <HistoryTile
                         key={item.id}
                         item={item}
-                        toolLabel={TOOL_LABELS[item.tool] || item.tool}
+                        toolLabel={TOOL_LABELS[historyToolOf(item)] || item.tool}
                         canContinue={continuable(item)}
                         canView={viewable(item)}
                         canDelete={deletable(item)}
@@ -1530,7 +1530,7 @@ export default function HistoryPage() {
 
       <HistoryLightbox
         item={selected}
-        toolLabel={selected ? TOOL_LABELS[selected.tool] || selected.tool : ""}
+        toolLabel={selected ? TOOL_LABELS[historyToolOf(selected)] || selected.tool : ""}
         modelLabel={modelLabelFor(selected?.model)}
         canContinue={Boolean(selected && continuable(selected))}
         canView={Boolean(selected && viewable(selected))}
@@ -1549,7 +1549,7 @@ export default function HistoryPage() {
           pendingDelete ? (
             <>
               <span className="text-cream">
-                {TOOL_LABELS[pendingDelete.tool] || pendingDelete.tool}
+                {TOOL_LABELS[historyToolOf(pendingDelete)] || pendingDelete.tool}
                 {pendingDelete.createdAt ? ` · ${new Date(pendingDelete.createdAt).toLocaleString()}` : ""}
               </span>
               <br />

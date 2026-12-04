@@ -12,8 +12,10 @@ import {
   ArrowUp,
   Ban,
   CaseUpper,
+  CircleDashed,
   Columns2,
   Columns3,
+  Cylinder,
   Ellipsis,
   Expand,
   Frame,
@@ -26,12 +28,14 @@ import {
   LayoutDashboard,
   LayoutGrid,
   List,
+  LoaderPinwheel,
   Maximize,
   MessageCircle,
   Minus,
   MoveHorizontal,
   MoveVertical,
   Newspaper,
+  Orbit,
   PanelBottom,
   PanelLeft,
   PanelRight,
@@ -45,6 +49,7 @@ import {
   RefreshCw,
   Rows2,
   Rows3,
+  Scan,
   Shrink,
   Smartphone,
   Sparkle,
@@ -53,6 +58,8 @@ import {
   Table,
   Type,
   X,
+  Layers2,
+  Shuffle,
 } from "lucide-react";
 import { uid } from "@/lib/lookbook/defaults";
 import { ASPECT_LABELS, customShapeParts, thumbOf } from "@/lib/lookbook/media";
@@ -64,6 +71,7 @@ import {
   CARD_HINTS,
   CARD_LABELS,
   MEDIA_CARDS,
+  ORBIT_MAX_CARDS,
   VARIANTS,
   type CardAnimation,
   type CardStyle,
@@ -127,6 +135,16 @@ const VARIANT_ICONS: Record<string, ReactNode> = {
   "before_after:side-by-side": <Columns2 />,
   "showcase:arc": <GalleryVerticalEnd />,
   "showcase:list": <List />,
+  "stories:story": <RectangleVertical />,
+  "stories:phone": <Smartphone />,
+  "stack:offset": <Layers2 />,
+  "stack:pile": <Shuffle />,
+  "infinite:cloud": <Orbit />,
+  "infinite:grid": <LayoutGrid />,
+  "orbit:ring": <CircleDashed />,
+  "orbit:wheel": <LoaderPinwheel />,
+  "passage:corridor": <Scan />,
+  "passage:tube": <Cylinder />,
   "video:full": <Maximize />,
   "video:framed": <Frame />,
   "video:phone": <Smartphone />,
@@ -258,7 +276,7 @@ export function Inspector({ card, theme, update, pickMedia, onReplay, reveal = n
         </div>
       </Section>
 
-      <ContentSection card={card} set={set} update={update} pickMedia={pickMedia} />
+      <ContentSection card={card} theme={theme} set={set} update={update} pickMedia={pickMedia} />
 
       {MEDIA_CARDS.includes(card.type) && (
         <Section title="Pictures">
@@ -282,8 +300,18 @@ export function Inspector({ card, theme, update, pickMedia, onReplay, reveal = n
               onChange={(fit) => setStyle({ fit })}
             />
           </Field>
-          {!(card.type === "hero" && style.variant === "overlay" && card.height !== "auto") && (
-            <Field label="Shape" hint={card.type === "gallery" && style.variant === "grid" && style.aspect === "auto" ? "Original keeps each photo whole in a square tile." : undefined}>
+          {/* Stories are always tall 9:16 frames, so there is no shape to choose. */}
+          {!(card.type === "hero" && style.variant === "overlay" && card.height !== "auto") && card.type !== "stories" && (
+            <Field
+              label="Shape"
+              hint={
+                card.type === "gallery" && style.variant === "grid" && style.aspect === "auto"
+                  ? "Original keeps each photo whole in a square tile."
+                  : card.type === "infinite"
+                    ? "The floating photos' shape. Original keeps each one's own."
+                    : undefined
+              }
+            >
               <Segmented
                 stack
                 itemWidth={LAYOUT_ITEM}
@@ -442,11 +470,13 @@ export function Inspector({ card, theme, update, pickMedia, onReplay, reveal = n
 
 function ContentSection({
   card,
+  theme,
   set,
   update,
   pickMedia,
 }: {
   card: LookbookCard;
+  theme: ResolvedTheme;
   set: (patch: Partial<LookbookCard>, key?: string) => void;
   update: InspectorProps["update"];
   pickMedia: InspectorProps["pickMedia"];
@@ -541,6 +571,21 @@ function ContentSection({
       break;
     case "showcase":
       body = <ShowcaseItems card={card} update={update} pickMedia={pickMedia} />;
+      break;
+    case "stories":
+      body = <StoriesItems card={card} update={update} set={set} pickMedia={pickMedia} />;
+      break;
+    case "stack":
+      body = <StackItems card={card} update={update} set={set} pickMedia={pickMedia} />;
+      break;
+    case "infinite":
+      body = <InfiniteSettings card={card} update={update} set={set} pickMedia={pickMedia} />;
+      break;
+    case "orbit":
+      body = <OrbitSettings card={card} update={update} set={set} pickMedia={pickMedia} />;
+      break;
+    case "passage":
+      body = <PassageSettings card={card} theme={theme} update={update} set={set} pickMedia={pickMedia} />;
       break;
     case "before_after":
       body = (
@@ -739,26 +784,491 @@ function ShowcaseItems({ card, update, pickMedia }: { card: Extract<LookbookCard
   );
 }
 
-function GalleryItems({ card, update, pickMedia }: { card: Extract<LookbookCard, { type: "gallery" }>; update: InspectorProps["update"]; pickMedia: InspectorProps["pickMedia"] }) {
+type StoriesCardData = Extract<LookbookCard, { type: "stories" }>;
+
+/** A Stories card's settings and its stories, each a photo or a clip with a caption: add, reorder, remove. */
+function StoriesItems({
+  card,
+  update,
+  set,
+  pickMedia,
+}: {
+  card: StoriesCardData;
+  update: InspectorProps["update"];
+  set: (patch: Partial<LookbookCard>, key?: string) => void;
+  pickMedia: InspectorProps["pickMedia"];
+}) {
+  const change = (fn: (items: StoriesCardData["items"]) => StoriesCardData["items"], key?: string) =>
+    update((current) => (current.type === "stories" ? { ...current, items: fn(current.items) } : current), key && `${card.id}:${key}`);
+  const patch = (id: string, fields: Partial<StoriesCardData["items"][number]>, key?: string) =>
+    change((items) => items.map((item) => (item.id === id ? { ...item, ...fields } : item)), key);
+  return (
+    <div className="space-y-2.5">
+      <div className={HALVES}>
+        <Field label="Name" hint="At the top of every story, beside the logo. Empty shows the page's brand name.">
+          <TextInput value={card.name} onChange={(name) => set({ name }, "name")} placeholder="The page's brand name" />
+        </Field>
+        <Field label="Label" hint="The small words beside the name, like Instagram's “2h” — “New”, “Bridal”, a date. Empty hides it.">
+          <TextInput value={card.label} onChange={(label) => set({ label }, "label")} placeholder="New" />
+        </Field>
+        <Field label="Each photo" hint="How long a photo stays up before the next one. A clip plays to its end.">
+          <Range value={card.seconds} min={2} max={15} onChange={(seconds) => set({ seconds }, "seconds")} format={(value) => `${value}s`} />
+        </Field>
+        <Field label="Size" hint="How big the story is on a computer. A phone always fits it to the screen.">
+          <Segmented
+            value={card.size}
+            options={[
+              { id: "s", label: "S", title: "Small" },
+              { id: "m", label: "M", title: "Medium" },
+              { id: "l", label: "L", title: "Large" },
+            ]}
+            onChange={(size) => set({ size })}
+          />
+        </Field>
+        <Field label="Loop" hint="After the last story, start again from the first." inline>
+          <Toggle checked={card.loop} onChange={(loop) => set({ loop })} />
+        </Field>
+        <Field label="Arrows" hint="Round back and next buttons at the sides. Tapping the left or right of a story works either way." inline>
+          <Toggle checked={card.showArrows} onChange={(showArrows) => set({ showArrows })} />
+        </Field>
+        <Field label="Heading" hint="A small heading and a title above the stories. Click them on the page to write." inline>
+          <Toggle checked={card.showHeading} onChange={(showHeading) => set({ showHeading })} />
+        </Field>
+      </div>
+      <p className="text-[11px] text-faint">Each story is a photo or a clip. Type a caption here, or click it on the page.</p>
+      {card.items.map((item, index) => (
+        <div key={item.id} className="flex items-start gap-2 rounded-lg border border-white/[0.08] bg-white/[0.02] p-2">
+          <div className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => pickMedia(`stories:${item.id}`, item.media?.kind ?? "image")}
+              title={item.media ? "Replace" : "Add a photo"}
+              className="flex h-14 w-[2.1rem] items-center justify-center overflow-hidden rounded-md border border-white/[0.08] bg-white/[0.04] text-faint hover:border-gold/40"
+            >
+              {item.media && thumbOf(item.media) ? (
+                // eslint-disable-next-line @next/next/no-img-element -- a small thumbnail
+                <img src={thumbOf(item.media)} alt="" className="h-full w-full object-cover" />
+              ) : item.media?.kind === "video" ? (
+                <Play size={13} />
+              ) : (
+                <ImagePlus size={14} />
+              )}
+            </button>
+            {item.media && (
+              <button
+                type="button"
+                title="Remove the picture"
+                aria-label="Remove the picture"
+                onClick={() => patch(item.id, { media: null })}
+                className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-black/70 text-white shadow transition-colors hover:bg-red-500"
+              >
+                <X size={9} />
+              </button>
+            )}
+          </div>
+          <div className="min-w-0 flex-1 space-y-1">
+            <TextInput value={item.caption} onChange={(caption) => patch(item.id, { caption }, `caption:${item.id}`)} placeholder={`Caption for story ${index + 1}`} />
+            <button
+              type="button"
+              onClick={() => pickMedia(`stories:${item.id}`, "video")}
+              className="flex items-center gap-1 text-[11px] font-medium text-faint hover:text-cream"
+            >
+              <Play size={10} /> {item.media?.kind === "video" ? "Replace the clip" : "Use a clip"}
+            </button>
+          </div>
+          <div className="flex shrink-0 flex-col items-center gap-0.5">
+            <button type="button" title="Move up" disabled={index === 0} onClick={() => change((items) => move(items, index, index - 1))} className="text-faint hover:text-cream disabled:opacity-25">
+              <ArrowUp size={12} />
+            </button>
+            <button type="button" title="Remove this story" disabled={card.items.length <= 1} onClick={() => change((items) => items.filter((entry) => entry.id !== item.id))} className="text-faint hover:text-red-400 disabled:opacity-25">
+              <X size={12} />
+            </button>
+            <button type="button" title="Move down" disabled={index === card.items.length - 1} onClick={() => change((items) => move(items, index, index + 1))} className="text-faint hover:text-cream disabled:opacity-25">
+              <ArrowDown size={12} />
+            </button>
+          </div>
+        </div>
+      ))}
+      <div className="flex flex-wrap gap-x-4 gap-y-1">
+        <button type="button" onClick={() => pickMedia("stories:add", "image")} className="flex items-center gap-1 text-[12px] font-medium text-gold hover:underline">
+          <Plus size={13} /> Add photos
+        </button>
+        <button type="button" onClick={() => pickMedia("stories:add", "video")} className="flex items-center gap-1 text-[12px] font-medium text-gold hover:underline">
+          <Play size={12} /> Add a clip
+        </button>
+      </div>
+    </div>
+  );
+}
+
+type StackCardData = Extract<LookbookCard, { type: "stack" }>;
+
+/** A Stack card's settings and its cards, each a photo with a line under the stack: add, reorder, remove. */
+function StackItems({
+  card,
+  update,
+  set,
+  pickMedia,
+}: {
+  card: StackCardData;
+  update: InspectorProps["update"];
+  set: (patch: Partial<LookbookCard>, key?: string) => void;
+  pickMedia: InspectorProps["pickMedia"];
+}) {
+  const change = (fn: (items: StackCardData["items"]) => StackCardData["items"], key?: string) =>
+    update((current) => (current.type === "stack" ? { ...current, items: fn(current.items) } : current), key && `${card.id}:${key}`);
+  const patch = (id: string, fields: Partial<StackCardData["items"][number]>, key?: string) =>
+    change((items) => items.map((item) => (item.id === id ? { ...item, ...fields } : item)), key);
+  return (
+    <div className="space-y-2.5">
+      <div className={HALVES}>
+        <Field label="Size" hint="How big the stack is on a computer. A phone always fits it to the screen.">
+          <Segmented
+            value={card.size}
+            options={[
+              { id: "s", label: "S", title: "Small" },
+              { id: "m", label: "M", title: "Medium" },
+              { id: "l", label: "L", title: "Large" },
+            ]}
+            onChange={(size) => set({ size })}
+          />
+        </Field>
+        <Field label="Counter" hint="“03 / 08” under the stack: which card is in front, of how many." inline>
+          <Toggle checked={card.showCount} onChange={(showCount) => set({ showCount })} />
+        </Field>
+        <Field label="Turn by itself" hint="Sends the front card to the back every few seconds, as well as on a tap. It waits while the pointer is over it." inline>
+          <Toggle checked={card.autoplay} onChange={(autoplay) => set({ autoplay })} />
+        </Field>
+        {card.autoplay && (
+          <Field label="Every">
+            <Range value={card.seconds} min={2} max={10} onChange={(seconds) => set({ seconds }, "seconds")} format={(value) => `${value}s`} />
+          </Field>
+        )}
+        <Field label="Heading" hint="A small heading and a title above the stack. Click them on the page to write." inline>
+          <Toggle checked={card.showHeading} onChange={(showHeading) => set({ showHeading })} />
+        </Field>
+      </div>
+      <p className="text-[11px] text-faint">A tap on the stack sends the front card to the back. Each card&apos;s line shows under the stack while it is in front.</p>
+      {card.items.map((item, index) => (
+        <div key={item.id} className="flex items-start gap-2 rounded-lg border border-white/[0.08] bg-white/[0.02] p-2">
+          <div className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => pickMedia(`stack:${item.id}`, "image")}
+              title={item.media ? "Replace the photo" : "Add a photo"}
+              className="flex h-12 w-10 items-center justify-center overflow-hidden rounded-md border border-white/[0.08] bg-white/[0.04] text-[11px] font-semibold text-faint hover:border-gold/40"
+            >
+              {item.media && thumbOf(item.media) ? (
+                // eslint-disable-next-line @next/next/no-img-element -- a small thumbnail
+                <img src={thumbOf(item.media)} alt="" className="h-full w-full object-cover" />
+              ) : (
+                String(index + 1).padStart(2, "0")
+              )}
+            </button>
+            {item.media && (
+              <button
+                type="button"
+                title="Remove the photo"
+                aria-label="Remove the photo"
+                onClick={() => patch(item.id, { media: null })}
+                className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-black/70 text-white shadow transition-colors hover:bg-red-500"
+              >
+                <X size={9} />
+              </button>
+            )}
+          </div>
+          <div className="min-w-0 flex-1">
+            <TextInput value={item.caption} onChange={(caption) => patch(item.id, { caption }, `caption:${item.id}`)} placeholder={`Line for card ${index + 1}`} />
+          </div>
+          <div className="flex shrink-0 flex-col items-center gap-0.5">
+            <button type="button" title="Move up" disabled={index === 0} onClick={() => change((items) => move(items, index, index - 1))} className="text-faint hover:text-cream disabled:opacity-25">
+              <ArrowUp size={12} />
+            </button>
+            <button type="button" title="Remove this card" disabled={card.items.length <= 1} onClick={() => change((items) => items.filter((entry) => entry.id !== item.id))} className="text-faint hover:text-red-400 disabled:opacity-25">
+              <X size={12} />
+            </button>
+            <button type="button" title="Move down" disabled={index === card.items.length - 1} onClick={() => change((items) => move(items, index, index + 1))} className="text-faint hover:text-cream disabled:opacity-25">
+              <ArrowDown size={12} />
+            </button>
+          </div>
+        </div>
+      ))}
+      <button type="button" onClick={() => pickMedia("stack:add", "image")} className="flex items-center gap-1 text-[12px] font-medium text-gold hover:underline">
+        <Plus size={13} /> Add photos
+      </button>
+    </div>
+  );
+}
+
+type InfiniteCardData = Extract<LookbookCard, { type: "infinite" }>;
+
+/** An Infinite gallery's settings and its photos. */
+function InfiniteSettings({
+  card,
+  update,
+  set,
+  pickMedia,
+}: {
+  card: InfiniteCardData;
+  update: InspectorProps["update"];
+  set: (patch: Partial<LookbookCard>, key?: string) => void;
+  pickMedia: InspectorProps["pickMedia"];
+}) {
+  return (
+    <div className="space-y-2.5">
+      <div className={HALVES}>
+        <Field label="Drift" hint="When no one is moving through it, the world slowly drifts on by itself at this speed. Off keeps it still until someone scrolls or drags.">
+          <Segmented
+            value={card.speed}
+            options={[
+              { id: "off", label: "Off" },
+              { id: "slow", label: "Slow" },
+              { id: "medium", label: "Medium" },
+              { id: "fast", label: "Fast" },
+            ]}
+            onChange={(speed) => set({ speed })}
+          />
+        </Field>
+        <Field label="How many" hint="How full the world is. A few photos repeat to fill it, each time somewhere else.">
+          <Segmented
+            value={card.amount}
+            options={[
+              { id: "few", label: "Few" },
+              { id: "some", label: "Some" },
+              { id: "many", label: "Many" },
+            ]}
+            onChange={(amount) => set({ amount })}
+          />
+        </Field>
+        <Field label="Height" hint="How much of the screen the world takes. Never all of it, so the page can still be scrolled past it.">
+          <Segmented
+            value={card.height}
+            options={[
+              { id: "s", label: "S", title: "About half the screen" },
+              { id: "m", label: "M", title: "Most of the screen" },
+              { id: "l", label: "L", title: "Nearly all the screen" },
+            ]}
+            onChange={(height) => set({ height })}
+          />
+        </Field>
+        <Field label="Heading" hint="A small heading and a title above the field. Click them on the page to write." inline>
+          <Toggle checked={card.showHeading} onChange={(showHeading) => set({ showHeading })} />
+        </Field>
+      </div>
+      <GalleryItems card={card} update={update} pickMedia={pickMedia} />
+      <p className="text-[11px] text-faint">
+        On the page: scroll to move ahead or back, drag (with either mouse button) to look left, right, up and down, and click a photo to fly up to it; click it again to open it full screen. On a phone: pinch, drag and tap. In the builder, click the card first, then scroll.
+      </p>
+    </div>
+  );
+}
+
+type PassageCardData = Extract<LookbookCard, { type: "passage" }>;
+
+/** A Passage gallery's settings and its photos, each with the name shown under it at the front. */
+function PassageSettings({
+  card,
+  theme,
+  update,
+  set,
+  pickMedia,
+}: {
+  card: PassageCardData;
+  theme: ResolvedTheme;
+  update: InspectorProps["update"];
+  set: (patch: Partial<LookbookCard>, key?: string) => void;
+  pickMedia: InspectorProps["pickMedia"];
+}) {
+  const change = (fn: (items: PassageCardData["items"]) => PassageCardData["items"], key?: string) =>
+    update((current) => (current.type === "passage" ? { ...current, items: fn(current.items) } : current), key && `${card.id}:${key}`);
+  return (
+    <div className="space-y-2.5">
+      <div className={HALVES}>
+        <Field label="Walk" hint="The pace the passage walks on at by itself, the photos passing by on either side. Off keeps it still until someone scrolls or drags; either way the wheel moves along it.">
+          <Segmented
+            value={card.speed}
+            options={[
+              { id: "off", label: "Off" },
+              { id: "slow", label: "Slow" },
+              { id: "medium", label: "Medium" },
+              { id: "fast", label: "Fast" },
+            ]}
+            onChange={(speed) => set({ speed })}
+          />
+        </Field>
+        <Field label="How many" hint="How many of the grid's cells hold a photo or a panel; the rest stay empty. A few photos repeat along the passage.">
+          <Segmented
+            value={card.amount}
+            options={[
+              { id: "few", label: "Few" },
+              { id: "some", label: "Some" },
+              { id: "many", label: "Many" },
+            ]}
+            onChange={(amount) => set({ amount })}
+          />
+        </Field>
+        <Field label="Height" hint="How much of the screen the passage takes. Never all of it, so the page can still be scrolled past it.">
+          <Segmented
+            value={card.height}
+            options={[
+              { id: "s", label: "S", title: "About half the screen" },
+              { id: "m", label: "M", title: "Most of the screen" },
+              { id: "l", label: "L", title: "Nearly all the screen" },
+            ]}
+            onChange={(height) => set({ height })}
+          />
+        </Field>
+        <Field label="Colour panels" hint="Panels of colour hung among the photos, as on a gallery's painted walls." inline>
+          <Toggle checked={card.showTiles} onChange={(showTiles) => set({ showTiles })} />
+        </Field>
+        {card.showTiles && (
+          <Field label="Panel colour">
+            <ColorField
+              value={card.tileColor}
+              onChange={(tileColor) => set({ tileColor: tileColor ?? "#7B61F0" }, "tileColor")}
+              swatches={["#7B61F0", theme.colors.accent, theme.colors.surface, "#C4A86A", "#111111"]}
+            />
+          </Field>
+        )}
+        <Field label="Heading" hint="A small heading and a title above the passage. Click them on the page to write." inline>
+          <Toggle checked={card.showHeading} onChange={(showHeading) => set({ showHeading })} />
+        </Field>
+      </div>
+      <p className="text-[11px] text-faint">
+        Each photo&apos;s name shows under it when it is tapped and comes to the front. You can also click the name there, on the page, to write it.
+      </p>
+      {card.items.map((item, index) => (
+        <div key={item.id} className="flex items-start gap-2 rounded-lg border border-white/[0.08] bg-white/[0.02] p-2">
+          <button
+            type="button"
+            onClick={() => pickMedia(`passage:${item.id}`, "image")}
+            title={item.media ? "Replace the photo" : "Add a photo"}
+            className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md border border-white/[0.08] bg-white/[0.04] text-faint hover:border-gold/40"
+          >
+            {item.media ? (
+              // eslint-disable-next-line @next/next/no-img-element -- a small thumbnail
+              <img src={thumbOf(item.media)} alt="" className="h-full w-full object-cover" />
+            ) : (
+              <ImagePlus size={14} />
+            )}
+          </button>
+          <div className="min-w-0 flex-1">
+            <TextInput value={item.caption} onChange={(caption) => change((items) => items.map((entry) => (entry.id === item.id ? { ...entry, caption } : entry)), `caption:${item.id}`)} placeholder={`Name of photo ${index + 1}`} />
+          </div>
+          <div className="flex shrink-0 flex-col items-center gap-0.5">
+            <button type="button" title="Move up" disabled={index === 0} onClick={() => change((items) => move(items, index, index - 1))} className="text-faint hover:text-cream disabled:opacity-25">
+              <ArrowUp size={12} />
+            </button>
+            <button type="button" title="Remove this photo" onClick={() => change((items) => items.filter((entry) => entry.id !== item.id))} className="text-faint hover:text-red-400">
+              <X size={12} />
+            </button>
+            <button type="button" title="Move down" disabled={index === card.items.length - 1} onClick={() => change((items) => move(items, index, index + 1))} className="text-faint hover:text-cream disabled:opacity-25">
+              <ArrowDown size={12} />
+            </button>
+          </div>
+        </div>
+      ))}
+      <button type="button" onClick={() => pickMedia("passage:add", "image")} className="flex items-center gap-1 text-[12px] font-medium text-gold hover:underline">
+        <Plus size={13} /> Add photos
+      </button>
+    </div>
+  );
+}
+
+type OrbitCardData = Extract<LookbookCard, { type: "orbit" }>;
+
+/** An Orbit's settings and its photos. */
+function OrbitSettings({
+  card,
+  update,
+  set,
+  pickMedia,
+}: {
+  card: OrbitCardData;
+  update: InspectorProps["update"];
+  set: (patch: Partial<LookbookCard>, key?: string) => void;
+  pickMedia: InspectorProps["pickMedia"];
+}) {
+  return (
+    <div className="space-y-2.5">
+      <div className={HALVES}>
+        <Field label="Turning" hint="How fast the ring of cards goes round. It slows under the mouse, and stops while a card is brought forward.">
+          <Segmented
+            value={card.speed}
+            options={[
+              { id: "off", label: "Off" },
+              { id: "slow", label: "Slow" },
+              { id: "medium", label: "Medium" },
+              { id: "fast", label: "Fast" },
+            ]}
+            onChange={(speed) => set({ speed })}
+          />
+        </Field>
+        <Field label="Size" hint="How large the cards are on a computer. A phone always fits the ring to the screen.">
+          <Segmented
+            value={card.size}
+            options={[
+              { id: "s", label: "S", title: "Small" },
+              { id: "m", label: "M", title: "Medium" },
+              { id: "l", label: "L", title: "Large" },
+            ]}
+            onChange={(size) => set({ size })}
+          />
+        </Field>
+        <Field label="Numbers" hint="“001”, “002”… in each card's corner." inline>
+          <Toggle checked={card.showNumbers} onChange={(showNumbers) => set({ showNumbers })} />
+        </Field>
+        <Field label="Heading" hint="A small heading and a title above the ring. Click them on the page to write." inline>
+          <Toggle checked={card.showHeading} onChange={(showHeading) => set({ showHeading })} />
+        </Field>
+      </div>
+      <GalleryItems card={card} update={update} pickMedia={pickMedia} max={ORBIT_MAX_CARDS} />
+      <p className="text-[11px] text-faint">
+        Up to {ORBIT_MAX_CARDS} cards: more crowd the ring. The cards start as one pile and open out into the ring as it comes on screen. A tap brings a card forward, large, with the rest blurred behind; a second tap opens it full screen, and a tap anywhere else puts it back.
+      </p>
+    </div>
+  );
+}
+
+/** The photos of a Gallery, an Infinite gallery or an Orbit, as small tiles: tap one to see it large, move, replace or remove it. */
+function GalleryItems({
+  card,
+  update,
+  pickMedia,
+  max,
+}: {
+  card: Extract<LookbookCard, { type: "gallery" | "infinite" | "orbit" }>;
+  update: InspectorProps["update"];
+  pickMedia: InspectorProps["pickMedia"];
+  /** The most photos the card shows. Past it, the add tile goes and any extra photos are marked as not shown. */
+  max?: number;
+}) {
   const items = card.items;
+  const type = card.type;
+  const photoCount = items.filter((item) => item.media).length;
+  const full = max !== undefined && photoCount >= max;
+  // The photos past the limit, which the page leaves out: the first `max` photos are the ones shown.
+  const hidden = new Set(max === undefined ? [] : items.filter((item) => item.media).slice(max).map((item) => item.id));
   // Which photo is open in the large preview, by id so it follows the photo when it's moved.
   const [previewId, setPreviewId] = useState<string | null>(null);
-  const moveItem = (index: number, by: -1 | 1) =>
-    update((current) => (current.type === "gallery" ? { ...current, items: move(current.items, index, index + by) } : current));
-  const remove = (id: string) =>
-    update((current) => (current.type === "gallery" ? { ...current, items: current.items.filter((item) => item.id !== id) } : current));
+  const changeItems = (fn: (list: typeof items) => typeof items) =>
+    update((current) =>
+      (current.type === "gallery" || current.type === "infinite" || current.type === "orbit") && current.type === type ? { ...current, items: fn(current.items) } : current
+    );
+  const moveItem = (index: number, by: -1 | 1) => changeItems((list) => move(list, index, index + by));
+  const remove = (id: string) => changeItems((list) => list.filter((item) => item.id !== id));
   const previewIndex = items.findIndex((item) => item.id === previewId && item.media);
   return (
-    <Field label={`Photos (${items.filter((item) => item.media).length})`} hint="Tap a photo to see it large, move it or replace it.">
+    <Field label={max === undefined ? `Photos (${photoCount})` : `Photos (${photoCount} of ${max})`} hint="Tap a photo to see it large, move it or replace it.">
       {/* Small tiles, the same size on every device: tap one to preview it. */}
       <div className="flex flex-wrap gap-1.5 pt-1">
         {items.map((item) => (
-          <div key={item.id} className="relative h-12 w-12 shrink-0">
+          <div key={item.id} className={cn("relative h-12 w-12 shrink-0", hidden.has(item.id) && "opacity-35")}>
             {item.media ? (
               <button
                 type="button"
                 onClick={() => setPreviewId(item.id)}
-                title="Tap to preview"
+                title={hidden.has(item.id) ? `Not shown: this card holds ${max} photos` : "Tap to preview"}
                 className="h-full w-full overflow-hidden rounded-md border border-white/[0.08] bg-white/[0.04] hover:border-gold/40"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element -- a small thumbnail */}
@@ -767,7 +1277,7 @@ function GalleryItems({ card, update, pickMedia }: { card: Extract<LookbookCard,
             ) : (
               <button
                 type="button"
-                onClick={() => pickMedia(`gallery:${item.id}`, "image")}
+                onClick={() => pickMedia(`${type}:${item.id}`, "image")}
                 title="Add a photo here"
                 className="flex h-full w-full items-center justify-center rounded-md border border-white/[0.08] bg-white/[0.04] text-faint hover:text-cream"
               >
@@ -786,21 +1296,28 @@ function GalleryItems({ card, update, pickMedia }: { card: Extract<LookbookCard,
             </button>
           </div>
         ))}
-        <button
-          type="button"
-          onClick={() => pickMedia("gallery:add", "image")}
-          className="flex h-12 w-12 shrink-0 flex-col items-center justify-center gap-0.5 rounded-md border border-dashed border-gold/40 text-[10px] font-medium text-gold hover:bg-gold/[0.06]"
-        >
-          <Plus size={14} /> Add
-        </button>
+        {!full && (
+          <button
+            type="button"
+            onClick={() => pickMedia(`${type}:add`, "image")}
+            className="flex h-12 w-12 shrink-0 flex-col items-center justify-center gap-0.5 rounded-md border border-dashed border-gold/40 text-[10px] font-medium text-gold hover:bg-gold/[0.06]"
+          >
+            <Plus size={14} /> Add
+          </button>
+        )}
       </div>
+      {hidden.size > 0 && (
+        <p className="pt-1 text-[11px] text-amber-300/90">
+          Only the first {max} show on the page. Remove {hidden.size === 1 ? "one" : hidden.size}, or move the ones you want to the front.
+        </p>
+      )}
       {previewIndex >= 0 && (
         <PhotoPreview
           items={items}
           index={previewIndex}
           onIndex={(index) => setPreviewId(items[index]?.id ?? null)}
           onMove={(by) => moveItem(previewIndex, by)}
-          onReplace={() => pickMedia(`gallery:${items[previewIndex].id}`, "image")}
+          onReplace={() => pickMedia(`${type}:${items[previewIndex].id}`, "image")}
           onRemove={() => {
             // Step to a neighbour, so the preview stays open on the next photo.
             const next = items.filter((item) => item.media && item.id !== items[previewIndex].id);

@@ -1,5 +1,15 @@
-const { buildChatEditPrompt, buildReferenceNote, SCALE_NOTE, ANATOMY_NOTE } = require("../prompts");
-const { hasRoleTask, buildRolePrompt, orderImages, describeRoles } = require("../prompts/chatToEdit");
+const { buildReferenceNote, SCALE_NOTE, ANATOMY_NOTE } = require("../prompts");
+const {
+  buildChatEditPrompt,
+  hasRoleTask,
+  buildRolePrompt,
+  isWornTurn,
+  orderImages,
+  describeRoles,
+  studioFinish,
+  goldSwatchNote,
+} = require("../prompts/chatToEdit");
+const { loadGoldSwatch } = require("../services/goldSwatch");
 const { detectIntent, intentForTool, refineCountFor, applyIntentToPrompt, describeIntent } = require("../prompts/intent");
 const { matchColour, wantsColourChange } = require("../services/colorMatch");
 const { resolveProviderModel, routeProviderCall } = require("../aiRouting");
@@ -26,19 +36,31 @@ const TOOL = "chat_to_edit";
  *   · `intent`, `count`, `intentLabel`  what the route read the turn as, for
  *                   a turn with no attachment job (see prompts/intent.js)
  */
-async function runChatToEditJob({ job, data, setProgress, withProgress }) {
-  const { dbUser, tenant } = await loadJobActor(job);
-  const { provider, model, quality, modelLabel } = resolveProviderModel(data.requestedModel, data.requestedQuality);
-
-  const instruction = String(data.instruction || "").trim();
-  const base = data.image;
-  const references = data.references ?? [];
+/**
+ * One turn's prompts and the images they are sent with, and the image each
+ * result's colour is pulled back to (null where matching would undo the
+ * request). Shared with scripts/benchChatToEdit.js, so a bench run sends
+ * exactly what the app sends.
+ *
+ *   · `base`        the photo or result this turn edits
+ *   · `references`  attachments, each `{ image, role }` (role already resolved)
+ *   · `intent`, `count`, `intentLabel`  what the route read the turn as
+ *   · `followUp`    the base is a result this chat already made (the turn has
+ *                   a parent), rather than the person's own photo
+ *
+ * Every prompt ends with the studio finish (prompts/chatToEdit.js
+ * studioFinish), and the gold swatch rides after every photograph: whatever
+ * the edit, the result comes back as a finished product shot — white
+ * background, clean polished metal in one set of tones, brilliant stones —
+ * the standard Image Cleaning's studio retouch sets.
+ */
+function buildTurn({ instruction, base, references = [], intent: givenIntent, count: givenCount, intentLabel: givenLabel, followUp = false }) {
   const parsedReferences = references.map((entry) => entry.image);
   const roles = references.map((entry) => entry.role);
 
   let prompts;
   let images;
-  let intentLabel = data.intentLabel ?? null;
+  let intentLabel = givenLabel ?? null;
   /** The image each result's colour is pulled back to, or null where matching would undo the request. */
   let colourAnchor = null;
 
@@ -50,7 +72,7 @@ async function runChatToEditJob({ job, data, setProgress, withProgress }) {
      */
     const { order, colourAnchor: anchor } = orderImages(roles);
     images = order.map((slot) => (slot.role === "base" ? base : parsedReferences[slot.ref]));
-    prompts = [buildRolePrompt({ instruction, roles })];
+    prompts = [buildRolePrompt({ instruction, roles, finish: true })];
     intentLabel ??= describeRoles(roles);
     // Worn on a scene: the scene's own colours are the truth. A stone swap
     // barely moves the photo's colours, so the base anchors it. A new piece
@@ -66,9 +88,9 @@ async function runChatToEditJob({ job, data, setProgress, withProgress }) {
      * pendant" or "in rose gold" reshape the prompt. Re-read here only for a
      * job queued without it.
      */
-    const intent = intentForTool(data.intent ?? detectIntent(instruction), TOOL);
-    const count = Math.max(1, Number(data.count) || refineCountFor(intent, TOOL));
-    const basePrompt = buildChatEditPrompt(instruction, parsedReferences.length);
+    const intent = intentForTool(givenIntent ?? detectIntent(instruction), TOOL);
+    const count = Math.max(1, Number(givenCount) || refineCountFor(intent, TOOL));
+    const basePrompt = buildChatEditPrompt(instruction, parsedReferences.length, { finish: true });
     prompts = Array.from({ length: count }, (_, index) =>
       applyIntentToPrompt({
         basePrompt,
@@ -89,6 +111,50 @@ async function runChatToEditJob({ job, data, setProgress, withProgress }) {
     const intended = ["metal", "background", "explore", "type_change"].some((kind) => intent.kinds.includes(kind));
     if (!intended && !wantsColourChange(instruction)) colourAnchor = base;
   }
+
+  /*
+   * The finish closes every prompt — after the intent blocks, which a
+   * redesign or a "more designs" turn puts in place of the edit prompt
+   * altogether — so no kind of turn comes back without it. The swatch goes
+   * last, so no prompt's "image 2" or "image 3" moves.
+   */
+  const swatchAt = images.length + 1;
+  const finish = `${studioFinish({ worn: isWornTurn(roles) })}\n${goldSwatchNote(swatchAt)}`;
+  prompts = prompts.map((prompt) => `${prompt}\n\n${finish}`);
+  images = [...images, loadGoldSwatch()];
+
+  /*
+   * The colour pull-back holds a result to its base image: right for a
+   * follow-up, whose base is a result already finished, and wrong for a
+   * first turn — there the base is the person's raw photo, and pulling the
+   * finished result back to its grey backdrop and dull metal would undo the
+   * finish. A try-on's scene stays the anchor either way: its colours are
+   * the truth.
+   */
+  if (!followUp && colourAnchor === base) colourAnchor = null;
+
+  return { prompts, images, colourAnchor, intentLabel };
+}
+
+async function runChatToEditJob({ job, data, setProgress, withProgress }) {
+  const { dbUser, tenant } = await loadJobActor(job);
+  const { provider, model, quality, modelLabel } = resolveProviderModel(data.requestedModel, data.requestedQuality);
+
+  const instruction = String(data.instruction || "").trim();
+  const base = data.image;
+  const references = data.references ?? [];
+  const parsedReferences = references.map((entry) => entry.image);
+  const roles = references.map((entry) => entry.role);
+
+  const { prompts, images, colourAnchor, intentLabel } = buildTurn({
+    instruction,
+    base,
+    references,
+    intent: data.intent,
+    count: data.count,
+    intentLabel: data.intentLabel,
+    followUp: Boolean(data.parentGenerationId),
+  });
 
   const settled = await withProgress({ from: 20, to: 85, phase: "generating", steps: prompts.length }, ({ stepDone }) =>
     Promise.allSettled(
@@ -155,4 +221,4 @@ async function runChatToEditJob({ job, data, setProgress, withProgress }) {
 
 registerJobHandler(CHAT_TO_EDIT_JOB, runChatToEditJob);
 
-module.exports = { CHAT_TO_EDIT_JOB };
+module.exports = { CHAT_TO_EDIT_JOB, buildTurn };

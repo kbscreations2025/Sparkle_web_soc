@@ -18,11 +18,11 @@ import {
   chatEdit,
   fetchConversationForTool,
   resolveModelId,
-  IMAGE_EDIT_MODELS,
-  DEFAULT_IMAGE_EDIT_MODEL,
+  CHAT_TO_EDIT_MODELS,
+  DEFAULT_CHAT_TO_EDIT_MODEL,
   toModelOptions,
   REFERENCE_ROLE_OPTIONS,
-  type ImageEditModelId,
+  type ChatToEditModelId,
   type ReferenceRole,
 } from "@/lib/api";
 import { compressImage, toEditableImage, editPreview } from "@/lib/image";
@@ -37,16 +37,22 @@ import { ToolAccessNotice } from "@/components/studio/ToolAccessNotice";
 
 const CHAT_TO_EDIT_PERMISSION = "tool.chat_to_edit.run";
 
-const MODEL_OPTIONS = toModelOptions(IMAGE_EDIT_MODELS);
+const MODEL_OPTIONS = toModelOptions(CHAT_TO_EDIT_MODELS);
 
 const START_HINTS = ["Attach a jewellery photo to begin"];
-// Offered before the first edit and again under every result, so the next
-// common change is always one click away.
+/*
+ * Offered before the first edit and again under every result, so the next
+ * common change is always one click away. Design changes, not clean-up:
+ * every result already gets the studio finish — white background, polished
+ * metal, brilliant stones (backend prompts/chatToEdit.js studioFinish) — so
+ * "make the metal shinier" or "make the background white" would ask for
+ * what is done anyway.
+ */
 const EDIT_HINTS = [
-  "Make the metal shinier",
-  "Make the background pure white",
+  "Make the centre stone bigger",
+  "Change the metal to rose gold",
+  "Make the band thinner",
   "Remove the reflection on the stone",
-  "Warm up the lighting",
 ];
 
 // Shown once something is attached: what an attachment can do, set on its chip.
@@ -69,7 +75,7 @@ export default function ChatToEditPage() {
 
   const [history, setHistory] = useState<ChatMsg[]>([]);
   const [chatInput, setChatInput] = useState("");
-  const [model, setModel] = useState<ImageEditModelId>(DEFAULT_IMAGE_EDIT_MODEL);
+  const [model, setModel] = useState<ChatToEditModelId>(DEFAULT_CHAT_TO_EDIT_MODEL);
   const [quality, setQuality] = useModelQuality(model);
   const [busy, setBusy] = useState(false);
   const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
@@ -182,7 +188,7 @@ export default function ChatToEditPage() {
       setCurrentImage(resumedImage);
       conversationId.current = resumeId;
       parentGenerationId.current = last.id;
-      const resumedModel = resolveModelId(IMAGE_EDIT_MODELS, last.model);
+      const resumedModel = resolveModelId(CHAT_TO_EDIT_MODELS, last.model);
       if (resumedModel) setModel(resumedModel);
       // The stage keeps the stored url. The next edit sends it as a reference
       // the backend fetches itself (see toEditableImage), so nothing is

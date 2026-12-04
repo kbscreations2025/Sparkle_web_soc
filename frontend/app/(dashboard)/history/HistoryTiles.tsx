@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Copy, Download, MessageCircle, Newspaper, Trash2 } from "lucide-react";
 import type { HistoryItem, MarketingKitSummary } from "@/lib/api";
 import { downloadImage, downloadName } from "@/lib/image";
-import { TOOL_SHORT_LABELS, toolBadgeStyle } from "@/lib/nav";
+import { TOOL_SHORT_LABELS, historyToolOf, toolBadgeStyle } from "@/lib/nav";
 import { KIT_SHORT_LABEL, describeKit, kitBadgeStyle, kitHref } from "@/lib/marketingKits";
 import { cn } from "@/lib/utils";
 import { AssetThumb } from "@/components/studio/AssetThumb";
@@ -413,9 +413,9 @@ export const HistoryTile = memo(
             <span
               title={toolLabel}
               className="min-w-0 truncate rounded-full px-[0.55em] py-[0.15em] text-[clamp(6px,6cqw,11px)] font-semibold leading-tight backdrop-blur-sm"
-              style={toolBadgeStyle(item.tool)}
+              style={toolBadgeStyle(historyToolOf(item))}
             >
-              {TOOL_SHORT_LABELS[item.tool] ?? toolLabel}
+              {TOOL_SHORT_LABELS[historyToolOf(item)] ?? toolLabel}
             </span>
             {/* The output size — "4K", "1K", the video's resolution. Same
                 fact the lightbox prints beside the model name, up here too

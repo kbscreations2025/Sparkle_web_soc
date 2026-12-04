@@ -218,7 +218,7 @@ export function AddPalette({ onAdd }: { onAdd: (type: CardType) => void }) {
               }}
               onClick={() => onAdd(type)}
               title={`${CARD_LABELS[type]}: ${CARD_HINTS[type]}`}
-              aria-label={`Add a ${CARD_LABELS[type]} card`}
+              aria-label={`Add ${/^[aeiou]/i.test(CARD_LABELS[type]) ? "an" : "a"} ${CARD_LABELS[type]} card`}
               className="flex h-9 flex-col items-center justify-center gap-1 rounded-lg border border-white/[0.06] bg-white/[0.02] text-[10.5px] font-medium leading-tight text-muted transition-colors hover:border-gold/30 hover:bg-gold/[0.06] hover:text-cream sm:h-auto sm:px-1 sm:py-2"
             >
               <Icon size={15} strokeWidth={1.5} />

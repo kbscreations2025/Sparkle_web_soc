@@ -8,7 +8,7 @@ const Asset = require("../models/asset");
 const Conversation = require("../models/conversation");
 const { designNoKey, readDetails, publicDetails } = require("../details");
 const { correctTerms } = require("../services/promptVocabulary");
-const { GENERATION_TOOLS, toPublicAsset } = require("../generations");
+const { GENERATION_TOOLS, CLEANING_SUBTOOLS, toPublicAsset } = require("../generations");
 const { deleteObject } = require("../storage/r2");
 const { isOwnPublicUrl } = require("../storage/ownUrl");
 const { logRequestAudit } = require("../auditLog");
@@ -279,13 +279,29 @@ router.get("/", async (req, res) => {
    */
   query["request.params.kitId"] = null;
 
-  // Repeatable: ?tool=a&tool=b, which is what the page's checkbox list sends.
+  /*
+   * Repeatable: ?tool=a&tool=b, which is what the page's checkbox list sends.
+   *
+   * Image Cleaning's own cards — Shank Retouch, Views Generator, Jewellery
+   * Swap — are tools of their own here (CLEANING_SUBTOOLS): each matches the
+   * cleaning runs made on that card, and "cleaning" then means the rest, so
+   * every run sits under exactly one name. An `$and`, so it can't clash with
+   * the `$or` the type filter below may set.
+   */
   if (tool) {
     const tools = (Array.isArray(tool) ? tool : [tool]).filter((value) => value !== "all");
-    if (tools.some((value) => !GENERATION_TOOLS.includes(value))) {
+    if (tools.some((value) => !GENERATION_TOOLS.includes(value) && !CLEANING_SUBTOOLS[value])) {
       return res.status(400).json({ status: "error", message: "unknown tool", code: "invalid" });
     }
-    if (tools.length) query.tool = { $in: tools };
+    const cardModes = Object.values(CLEANING_SUBTOOLS);
+    const clauses = tools.map((value) =>
+      CLEANING_SUBTOOLS[value]
+        ? { tool: "cleaning", "request.params.mode": CLEANING_SUBTOOLS[value] }
+        : value === "cleaning"
+          ? { tool: "cleaning", "request.params.mode": { $nin: cardModes } }
+          : { tool: value }
+    );
+    if (clauses.length) query.$and = [...(query.$and ?? []), clauses.length === 1 ? clauses[0] : { $or: clauses }];
   }
 
   /*
@@ -500,7 +516,11 @@ function toHistoryItem(generation, dbUser) {
     kitId: generation.request?.params?.kitId || null,
     /** Which surface reopens it. Null on runs recorded before it was stored — those are Affinity decks. */
     kitKind: generation.request?.params?.kitKind || null,
-    /** A tool's sub-mode, where it has its own page — Image Cleaning's "product_views". */
+    /**
+     * A tool's sub-mode, where it has its own page — Image Cleaning's
+     * "product_views", "replacement" and "shank". History names and filters
+     * those runs by their card (CLEANING_SUBTOOLS), and reopens them on it.
+     */
     mode: generation.request?.params?.mode || null,
   };
 }

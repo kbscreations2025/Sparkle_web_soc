@@ -33,15 +33,90 @@ const COLOR_NOTE =
   "pink, magenta or orange tint or colour cast anywhere. Only change a colour if the instruction " +
   `explicitly asks for it. ${PURE_WHITE_NOTE}`;
 
+// ── The studio finish ───────────────────────────────────────────────────────
+
+/**
+ * What every Chat to Edit result carries on top of the edit it was asked for:
+ * the studio retouch Image Cleaning gives a product shot (prompts/
+ * studioCleaning.js) — pure white background with one soft contact shadow,
+ * clean polished metal in one fixed set of tones, crisp detail, brilliant
+ * natural diamonds, no painted-on sparkle — so an edited piece comes back
+ * finished, ready to upload, rather than as dusty as the photo it came from.
+ *
+ * The request still leads: where it asks for something the finish would
+ * otherwise prevent — another backdrop, another metal, a deliberate look —
+ * it wins for that one point. And a worn piece or a lifestyle scene keeps its
+ * scene: only a product shot is put on white.
+ */
+const FINISH_LEAD =
+  "STUDIO FINISH — on top of the requested change, the result must be a finished jewellery image, retouched by hand by a studio team and ready to upload as it is. Where the request asks for something different (another background, another metal colour, a particular look), the request wins for that one point; everything else here still applies.";
+
+/** For a turn that puts the piece on a person: the photograph is theirs, and only the jewellery in it is finished. */
+const FINISH_LEAD_WORN =
+  "STUDIO FINISH FOR THE JEWELLERY — on top of the requested change, the jewellery must look retouched by hand by a studio team. The person's photograph itself — the scene, skin, light and colours — stays exactly as it is. Where the request asks for something different, the request wins for that one point.";
+
+const FINISH_BACKGROUND =
+  "BACKGROUND: if the result is a product shot — the piece on its own, on a backdrop, stand, foam block, prop or surface — replace everything behind it with a flat, pure white background (#FFFFFF) from edge to edge: no gradient, vignette, grey band, horizon line or table edge, and no stand, prop, dust or marks. Centre the whole piece with generous white space around it, complete naturally any part a stand or block hid, and add exactly one shadow: a soft, natural, light-grey contact shadow directly under its lowest point, fading out quickly. If the piece is worn — on a hand, ear, neck or model — or the photo is a lifestyle scene, keep that scene exactly as it is and finish only the jewellery.";
+
+const FINISH_JEWELLERY = [
+  "METAL — POLISHED, CLEAN AND REAL: remove scratches, nicks, dents, tarnish, fingerprints, dust, smudges, porosity, casting marks and every reflection of the camera, photographer, phone or studio equipment. Give it a mirror-polished luxury finish with natural highlight transitions — bright, clean highlights along the top edges and curves, deeper tones on the sides for depth — that keeps the fine, even texture of real polished metal: never plastic, chrome or CGI. It must look clearly brighter, cleaner and shinier than a dull photograph.",
+  "METAL COLOUR: the piece's own metal, in one consistent tone. Yellow gold is a bright, saturated, clean yellow gold — highlights about #F5EBBE, midtones about #DEC65F, deep reflections about #AA7D0F; never orange, copper, brown, green or washed out. White gold, platinum and silver are bright, clean, neutral white metal with no yellow or blue cast. Rose gold is a soft, even, warm rose. Two-tone stays two-tone, and blackened settings around black stones stay black.",
+  "FINE DETAIL: prongs, claws, bezels, galleries, milgrain, pavé beads, edges and every join crisp, defined and exactly where they are — never blurred, melted or merged together.",
+  "DIAMONDS — BRILLIANT AND NATURAL: every diamond ice-white and high-clarity, with razor-sharp facet edges and strong contrast between bright and dark facets — the centre stone brightest, every side and pavé stone bright too; never foggy, grey, milky or blurry. Coloured and black stones keep their exact colour, only cleaner, sharper and more lustrous.",
+  "NO ADDED SPARKLE EFFECTS: nothing drawn on top of the photograph — no star, cross or four-point twinkles, no light rays or spikes, no glints floating over the metal or the background, no glitter, lens flare, glow or halo; remove any that are already painted on. It must read as a real photograph cleaned by a studio, not a render.",
+];
+
+/**
+ * The finish, as a block for the end of a turn's prompt. `worn` is a turn
+ * that puts the piece on a person (a scene or try-on attachment): its photo
+ * is the person's, so it never gets the white-background step at all.
+ */
+function studioFinish({ worn = false } = {}) {
+  const steps = worn ? FINISH_JEWELLERY : [FINISH_BACKGROUND, ...FINISH_JEWELLERY];
+  return [worn ? FINISH_LEAD_WORN : FINISH_LEAD, ...steps.map((step, index) => `${index + 1}. ${step}`)].join("\n");
+}
+
+/**
+ * The gold swatch (assets/cleaning/gold-swatch.png), when it rides along as
+ * image `position` — the picture of the target yellow-gold tones that held
+ * Image Cleaning's gold steady from photo to photo (see GOLD_SWATCH_NOTE).
+ * Sent last, after every photograph, so it never shifts what the rest of a
+ * prompt calls "image 2" or "image 3".
+ */
+function goldSwatchNote(position) {
+  return `IMAGE ${position} IS A COLOUR SWATCH, NOT A PHOTO TO EDIT: it shows the exact yellow-gold tones of the studio finish (highlight, midtone, deep reflection). Where the result's metal is yellow gold, match its gold to this swatch. Where it is white gold, platinum, silver or rose gold, ignore the swatch. Never put the swatch, its shapes or anything from it in the result.`;
+}
+
+/**
+ * COLOR_NOTE for a turn with the studio finish. The old note held every
+ * colour to the first image — the metal's exact tone included — which is the
+ * one thing the finish is there to change: a dull, greyed gold has to come
+ * out as clean gold. What stays is the rule against the warm drift.
+ */
+const FINISH_COLOR_NOTE =
+  "COLOUR: no warm, red, pink, magenta or orange tint or colour cast anywhere — the white balance stays neutral, skin tones stay as they are, and the stones keep their colours. The metal keeps its own colour, in the studio finish's tones below, unless the request changes it.";
+
 /**
  * Builds one turn's prompt. `instruction` is whatever the user typed (already
  * carrying any annotation-guidance prefix the client adds); `referenceCount`
  * is how many reference images ride along after the base image, purely as
  * visual inspiration — never to be copied into the result wholesale.
+ *
+ * `finish` is the studio finish (studioFinish, appended by the job): with it
+ * the edit no longer promises to leave everything else untouched, since the
+ * finish is meant to clean the rest — only the design and the composition
+ * stay as they were.
  */
-function buildChatEditPrompt(instruction, referenceCount = 0) {
+function buildChatEditPrompt(instruction, referenceCount = 0, { finish = false } = {}) {
   const referenceNote = buildReferenceNote(referenceCount);
 
+  if (finish) {
+    return (
+      `Edit this photograph (the first image) exactly as instructed: ${instruction}.${referenceNote} ` +
+      "Keep the piece's design, its proportions and everything the request does not mention as they are, and keep the " +
+      `same camera angle — apart from the studio finish below, which every result gets. ${FINISH_COLOR_NOTE} ${SCALE_NOTE} ${ANATOMY_NOTE}`
+    );
+  }
   return (
     `Edit this photograph (the first image) exactly as instructed: ${instruction}.${referenceNote} ` +
     "Keep the same photorealistic quality, composition, and everything not specifically mentioned " +
@@ -145,6 +220,20 @@ function keepThePhoto(which) {
   return `EVERYTHING ELSE STAYS EXACTLY AS IT IS in ${which}: the same framing and crop, the same angle and perspective, the same pose, hands, skin and nails, the same background, props and lighting, the same white balance, exposure and colours. Do not warm, cool, tint, brighten, smooth or retouch anything the request does not mention. Apart from what the request changes, the output must line up with ${which} pixel for pixel.`;
 }
 
+/**
+ * keepThePhoto for a product shot that also gets the studio finish: the shot
+ * keeps its framing and the piece its design, but the backdrop, the polish and
+ * the stones are the finish's to change — "line up pixel for pixel" would
+ * forbid exactly what the finish is for.
+ */
+function keepTheShot(which) {
+  return `EVERYTHING ELSE STAYS AS IT IS in ${which}: the same framing, angle and perspective, and every part of the piece the request does not mention. Apart from what the request changes, only the studio finish below changes it.`;
+}
+
+/** ROLE_COLOR_NOTE for a product shot that gets the studio finish — see FINISH_COLOR_NOTE. */
+const ROLE_FINISH_COLOR_NOTE =
+  "COLOUR: no warm, red, pink, magenta or orange tint or colour cast anywhere; the white balance stays neutral. Anything new keeps its OWN colours exactly as in its reference — the new piece's metal and stones, the new stone's colour — never shifted towards what it replaces. The rest of the piece keeps its own colours, its metal in the studio finish's tones below.";
+
 const UNDERNEATH =
   "WHERE AN OLD PIECE OR STONE WAS: wherever something removed covered an area the new one does not, show what was underneath — the same skin, metal or background as right beside it, with the same texture and lighting. No outline, ghost, gap or shadow of what was removed may remain.";
 
@@ -158,8 +247,12 @@ const FIT =
  * the base image — except a `scene`, which goes first (see `orderImages`):
  * a model keeps the framing of image 1 far better than of any later one, and
  * in a try-on the person's photo is the one whose framing must survive.
+ *
+ * `finish` is the studio finish the job appends (studioFinish). On a product
+ * shot it loosens "keep everything pixel for pixel" to "keep the framing and
+ * the design"; a try-on keeps the person's photo exactly as it was either way.
  */
-function buildRolePrompt({ instruction, roles }) {
+function buildRolePrompt({ instruction, roles, finish = false }) {
   const { order } = orderImages(roles);
   // Position of each image in what the model receives, 1-based.
   const numbersFor = (role) => order.flatMap((slot, index) => (slot.role === role ? [index + 1] : []));
@@ -251,8 +344,18 @@ function buildRolePrompt({ instruction, roles }) {
   const tasks = [pieces, stones, textures].filter((list) => list.length).length + (scene.length || wear.length ? 1 : 0);
   if (tasks > 1) lines.push("Apply ALL of the tasks above together, in one image.");
 
-  lines.push(UNDERNEATH, scene.length || !wear.length ? keepThePhoto(kept) : keepThePhoto("the person's photograph"), ROLE_COLOR_NOTE, ANATOMY_NOTE);
+  const worn = scene.length > 0 || wear.length > 0;
+  if (finish && !worn) {
+    lines.push(UNDERNEATH, keepTheShot(kept), ROLE_FINISH_COLOR_NOTE, ANATOMY_NOTE);
+  } else {
+    lines.push(UNDERNEATH, scene.length || !wear.length ? keepThePhoto(kept) : keepThePhoto("the person's photograph"), ROLE_COLOR_NOTE, ANATOMY_NOTE);
+  }
   return lines.join("\n\n");
+}
+
+/** Whether a turn's attachments put the piece on a person — a scene or a try-on — so its photo is theirs, not a product shot. */
+function isWornTurn(roles) {
+  return roles.some((role) => role === "scene" || role === "wear");
 }
 
 /**
@@ -289,6 +392,9 @@ module.exports = {
   resolveReferenceRoles,
   hasRoleTask,
   buildRolePrompt,
+  isWornTurn,
   orderImages,
   describeRoles,
+  studioFinish,
+  goldSwatchNote,
 };

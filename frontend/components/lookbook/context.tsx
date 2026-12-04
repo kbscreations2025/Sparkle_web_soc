@@ -14,7 +14,19 @@ import type { LookbookCard, Media, MediaKind } from "@/lib/lookbook/types";
 export type RenderMode = "public" | "edit" | "preview" | "thumbnail";
 
 /** Which picture slot a pick fills. A gallery slot names its item, or "add" for new ones. */
-export type MediaSlot = "media" | "before" | "after" | "gallery:add" | `gallery:${string}` | `showcase:${string}`;
+export type MediaSlot =
+  | "media"
+  | "before"
+  | "after"
+  | "gallery:add"
+  | `gallery:${string}`
+  | `showcase:${string}`
+  // A story or a stack card names its entry, or "add" for new ones (several at once).
+  | `stories:${string}`
+  | `stack:${string}`
+  | `infinite:${string}`
+  | `orbit:${string}`
+  | `passage:${string}`;
 
 export type MediaRequest = { cardId: string; slot: MediaSlot; kind: MediaKind };
 

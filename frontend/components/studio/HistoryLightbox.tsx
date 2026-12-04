@@ -6,7 +6,7 @@ import { DESIGN_NO_MAX, type HistoryItem, type HistoryOutput } from "@/lib/api";
 import { downloadFilesAsZip, downloadImage, downloadName } from "@/lib/image";
 import { useEscapeKey } from "@/lib/useEscapeKey";
 import { useImageZoom } from "@/lib/useImageZoom";
-import { toolBadgeStyle } from "@/lib/nav";
+import { historyToolOf, toolBadgeStyle } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 import { AssetThumb } from "./AssetThumb";
 import { BrandStoryResult } from "./BrandStoryResult";
@@ -137,7 +137,7 @@ export function HistoryLightbox({
                   change identity between the grid and the view it opens. */}
               <span
                 className="flex-shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold md:px-2.5 md:py-1 md:text-[11px]"
-                style={toolBadgeStyle(item.tool)}
+                style={toolBadgeStyle(historyToolOf(item))}
               >
                 {toolLabel}
               </span>

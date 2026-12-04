@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import { sizesFor } from "@/lib/lookbook/media";
 import type { ShowcaseCard as ShowcaseCardType } from "@/lib/lookbook/types";
 import { cn } from "@/lib/utils";
@@ -132,6 +132,13 @@ export function ShowcaseCard({ card }: { card: ShowcaseCardType }) {
   const arc = card.style.variant !== "list";
 
   const wheel = useRef<HTMLDivElement>(null);
+  // The wheel element as state too, for the on-screen watch: the card frame can swap it for a new one
+  // without this card remounting (the builder re-keys a card's entrance when going to Preview).
+  const [wheelElement, setWheelElement] = useState<HTMLDivElement | null>(null);
+  const wheelRef = useCallback((element: HTMLDivElement | null) => {
+    wheel.current = element;
+    setWheelElement(element);
+  }, []);
   const grid = useRef<HTMLDivElement>(null);
   /** The picture is above the names (a narrow card), so the wheel runs across rather than down. */
   const [acrossState, setAcross] = useState(false);
@@ -231,12 +238,12 @@ export function ShowcaseCard({ card }: { card: ShowcaseCardType }) {
   // Assumed on screen until the observer says otherwise: in a scaled device frame it may never report.
   const [visible, setVisible] = useState(true);
   useEffect(() => {
-    const element = wheel.current;
+    const element = wheelElement;
     if (!element || typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), { threshold: 0.3 });
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
+  }, [wheelElement]);
   const autoplay = (mode === "public" || mode === "preview" || mode === "edit") && !reduceMotion && count > 1 && visible;
 
   // The chosen name fills with colour from left to right; when it is full, the wheel moves on. The
@@ -379,7 +386,7 @@ export function ShowcaseCard({ card }: { card: ShowcaseCardType }) {
 
           {/* The wheel of names. */}
           <div
-            ref={wheel}
+            ref={wheelRef}
             role="listbox"
             aria-label={card.title || "Pieces"}
             tabIndex={0}

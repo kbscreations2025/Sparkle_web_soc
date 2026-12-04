@@ -899,6 +899,30 @@ export type ImageEditModelId = (typeof IMAGE_EDIT_MODELS)[number]["id"];
 export const DEFAULT_IMAGE_EDIT_MODEL: ImageEditModelId = DEFAULT_CLEANING_MODEL;
 
 /**
+ * Chat to Edit's models: the image-edit list, led by Nano Banana 2.1. Every
+ * Chat to Edit result carries Image Cleaning's studio finish (backend
+ * prompts/chatToEdit.js studioFinish — white background, polished metal,
+ * brilliant stones), and in a side-by-side on three raw product photos
+ * (Dec 2026) Nano Banana 2.1 put all three on clean white while Sparkle 3 Pro
+ * left a stand behind one. It is also what Image Cleaning's studio retouch
+ * recommends. Its own list, so the other tools on IMAGE_EDIT_MODELS keep theirs.
+ */
+export const CHAT_TO_EDIT_MODELS = [
+  {
+    id: "google/gemini-nano-banana-2.1",
+    label: "Nano Banana 2.1",
+    provider: "Google",
+    quality: "4K",
+    qualities: EDIT_4K_TIERS,
+    description: "Studio finish every time · most faithful · 4K",
+    badge: "Recommended",
+  },
+  ...IMAGE_EDIT_MODELS,
+] as const;
+export type ChatToEditModelId = (typeof CHAT_TO_EDIT_MODELS)[number]["id"];
+export const DEFAULT_CHAT_TO_EDIT_MODEL: ChatToEditModelId = "google/gemini-nano-banana-2.1";
+
+/**
  * Sketch to Image's models, from a side-by-side test (Nov 2026) on two
  * coloured two-view band sheets (face + profile) and three pencil pendants,
  * two renders each. GPT Image 2 matched every sketch both times; Nano Banana

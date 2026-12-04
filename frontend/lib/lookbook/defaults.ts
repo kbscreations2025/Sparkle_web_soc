@@ -86,6 +86,18 @@ export function defaultStyle(type: CardType): CardStyle {
       return { ...base, width: "narrow" };
     case "spacer":
       return { ...base, paddingY: 0 };
+    case "stack":
+      // Cards of one shape, a little taller than wide, with soft round corners, like a deck in the hand.
+      return { ...base, aspect: "4:5", radius: 20 };
+    case "infinite":
+      // The field runs edge to edge, with small rounded photos floating in it.
+      return { ...base, width: "full", paddingX: 0, paddingY: 24, radius: 8 };
+    case "orbit":
+      // Cards a little taller than wide, with soft round corners.
+      return { ...base, aspect: "4:5", radius: 16 };
+    case "passage":
+      // The passage runs edge to edge; its photos hang with small rounded corners.
+      return { ...base, width: "full", paddingX: 0, paddingY: 24, radius: 10 };
     default:
       return base;
   }
@@ -147,6 +159,61 @@ export function newCard<T extends CardType>(type: T): CardOf<T> {
         { id: uid(), media: null, title: "Second piece", subtitle: "A line about it" },
         { id: uid(), media: null, title: "Third piece", subtitle: "A line about it" },
       ],
+    },
+    stories: {
+      showHeading: false,
+      eyebrow: "",
+      title: "",
+      name: "",
+      label: "New",
+      items: [
+        { id: uid(), media: null, caption: "" },
+        { id: uid(), media: null, caption: "" },
+        { id: uid(), media: null, caption: "" },
+      ],
+      seconds: 5,
+      loop: true,
+      showArrows: true,
+      size: "m",
+    },
+    stack: {
+      showHeading: false,
+      eyebrow: "",
+      title: "",
+      items: Array.from({ length: 5 }, () => ({ id: uid(), media: null, caption: "" })),
+      showCount: true,
+      autoplay: false,
+      seconds: 3,
+      size: "m",
+    },
+    infinite: {
+      showHeading: false,
+      eyebrow: "",
+      title: "",
+      items: [],
+      speed: "slow",
+      amount: "some",
+      height: "m",
+    },
+    orbit: {
+      showHeading: false,
+      eyebrow: "",
+      title: "",
+      items: Array.from({ length: 8 }, () => ({ id: uid(), media: null, caption: "" })),
+      speed: "medium",
+      size: "m",
+      showNumbers: true,
+    },
+    passage: {
+      showHeading: false,
+      eyebrow: "",
+      title: "",
+      items: [],
+      speed: "slow",
+      amount: "some",
+      height: "m",
+      showTiles: true,
+      tileColor: "#7B61F0",
     },
     before_after: {
       before: null,

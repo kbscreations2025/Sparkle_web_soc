@@ -35,7 +35,7 @@ import { cloneCard, newCard, uid } from "@/lib/lookbook/defaults";
 import { move } from "@/lib/lookbook/edit";
 import { resolveTheme } from "@/lib/lookbook/theme";
 import { thumbOf } from "@/lib/lookbook/media";
-import { CARD_HINTS, CARD_LABELS, type CardType, type LookbookCard, type LookbookMeta, type LookbookTheme, type Media } from "@/lib/lookbook/types";
+import { CARD_HINTS, CARD_LABELS, ORBIT_MAX_CARDS, type CardType, type LookbookCard, type LookbookMeta, type LookbookTheme, type Media } from "@/lib/lookbook/types";
 import { useLookbookEditor, type SaveState } from "@/lib/lookbook/useLookbookEditor";
 import { cn } from "@/lib/utils";
 import type { EditorBridge, MediaRequest } from "../context";
@@ -293,13 +293,27 @@ export function LookbookBuilder({ initial }: { initial: Lookbook }) {
   const picker = useMediaPicker({ lookbookId: editor.id, onPicked });
 
   const pickMedia = useCallback(
-    (request: MediaRequest) =>
+    (request: MediaRequest) => {
+      // An Orbit holds only so many cards: the picker offers just the room that's left.
+      const card = design.cards.find((entry) => entry.id === request.cardId);
+      const orbitRoom =
+        request.slot === "orbit:add" && card?.type === "orbit" ? ORBIT_MAX_CARDS - card.items.filter((item) => item.media).length : null;
+      if (orbitRoom !== null && orbitRoom <= 0) return;
       picker.open({
         kind: request.kind,
-        multiple: request.slot.startsWith("gallery:"),
+        // A gallery (an infinite one too) takes several at once; so do new stories, stack, orbit and passage cards.
+        multiple:
+          request.slot.startsWith("gallery:") ||
+          request.slot.startsWith("infinite:") ||
+          request.slot === "stories:add" ||
+          request.slot === "stack:add" ||
+          request.slot === "orbit:add" ||
+          request.slot === "passage:add",
         key: `card:${request.cardId}:${request.slot}`,
-      }),
-    [picker]
+        ...(orbitRoom !== null ? { room: orbitRoom } : {}),
+      });
+    },
+    [picker, design.cards]
   );
 
   /* ── The renderer's bridge into the editor ───────────────────────── */
@@ -848,7 +862,15 @@ function leadPicture(cards: LookbookCard[]): string | null {
     if (card.type === "hero" || card.type === "spotlight") media = card.media;
     else if (card.type === "gallery") media = card.items.find((item) => item.media)?.media;
     else if (card.type === "before_after") media = card.after ?? card.before;
-    else if (card.type === "showcase") media = card.items.find((item) => item.media)?.media;
+    else if (
+      card.type === "showcase" ||
+      card.type === "stories" ||
+      card.type === "stack" ||
+      card.type === "infinite" ||
+      card.type === "orbit" ||
+      card.type === "passage"
+    )
+      media = card.items.find((item) => item.media)?.media;
     if (media && media.kind === "image") return thumbOf(media);
   }
   return null;
@@ -876,10 +898,26 @@ function placeMedia(card: LookbookCard, slot: string, media: Media[]): LookbookC
     const items = card.items.map((item) => (item.id === target && queue.length ? { ...item, media: queue.shift()! } : item));
     return { ...card, items: items.map((item) => (!item.media && queue.length ? { ...item, media: queue.shift()! } : item)) };
   }
+  if (
+    (card.type === "stories" && slot.startsWith("stories:")) ||
+    (card.type === "stack" && slot.startsWith("stack:")) ||
+    (card.type === "orbit" && slot.startsWith("orbit:")) ||
+    (card.type === "passage" && slot.startsWith("passage:"))
+  ) {
+    const target = slot.slice(slot.indexOf(":") + 1);
+    // A story's own pick replaces its picture; "add" fills the empty stories first, then adds the rest as new ones.
+    const queue = [...media];
+    let items = card.items;
+    if (target !== "add") items = items.map((item) => (item.id === target && queue.length ? { ...item, media: queue.shift()! } : item));
+    else items = items.map((item) => (!item.media && queue.length ? { ...item, media: queue.shift()! } : item));
+    // An Orbit stops at its limit: anything picked past it is left out.
+    const extra = card.type === "orbit" ? queue.slice(0, Math.max(0, ORBIT_MAX_CARDS - items.filter((item) => item.media).length)) : queue;
+    return { ...card, items: [...items, ...extra.map((entry) => ({ id: uid(), media: entry, caption: "" }))] };
+  }
   if (slot === "before" && card.type === "before_after") return { ...card, before: first };
   if (slot === "after" && card.type === "before_after") return { ...card, after: first };
-  if (card.type === "gallery" && slot.startsWith("gallery:")) {
-    const target = slot.slice("gallery:".length);
+  if ((card.type === "gallery" && slot.startsWith("gallery:")) || (card.type === "infinite" && slot.startsWith("infinite:"))) {
+    const target = slot.slice(slot.indexOf(":") + 1);
     const queue = [...media];
     let items = card.items;
     if (target !== "add") {

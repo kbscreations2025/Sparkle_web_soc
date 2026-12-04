@@ -10,8 +10,8 @@ import type { Media, MediaKind } from "@/lib/lookbook/types";
 import { useEscapeKey } from "@/lib/useEscapeKey";
 import { cn } from "@/lib/utils";
 
-/** What a pick is for: a card's slot, or the page's logo. */
-export type PickTarget = { kind: MediaKind; multiple: boolean; key: string };
+/** What a pick is for: a card's slot, or the page's logo. `room`: how many may be picked at once, when a card holds only so many. */
+export type PickTarget = { kind: MediaKind; multiple: boolean; key: string; room?: number };
 
 /** The largest file the API takes in one part (backend/src/middleware/inlineImages.js). */
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
@@ -92,7 +92,7 @@ export function useMediaPicker({ lookbookId, onPicked }: { lookbookId: string; o
       <LibraryPicker
         open={target?.kind === "image"}
         onClose={close}
-        room={target?.multiple ? 20 : 1}
+        room={target?.room ?? (target?.multiple ? 20 : 1)}
         onItems={(items) => target && picked.current(target, items.map(mediaFromLibraryItem))}
         onFiles={(files) => target && void upload(files, target)}
       />

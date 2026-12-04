@@ -199,13 +199,41 @@ export function useNavItems() {
   return useMemo(() => NAV.filter((item) => can(user, item.permission)), [user]);
 }
 
+/**
+ * Image Cleaning's cards with pages of their own. Their runs are recorded as
+ * `tool: "cleaning"` with a `mode`, and History lists each as a tool of its
+ * own — its own filter and badge — rather than burying them under Image
+ * Cleaning, which there means plain cleaning only. The ids are what History
+ * filters by; mirrors CLEANING_SUBTOOLS in backend/src/generations.js.
+ */
+export const CLEANING_SUBTOOLS = [
+  { id: "shank_retouch", label: "Shank Retouch", shortLabel: "Shank", mode: "shank" },
+  { id: "views_generator", label: "Views Generator", shortLabel: "Views", mode: "product_views" },
+  { id: "jewellery_swap", label: "Jewellery Swap", shortLabel: "Swap", mode: "replacement" },
+] as const;
+
+/**
+ * The name History files a run under: the card a cleaning run was made on,
+ * where it was one of those above, otherwise the run's tool. Every badge,
+ * label and filter in History goes through this, so a run is called the same
+ * thing everywhere it appears.
+ */
+export function historyToolOf(item: { tool: string; mode?: string | null }): string {
+  if (item.tool !== "cleaning" || !item.mode) return item.tool;
+  return CLEANING_SUBTOOLS.find((card) => card.mode === item.mode)?.id ?? item.tool;
+}
+
 /** Tool key → display name, for anywhere that has an id and needs to name it. */
-export const TOOL_LABELS: Record<string, string> = Object.fromEntries(TOOLS.map((tool) => [tool.id, tool.label]));
+export const TOOL_LABELS: Record<string, string> = Object.fromEntries([
+  ...TOOLS.map((tool) => [tool.id, tool.label]),
+  ...CLEANING_SUBTOOLS.map((card) => [card.id, card.label]),
+]);
 
 /** Tool key → the one-word name for a badge with no room — see `Tool.shortLabel`. */
-export const TOOL_SHORT_LABELS: Record<string, string> = Object.fromEntries(
-  TOOLS.map((tool) => [tool.id, tool.shortLabel])
-);
+export const TOOL_SHORT_LABELS: Record<string, string> = Object.fromEntries([
+  ...TOOLS.map((tool) => [tool.id, tool.shortLabel]),
+  ...CLEANING_SUBTOOLS.map((card) => [card.id, card.shortLabel]),
+]);
 
 /**
  * One fixed colour per tool, so the same tool always reads the same colour
@@ -227,6 +255,10 @@ const TOOL_COLORS: Record<string, string> = {
   marketing_kit: "20 70% 58%",
   chat_to_edit: "285 50% 62%",
   product_background: "330 45% 60%",
+  // Image Cleaning's own cards, in hues no other tool is near.
+  shank_retouch: "190 55% 48%",
+  views_generator: "60 55% 42%",
+  jewellery_swap: "305 45% 58%",
 };
 
 const FALLBACK_TOOL_COLOR = "0 0% 60%";
@@ -288,9 +320,10 @@ export const TOOL_WORKSPACE_PATHS: Record<string, string> = {
  * routes back to New Cleaning instead.
  */
 export function workspacePathFor(tool: string, modelLabel?: string | null, mode?: string | null) {
-  // Views Generator and Jewellery Swap are cards on Image Cleaning with pages of their own.
+  // Views Generator, Jewellery Swap and Shank Retouch are cards on Image Cleaning with pages of their own.
   if (tool === "cleaning" && mode === "product_views") return "/cleaning/views";
   if (tool === "cleaning" && mode === "replacement") return "/cleaning/replace";
+  if (tool === "cleaning" && mode === "shank") return "/cleaning/shank";
   // Marketing Kit's picture tools each reopen a thread on their own page —
   // the hub at /marketing-kit has no chat to open it in.
   if (tool === "marketing_kit" && mode === "campaign") return "/marketing-kit/campaign";

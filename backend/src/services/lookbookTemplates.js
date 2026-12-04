@@ -19,7 +19,7 @@ const isMedia = (value) => isPlainObject(value) && (value.kind === "image" || va
  * The design with everything personal to its maker taken out:
  *   · every picture and clip becomes an empty slot, which the builder and the
  *     template card draw as a quiet stand-in,
- *   · the logo and brand name go,
+ *   · the logo and brand name go, the Stories card's own name with them,
  *   · contact buttons keep their label but lose the number, address or message,
  *     so a client of someone else's page never lands on the admin's WhatsApp.
  * Words, layout, fonts, colours and animation stay: that is the design.
@@ -38,7 +38,9 @@ function stripDesign(design) {
   stripped.cards = (stripped.cards || []).map((card) =>
     card.type === "contact"
       ? { ...card, buttons: (card.buttons || []).map((button) => ({ ...button, value: "", message: "" })) }
-      : card
+      : card.type === "stories"
+        ? { ...card, name: "" }
+        : card
   );
   stripped.meta = { title: "", description: "" };
   return stripped;

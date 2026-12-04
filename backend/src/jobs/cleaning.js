@@ -1,5 +1,4 @@
-const fs = require("fs");
-const path = require("path");
+const { loadGoldSwatch } = require("../services/goldSwatch");
 const {
   IMAGE_CLEANING_PROMPT,
   NEW_CLEANING_PROMPT,
@@ -11,6 +10,7 @@ const {
 } = require("../prompts");
 const { resolveProviderModel, routeProviderCall } = require("../aiRouting");
 const { recordGeneration } = require("../generationService");
+const Generation = require("../models/generation");
 const { createLivePreview } = require("../storage/thumbnail");
 const { registerJobHandler } = require("./registry");
 const { loadJobActor } = require("./actor");
@@ -43,19 +43,7 @@ const BUILT_IN_PROMPTS = {
   studio: STUDIO_CLEANING_PROMPT,
 };
 
-/**
- * The studio prompt's gold swatch: one fixed picture of the target yellow-gold
- * tones, sent as the second image of a studio first pass. With the tones only
- * written into the prompt the gold still drifted from photo to photo; with
- * the swatch beside them it held noticeably closer across a set. Read once,
- * on first use.
- */
-const GOLD_SWATCH_PATH = path.join(__dirname, "..", "..", "assets", "cleaning", "gold-swatch.png");
-let goldSwatch;
-function loadGoldSwatch() {
-  goldSwatch ??= { mimeType: "image/png", base64: fs.readFileSync(GOLD_SWATCH_PATH).toString("base64") };
-  return goldSwatch;
-}
+// The studio prompt's gold swatch rides as the second image of a studio first pass — see services/goldSwatch.js.
 
 /**
  * The modes whose built-in prompt is the studio retouch (Shank Retouch is that prompt plus a brief for the
@@ -70,6 +58,21 @@ const STUDIO_FINISH_VARIANTS = ["studio", "shank"];
  */
 function usesGoldSwatch({ isRefinement, customPrompt, variant }) {
   return !isRefinement && STUDIO_FINISH_VARIANTS.includes(variant) && !customPrompt?.trim();
+}
+
+/**
+ * Whether this run belongs to a Shank Retouch thread: its first pass made on
+ * that card, or a follow-up to a run that was. Recorded as `mode: "shank"` so
+ * History names and filters it by its card (CLEANING_SUBTOOLS in
+ * generations.js), the way Views Generator and Jewellery Swap runs already
+ * were. A follow-up's request carries no variant, so it takes the mode of the
+ * run it refines.
+ */
+async function isShankRun({ isRefinement, variant, parentGenerationId }) {
+  if (!isRefinement) return variant === "shank";
+  if (!parentGenerationId) return false;
+  const parent = await Generation.findById(parentGenerationId).select("request.params.mode").lean().catch(() => null);
+  return parent?.request?.params?.mode === "shank";
 }
 
 /**
@@ -208,6 +211,8 @@ async function runCleaningJob({ job, data, setProgress, withProgress }) {
   // a stalled generation.
   await setProgress(88, "saving");
 
+  const shank = await isShankRun({ isRefinement, variant, parentGenerationId: data.parentGenerationId });
+
   const saved = await recordGeneration({
     tenant,
     user: dbUser,
@@ -217,6 +222,7 @@ async function runCleaningJob({ job, data, setProgress, withProgress }) {
     model,
     modelLabel,
     quality,
+    ...(shank ? { params: { mode: "shank" } } : {}),
     prompt,
     userPrompt: isRefinement ? instruction : customPrompt?.trim() || extraNotes?.trim() || null,
     inputImages: [

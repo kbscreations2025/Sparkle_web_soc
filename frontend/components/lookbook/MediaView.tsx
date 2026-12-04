@@ -188,7 +188,8 @@ function VideoElement({ media, objectFit, natural }: { media: Media; objectFit: 
   const ref = useRef<HTMLVideoElement>(null);
   const settings = card.type === "video" ? card : null;
   const autoplay = mode !== "thumbnail" && !reduceMotion && (settings ? settings.autoplay : true);
-  const loop = settings ? settings.loop : true;
+  // A story's clip plays once: its end is what moves the card on to the next story (StoriesCard).
+  const loop = settings ? settings.loop : card.type !== "stories";
   const controls = mode !== "thumbnail" && (settings ? settings.showControls || !autoplay : !autoplay);
 
   useEffect(() => {

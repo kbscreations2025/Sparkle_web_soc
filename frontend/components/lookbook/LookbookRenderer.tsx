@@ -11,6 +11,11 @@ import { ContactCard, FloatingContact } from "./cards/ContactCard";
 import { GalleryCard } from "./cards/GalleryCard";
 import { HeroCard } from "./cards/HeroCard";
 import { ShowcaseCard } from "./cards/ShowcaseCard";
+import { StoriesCard } from "./cards/StoriesCard";
+import { StackCard } from "./cards/StackCard";
+import { InfiniteCard } from "./cards/InfiniteCard";
+import { OrbitCard } from "./cards/OrbitCard";
+import { PassageCard } from "./cards/PassageCard";
 import { SpecsCard } from "./cards/SpecsCard";
 import { SpotlightCard } from "./cards/SpotlightCard";
 import { SpacerCard, StoryCard } from "./cards/TextCards";
@@ -153,6 +158,16 @@ function CardView({ card }: { card: LookbookCard }) {
       return <BeforeAfterCard card={card} />;
     case "showcase":
       return <ShowcaseCard card={card} />;
+    case "stories":
+      return <StoriesCard card={card} />;
+    case "stack":
+      return <StackCard card={card} />;
+    case "infinite":
+      return <InfiniteCard card={card} />;
+    case "orbit":
+      return <OrbitCard card={card} />;
+    case "passage":
+      return <PassageCard card={card} />;
     case "video":
       return <VideoCard card={card} />;
     case "story":

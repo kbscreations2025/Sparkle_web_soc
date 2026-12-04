@@ -110,6 +110,11 @@ export type CardType =
   | "spotlight"
   | "before_after"
   | "showcase"
+  | "stories"
+  | "stack"
+  | "infinite"
+  | "orbit"
+  | "passage"
   | "video"
   | "story"
   | "specs"
@@ -232,6 +237,130 @@ export type ShowcaseCard = CardBase<"showcase"> & {
   title: string;
 };
 
+/** One story: a photo or a clip, and an optional line over its foot. */
+export type StoriesItem = { id: string; media: Media | null; caption: string };
+
+export type StoriesFrameSize = "s" | "m" | "l";
+
+/**
+ * Stories, the way Instagram shows them: one tall frame at a time with a bar
+ * per story along its top that fills as it plays, the brand's name and logo
+ * beneath, and a tap on the left or right side to go back or on. A photo
+ * stays up for `seconds`; a clip plays to its end.
+ */
+export type StoriesCard = CardBase<"stories"> & {
+  items: StoriesItem[];
+  /** The name in the story's header. Empty shows the page's brand name. */
+  name: string;
+  /** The small words beside the name — Instagram's "2h": "New", "Bridal", a date. */
+  label: string;
+  /** How long a photo stays up, in seconds. A clip plays to its end. */
+  seconds: number;
+  /** After the last story, start again from the first; otherwise stop on the last. */
+  loop: boolean;
+  /** The round back and next buttons at the frame's sides. Tapping the left or right of a story works either way. */
+  showArrows: boolean;
+  /** How big the frame is on a large screen; a phone always fits it to the screen. */
+  size: StoriesFrameSize;
+  /** Whether the card opens with a small heading and title above the frame. Off unless asked for. */
+  showHeading: boolean;
+  eyebrow: string;
+  title: string;
+};
+
+/** One card of a Stack: a photo and an optional line shown under the stack while it is in front. */
+export type StackItem = { id: string; media: Media | null; caption: string };
+
+/**
+ * A stack of photo cards fanned out behind one another. A tap sends the front card to the back and
+ * brings the next one forward, round and round.
+ */
+export type StackCard = CardBase<"stack"> & {
+  items: StackItem[];
+  /** "03 / 08" under the stack. */
+  showCount: boolean;
+  /** Turns by itself every `seconds`, as well as on a tap. */
+  autoplay: boolean;
+  seconds: number;
+  /** How big the stack is on a large screen; a phone fits it to the screen. */
+  size: StoriesFrameSize;
+  /** Whether the card opens with a small heading and title above the stack. Off unless asked for. */
+  showHeading: boolean;
+  eyebrow: string;
+  title: string;
+};
+
+/** How fast an Infinite gallery drifts on by itself when no one is moving through it; "off" for never. */
+export type DriftSpeed = "off" | "slow" | "medium" | "fast";
+/** How full an Infinite gallery's world is. A handful of photos repeat to fill it. */
+export type DriftAmount = "few" | "some" | "many";
+
+/**
+ * An endless 3D world of photos, the near ones large and the far ones small, fading into the page.
+ * The wheel (or a pinch) moves ahead and back, a drag (either mouse button) looks left, right, up
+ * and down, and a click flies up to a photo; a second click opens it full screen. Photos are
+ * scattered ("cloud") or lined up in walls ("grid"), and repeat to fill the world.
+ */
+export type InfiniteCard = CardBase<"infinite"> & {
+  items: GalleryItem[];
+  speed: DriftSpeed;
+  amount: DriftAmount;
+  /** How tall the field is, as a share of the screen: never all of it, so the page scrolls past. */
+  height: StoriesFrameSize;
+  /** Whether the card opens with a small heading and title above the field. Off unless asked for. */
+  showHeading: boolean;
+  eyebrow: string;
+  title: string;
+};
+
+/** How fast an Orbit's ring of cards turns; "off" holds it still. */
+export type TurnSpeed = DriftSpeed;
+
+/** The most cards an Orbit holds: more crowd the ring and spoil the design. Extra photos aren't shown. */
+export const ORBIT_MAX_CARDS = 8;
+
+/**
+ * Photo cards that start as one neat pile and open out into a ring, which then turns slowly round
+ * and round. A tap on a card brings it to the middle, large, with the rest of the ring blurred
+ * behind it; a tap anywhere else puts it back. Each card can carry its number ("007").
+ */
+export type OrbitCard = CardBase<"orbit"> & {
+  items: GalleryItem[];
+  speed: TurnSpeed;
+  /** How large the cards are on a computer; a phone fits the ring to the screen. */
+  size: StoriesFrameSize;
+  /** "001", "002"… in each card's corner. */
+  showNumbers: boolean;
+  /** Whether the card opens with a small heading and title above the ring. Off unless asked for. */
+  showHeading: boolean;
+  eyebrow: string;
+  title: string;
+};
+
+/**
+ * A passage of photos: a corridor (or a round tube) whose walls, floor and ceiling are hung with
+ * photos, which the page glides slowly through, on and on. The wheel (or a drag) moves ahead or
+ * back. A tap on a photo lifts it off the wall and brings it to the front, flat and large, with its
+ * name under it and its place ("07 / 08"); a tap anywhere else puts it back on the wall.
+ */
+export type PassageCard = CardBase<"passage"> & {
+  /** Each photo, with its name: shown under it when it is brought to the front. */
+  items: GalleryItem[];
+  /** How fast the passage glides on by itself; "off" holds it still until someone scrolls. */
+  speed: DriftSpeed;
+  /** How closely the photos hang. A few photos repeat along the passage. */
+  amount: DriftAmount;
+  /** How tall the passage is, as a share of the screen: never all of it, so the page scrolls past. */
+  height: StoriesFrameSize;
+  /** Panels of colour hung among the photos, as on a gallery's painted walls. */
+  showTiles: boolean;
+  tileColor: string;
+  /** Whether the card opens with a small heading and title above the passage. Off unless asked for. */
+  showHeading: boolean;
+  eyebrow: string;
+  title: string;
+};
+
 export type BeforeAfterCard = CardBase<"before_after"> & {
   before: Media | null;
   after: Media | null;
@@ -304,6 +433,11 @@ export type LookbookCard =
   | SpotlightCard
   | BeforeAfterCard
   | ShowcaseCard
+  | StoriesCard
+  | StackCard
+  | InfiniteCard
+  | OrbitCard
+  | PassageCard
   | VideoCard
   | StoryCard
   | SpecsCard
@@ -330,6 +464,11 @@ export const CARD_LABELS: Record<CardType, string> = {
   spotlight: "Spotlight",
   before_after: "Before / after",
   showcase: "Showcase",
+  stories: "Stories",
+  stack: "Stack",
+  infinite: "Infinite gallery",
+  orbit: "Orbit",
+  passage: "Passage gallery",
   video: "Turntable / video",
   story: "Story",
   specs: "Specs & prices",
@@ -343,6 +482,11 @@ export const CARD_HINTS: Record<CardType, string> = {
   spotlight: "One piece, large, with its details",
   before_after: "Tap a name on a curved list to change the picture",
   showcase: "A big picture beside a curved list of names",
+  stories: "Tap-through stories with progress bars, like Instagram",
+  stack: "A stack of photo cards; a tap sends the front one to the back",
+  infinite: "A 3D world of photos: scroll to move through it, click one to fly to it",
+  orbit: "A pile of photo cards that opens into a turning ring; tap one to bring it forward",
+  passage: "A tunnel of photos you glide through; tap one to lift it off the wall",
   video: "An Image to Video turntable, or any clip",
   story: "A paragraph, a quote or two columns of text",
   specs: "A table of pieces, with prices shown or hidden",
@@ -373,6 +517,26 @@ export const VARIANTS: { [T in CardType]: { id: string; label: string }[] } = {
   showcase: [
     { id: "arc", label: "Arc" },
     { id: "list", label: "Straight" },
+  ],
+  stories: [
+    { id: "story", label: "Story" },
+    { id: "phone", label: "Phone" },
+  ],
+  stack: [
+    { id: "offset", label: "Offset" },
+    { id: "pile", label: "Pile" },
+  ],
+  infinite: [
+    { id: "cloud", label: "Cloud" },
+    { id: "grid", label: "Grid" },
+  ],
+  orbit: [
+    { id: "ring", label: "Ring" },
+    { id: "wheel", label: "Wheel" },
+  ],
+  passage: [
+    { id: "corridor", label: "Corridor" },
+    { id: "tube", label: "Tube" },
   ],
   before_after: [
     { id: "slider", label: "Slider" },
@@ -408,4 +572,4 @@ export const VARIANTS: { [T in CardType]: { id: string; label: string }[] } = {
 };
 
 /** The card types that hold pictures, and so have fit, aspect and overlay settings. */
-export const MEDIA_CARDS: CardType[] = ["hero", "gallery", "spotlight", "before_after", "showcase", "video"];
+export const MEDIA_CARDS: CardType[] = ["hero", "gallery", "spotlight", "before_after", "showcase", "stories", "stack", "infinite", "orbit", "passage", "video"];
