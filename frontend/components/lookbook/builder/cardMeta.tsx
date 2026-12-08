@@ -1,4 +1,4 @@
-import { AlignLeft, CircleFadingPlus, Clapperboard, DoorOpen, FerrisWheel, Gem, GripHorizontal, Image as ImageIcon, InfinityIcon, LayoutGrid, MessageCircle, SquareSplitHorizontal, SquareStack, Table2, GalleryVerticalEnd, type LucideIcon } from "lucide-react";
+import { AlignLeft, CircleFadingPlus, Clapperboard, DoorOpen, FerrisWheel, Gem, GripHorizontal, Image as ImageIcon, InfinityIcon, LayoutGrid, MessageCircle, Columns3, SquareSplitHorizontal, SquareStack, Table2, GalleryVerticalEnd, type LucideIcon } from "lucide-react";
 import { CARD_LABELS, type CardType, type LookbookCard } from "@/lib/lookbook/types";
 import { thumbOf } from "@/lib/lookbook/media";
 
@@ -13,6 +13,7 @@ export const CARD_ICONS: Record<CardType, LucideIcon> = {
   infinite: InfinityIcon,
   orbit: FerrisWheel,
   passage: DoorOpen,
+  reel: Columns3,
   video: Clapperboard,
   story: AlignLeft,
   specs: Table2,
@@ -29,7 +30,7 @@ export function shortLabel(type: CardType): string {
 }
 
 /** The order the "add a card" palette offers them in. */
-export const CARD_ORDER: CardType[] = ["hero", "gallery", "spotlight", "before_after", "showcase", "stories", "stack", "infinite", "orbit", "passage", "video", "story", "specs", "contact", "spacer"];
+export const CARD_ORDER: CardType[] = ["hero", "gallery", "spotlight", "before_after", "showcase", "stories", "stack", "infinite", "orbit", "passage", "reel", "video", "story", "specs", "contact", "spacer"];
 
 /** The data type a palette tile carries while being dragged into the page. */
 export const CARD_DRAG_TYPE = "application/x-sparkle-lookbook-card";
@@ -52,6 +53,7 @@ export function cardSummary(card: LookbookCard): string {
       return card.title || `${card.items.length} ${card.items.length === 1 ? "card" : "cards"}`;
     case "infinite":
     case "orbit":
+    case "reel":
     case "passage": {
       const count = card.items.filter((item) => item.media).length;
       return card.title || `${count} ${count === 1 ? "photo" : "photos"}`;
@@ -70,7 +72,7 @@ export function cardThumb(card: LookbookCard): string | null {
   const media =
     card.type === "hero" || card.type === "spotlight" || card.type === "video"
       ? card.media
-      : card.type === "gallery" || card.type === "showcase" || card.type === "stories" || card.type === "stack" || card.type === "infinite" || card.type === "orbit" || card.type === "passage"
+      : card.type === "gallery" || card.type === "showcase" || card.type === "stories" || card.type === "stack" || card.type === "infinite" || card.type === "orbit" || card.type === "passage" || card.type === "reel"
         ? card.items.find((item) => item.media)?.media ?? null
         : card.type === "before_after"
           ? card.after ?? card.before

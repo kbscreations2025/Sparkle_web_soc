@@ -28,7 +28,7 @@ export default async function PublicLookbookPage({ params }: Props) {
   if (result.kind === "unavailable") return <PageUnavailable busy />;
 
   const design = normalizeDesign(result.lookbook.design);
-  return <PublicLookbook design={design} />;
+  return <PublicLookbook design={design} slug={result.lookbook.slug} />;
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {

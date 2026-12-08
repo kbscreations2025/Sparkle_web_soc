@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Check, Copy, ExternalLink, Globe, LayoutTemplate, MoreHorizontal, Pencil, Plus, Sparkles, Trash2, Undo2, UserRound, Users } from "lucide-react";
+import { BarChart3, Check, Copy, ExternalLink, Globe, LayoutTemplate, MoreHorizontal, Pencil, Plus, Sparkles, Trash2, Undo2, UserRound, Users } from "lucide-react";
 import { MemberFilter } from "../history/HistoryFilters";
 import { BLANK_START, CreateLookbookDialog, type LookbookStart } from "@/components/lookbook/CreateLookbookDialog";
 import { SaveAsTemplateDialog, TemplateTile } from "@/components/lookbook/TemplateTile";
@@ -319,6 +319,17 @@ function LookbookTile({
           {problem && <p className="text-[11px] text-red-400">{problem}</p>}
         </div>
       </Link>
+      {/* Beside the three dots: who opened the page and what they did. Only for the page's owner, and only once there is a link to open. */}
+      {mine && live && (
+        <Link
+          href={`/live-lookbook/${lookbook.id}/analytics`}
+          aria-label="Analytics"
+          title="Analytics: visits, taps and visitors"
+          className="absolute right-11 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur transition-opacity hover:bg-black/70"
+        >
+          <BarChart3 size={14} />
+        </Link>
+      )}
       {(mine || theirLive) && (
       <div ref={menuRef} className="absolute right-2 top-2">
         <button

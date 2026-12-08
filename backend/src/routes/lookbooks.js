@@ -2,6 +2,7 @@ const express = require("express");
 const { requireAuth, requireAnyPermission } = require("../middleware/auth");
 const { DesignError } = require("../services/lookbookDesign");
 const lookbooks = require("../services/lookbooks");
+const analytics = require("../services/lookbookAnalytics");
 const { hasPermission } = require("../permissions");
 const templates = require("../services/lookbookTemplates");
 
@@ -64,6 +65,26 @@ router.post(
 );
 
 /** Is this link name free? Asked as the person types, so it reads and never claims. */
+/** Who opened this page and what they did, for its owner: `?days=7|30|90|365&tz=Asia/Kolkata`. */
+router.get(
+  "/:id/analytics",
+  run(async (req, res) => {
+    const summary = await analytics.summarize({ dbUser: req.dbUser, id: req.params.id, days: Number(req.query.days), timeZone: req.query.tz });
+    if (!summary) return res.status(404).json({ status: "error", code: "not_found", message: "That lookbook could not be found" });
+    res.json({ status: "success", analytics: summary });
+  })
+);
+
+/** One visitor's own trail on this page. */
+router.get(
+  "/:id/analytics/visitors/:visitorId",
+  run(async (req, res) => {
+    const events = await analytics.visitorTimeline({ dbUser: req.dbUser, id: req.params.id, visitorId: req.params.visitorId });
+    if (!events) return res.status(404).json({ status: "error", code: "not_found", message: "That lookbook could not be found" });
+    res.json({ status: "success", events });
+  })
+);
+
 router.get(
   "/slug-check",
   run(async (req, res) => {

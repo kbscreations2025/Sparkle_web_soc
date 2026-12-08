@@ -1,6 +1,7 @@
 const express = require("express");
 const { rateLimit } = require("../middleware/rateLimit");
 const lookbooks = require("../services/lookbooks");
+const analytics = require("../services/lookbookAnalytics");
 
 /**
  * The one way into a Live Lookbook without signing in: a published page by
@@ -40,6 +41,21 @@ function countMiss(ip) {
   if (!entry || entry.resetAt <= now) misses.set(ip, { count: 1, resetAt: now + MINUTE });
   else entry.count += 1;
 }
+
+/**
+ * What a visitor did on the page: opened it, tapped something. Called by the page's own script,
+ * straight from the visitor's browser, so `req.ip` here is theirs. Its own, tighter limit per
+ * address, and it always answers 204: the page has nothing to do with the answer, and a script
+ * probing for link names learns nothing from it.
+ */
+router.post("/:slug/events", rateLimit({ windowMs: MINUTE, max: 120, key: (req) => `event:${req.ip}` }), async (req, res) => {
+  try {
+    await analytics.recordEvents({ slug: req.params.slug, body: req.body, request: { ip: req.ip, headers: req.headers } });
+  } catch (err) {
+    console.error("[lookbook] recording events failed:", err);
+  }
+  res.status(204).end();
+});
 
 router.get("/:slug", async (req, res) => {
   // Never kept by a shared cache: taking a page down has to work at once.

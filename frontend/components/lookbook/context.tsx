@@ -26,7 +26,8 @@ export type MediaSlot =
   | `stack:${string}`
   | `infinite:${string}`
   | `orbit:${string}`
-  | `passage:${string}`;
+  | `passage:${string}`
+  | `reel:${string}`;
 
 export type MediaRequest = { cardId: string; slot: MediaSlot; kind: MediaKind };
 

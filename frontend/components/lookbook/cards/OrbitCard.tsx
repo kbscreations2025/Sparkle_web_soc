@@ -34,7 +34,7 @@ const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 
 type Geometry = { height: number; cardW: number; cardH: number; radius: number };
 
 /** On a narrow screen a card stays at least this share of the width: the ring runs off the edges rather than shrinking to fit. */
-const PHONE_CARD_SHARE = 0.44;
+const PHONE_CARD_SHARE = 0.54;
 
 /**
  * The ring's size for the room there is: the cards as large as the chosen size allows, and the ring

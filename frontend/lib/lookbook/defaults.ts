@@ -98,6 +98,9 @@ export function defaultStyle(type: CardType): CardStyle {
     case "passage":
       // The passage runs edge to edge; its photos hang with small rounded corners.
       return { ...base, width: "full", paddingX: 0, paddingY: 24, radius: 10 };
+    case "reel":
+      // Slices have soft round corners, and each photo fills its slice (a swollen slice then shows most of its picture).
+      return { ...base, radius: 18, fit: "fill" };
     default:
       return base;
   }
@@ -193,6 +196,9 @@ export function newCard<T extends CardType>(type: T): CardOf<T> {
       items: [],
       speed: "slow",
       amount: "some",
+      density: 100,
+      photoSize: 100,
+      depth: 100,
       height: "m",
     },
     orbit: {
@@ -214,6 +220,15 @@ export function newCard<T extends CardType>(type: T): CardOf<T> {
       height: "m",
       showTiles: true,
       tileColor: "#7B61F0",
+    },
+    reel: {
+      showHeading: false,
+      eyebrow: "",
+      title: "",
+      items: Array.from({ length: 7 }, () => ({ id: uid(), media: null, caption: "" })),
+      height: "m",
+      swell: 100,
+      showCaptions: true,
     },
     before_after: {
       before: null,

@@ -1,6 +1,7 @@
 import { NAV } from "@/lib/nav";
 
-export type Crumb = { label: string; href?: string };
+/** `current`: styled as the page you're on even though it links somewhere (a lookbook's name, back to its builder). */
+export type Crumb = { label: string; href?: string; current?: boolean };
 
 /** Top-level nav hrefs → label, so a crumb can never disagree with the sidebar. */
 const NAV_LABEL_BY_HREF: Record<string, string> = Object.fromEntries(

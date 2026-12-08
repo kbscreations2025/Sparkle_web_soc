@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronRight, House } from "lucide-react";
-import { getBreadcrumbs } from "@/lib/breadcrumbs";
+import { getBreadcrumbs, type Crumb } from "@/lib/breadcrumbs";
+import { cn } from "@/lib/utils";
 
 /**
  * The route trail, so every screen size says which page is open. On desktop
@@ -12,10 +13,13 @@ import { getBreadcrumbs } from "@/lib/breadcrumbs";
  *
  * The first crumb is always "Dashboard" — shown as a home glyph instead of
  * the word, so the trail stays compact once there are two or three levels.
+ *
+ * A page deeper than the routes can name (a lookbook's analytics) passes the
+ * rest of its trail as `extra`, through the header's toolbar slot.
  */
-export function Breadcrumbs() {
+export function Breadcrumbs({ extra = [] }: { extra?: Crumb[] }) {
   const pathname = usePathname();
-  const crumbs = getBreadcrumbs(pathname);
+  const crumbs = [...getBreadcrumbs(pathname), ...extra];
 
   return (
     <nav
@@ -26,10 +30,15 @@ export function Breadcrumbs() {
     >
       {crumbs.map((crumb, index) => {
         const isHome = index === 0;
+        const isLast = index === crumbs.length - 1;
         // On a phone a middle crumb shrinks to its first word and a dot
         // ("Image Cleaning" → "Image."), so the page you are actually on
         // keeps as much of its name as it can.
-        const isMiddle = index > 0 && index < crumbs.length - 1;
+        const isMiddle = index > 0 && !isLast;
+        // Bold for the page you're on: the last crumb, unless it is a link
+        // that isn't marked `current`. A middle crumb that isn't a link (a
+        // section with no page of its own) stays muted like its neighbours.
+        const isCurrent = isLast && (!crumb.href || crumb.current);
         const content = isHome ? (
           <House size={12} aria-label={crumb.label} />
         ) : isMiddle ? (
@@ -47,11 +56,14 @@ export function Breadcrumbs() {
           <span key={index} className="flex items-center gap-1 min-w-0">
             {index > 0 && <ChevronRight size={11} className="shrink-0 text-faint" />}
             {crumb.href ? (
-              <Link href={crumb.href} className="flex items-center truncate text-muted hover:text-cream transition-colors">
+              <Link
+                href={crumb.href}
+                className={cn("flex items-center truncate transition-colors", isCurrent ? "font-medium text-cream hover:text-gold" : "text-muted hover:text-cream")}
+              >
                 {content}
               </Link>
             ) : (
-              <span className="flex items-center truncate font-medium text-cream">{content}</span>
+              <span className={cn("flex items-center truncate", isCurrent ? "font-medium text-cream" : "text-muted")}>{content}</span>
             )}
           </span>
         );

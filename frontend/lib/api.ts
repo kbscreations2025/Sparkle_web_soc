@@ -2795,6 +2795,59 @@ export function fetchLookbook(id: string) {
   return apiRequest<{ lookbook?: Lookbook }>(`/api/lookbooks/${id}`);
 }
 
+/** Who opened a published lookbook and what they did (backend services/lookbookAnalytics.js). */
+export type LookbookAnalytics = {
+  days: number;
+  totals: { visits: number; visitors: number; clicks: number; zooms: number; contacts: number };
+  /** The same figures for the period just before, to show up or down. */
+  previous: { visits: number; visitors: number; clicks: number; zooms: number; contacts: number };
+  /** Of this period's people, how many had been here before it (null when there are too many to work out). */
+  returning: number | null;
+  /** Visits by hour of the day (0–23) and by weekday (1 Monday – 7 Sunday), in the viewer's time zone. */
+  byHour: { at: number; visits: number }[];
+  byWeekday: { at: number; visits: number }[];
+  systems: { name: string; visits: number }[];
+  languages: { name: string; visits: number }[];
+  cities: { name: string; visits: number }[];
+  /** Taps by kind of card, and contact taps by what was tapped. */
+  byCard: { card: string; count: number }[];
+  contactKinds: { label: string; count: number }[];
+  perDay: { day: string; visits: number }[];
+  topClicks: { type: "click" | "zoom" | "contact"; card: string; label: string; count: number }[];
+  devices: { name: string; visits: number }[];
+  browsers: { name: string; visits: number }[];
+  countries: { name: string; visits: number }[];
+  referrers: { name: string; visits: number }[];
+  visitors: {
+    id: string;
+    firstSeen: string;
+    lastSeen: string;
+    visits: number;
+    clicks: number;
+    contacts: number;
+    ip: string;
+    country: string;
+    city: string;
+    device: string;
+    browser: string;
+    os: string;
+    referrer: string;
+    language: string;
+  }[];
+};
+
+export type VisitorEvent = { type: "view" | "click" | "zoom" | "contact"; cardType: string; label: string; createdAt: string };
+
+/** One visitor's own trail on a lookbook, newest first. */
+export function fetchVisitorTimeline(id: string, visitorId: string) {
+  return apiRequest<{ events?: VisitorEvent[] }>(`/api/lookbooks/${id}/analytics/visitors/${encodeURIComponent(visitorId)}`);
+}
+
+export function fetchLookbookAnalytics(id: string, days: number) {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return apiRequest<{ analytics?: LookbookAnalytics }>(`/api/lookbooks/${id}/analytics?days=${days}&tz=${encodeURIComponent(zone)}`);
+}
+
 /**
  * The design travels as a JSON string, not as nested JSON: requireAuth turns
  * any body string starting with "stored:" into image bytes, and a page's own

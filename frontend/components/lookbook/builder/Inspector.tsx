@@ -18,6 +18,7 @@ import {
   Cylinder,
   Ellipsis,
   Expand,
+  Fan,
   Frame,
   GalleryVerticalEnd,
   GalleryHorizontal,
@@ -143,6 +144,8 @@ const VARIANT_ICONS: Record<string, ReactNode> = {
   "infinite:grid": <LayoutGrid />,
   "orbit:ring": <CircleDashed />,
   "orbit:wheel": <LoaderPinwheel />,
+  "reel:dock": <Columns3 />,
+  "reel:fan": <Fan />,
   "passage:corridor": <Scan />,
   "passage:tube": <Cylinder />,
   "video:full": <Maximize />,
@@ -587,6 +590,9 @@ function ContentSection({
     case "passage":
       body = <PassageSettings card={card} theme={theme} update={update} set={set} pickMedia={pickMedia} />;
       break;
+    case "reel":
+      body = <ReelSettings card={card} update={update} set={set} pickMedia={pickMedia} />;
+      break;
     case "before_after":
       body = (
         <div className={HALVES}>
@@ -1029,17 +1035,6 @@ function InfiniteSettings({
             onChange={(speed) => set({ speed })}
           />
         </Field>
-        <Field label="How many" hint="How full the world is. A few photos repeat to fill it, each time somewhere else.">
-          <Segmented
-            value={card.amount}
-            options={[
-              { id: "few", label: "Few" },
-              { id: "some", label: "Some" },
-              { id: "many", label: "Many" },
-            ]}
-            onChange={(amount) => set({ amount })}
-          />
-        </Field>
         <Field label="Height" hint="How much of the screen the world takes. Never all of it, so the page can still be scrolled past it.">
           <Segmented
             value={card.height}
@@ -1055,6 +1050,15 @@ function InfiniteSettings({
           <Toggle checked={card.showHeading} onChange={(showHeading) => set({ showHeading })} />
         </Field>
       </div>
+      <Field label="Density" hint="How full the world is. A few photos repeat to fill it, each time somewhere else.">
+        <Range value={card.density ?? 100} min={20} max={200} step={5} onChange={(density) => set({ density }, "density")} format={(value) => `${value}%`} />
+      </Field>
+      <Field label="Photo size" hint="How large the photos are.">
+        <Range value={card.photoSize ?? 100} min={50} max={200} step={5} onChange={(photoSize) => set({ photoSize }, "photoSize")} format={(value) => `${value}%`} />
+      </Field>
+      <Field label="Depth" hint="How far into the distance photos show before they melt into the page. Less is a closer, calmer world; more shows a long way ahead.">
+        <Range value={card.depth ?? 100} min={50} max={160} step={5} onChange={(depth) => set({ depth }, "depth")} format={(value) => `${value}%`} />
+      </Field>
       <GalleryItems card={card} update={update} pickMedia={pickMedia} />
       <p className="text-[11px] text-faint">
         On the page: scroll to move ahead or back, drag (with either mouse button) to look left, right, up and down, and click a photo to fly up to it; click it again to open it full screen. On a phone: pinch, drag and tap. In the builder, click the card first, then scroll.
@@ -1230,14 +1234,60 @@ function OrbitSettings({
   );
 }
 
-/** The photos of a Gallery, an Infinite gallery or an Orbit, as small tiles: tap one to see it large, move, replace or remove it. */
+type ReelCardData = Extract<LookbookCard, { type: "reel" }>;
+
+/** An Elastic reel's settings and its photos. */
+function ReelSettings({
+  card,
+  update,
+  set,
+  pickMedia,
+}: {
+  card: ReelCardData;
+  update: InspectorProps["update"];
+  set: (patch: Partial<LookbookCard>, key?: string) => void;
+  pickMedia: InspectorProps["pickMedia"];
+}) {
+  return (
+    <div className="space-y-2.5">
+      <div className={HALVES}>
+        <Field label="Height" hint="How much of the screen the dock takes.">
+          <Segmented
+            value={card.height}
+            options={[
+              { id: "s", label: "S", title: "About half the screen" },
+              { id: "m", label: "M", title: "Most of the screen" },
+              { id: "l", label: "L", title: "Nearly all the screen" },
+            ]}
+            onChange={(height) => set({ height })}
+          />
+        </Field>
+        <Field label="Names" hint="Each photo's name and its place (“03 / 08”) under the slice that is open." inline>
+          <Toggle checked={card.showCaptions} onChange={(showCaptions) => set({ showCaptions })} />
+        </Field>
+        <Field label="Heading" hint="A small heading and a title above the dock. Click them on the page to write." inline>
+          <Toggle checked={card.showHeading} onChange={(showHeading) => set({ showHeading })} />
+        </Field>
+      </div>
+      <Field label="Swell" hint="How wide the open slice grows, and how far the neighbours give way. More opens the picture wider; less keeps the row even.">
+        <Range value={card.swell ?? 100} min={40} max={180} step={5} onChange={(swell) => set({ swell }, "swell")} format={(value) => `${value}%`} />
+      </Field>
+      <GalleryItems card={card} update={update} pickMedia={pickMedia} />
+      <p className="text-[11px] text-faint">
+        On the page: move along the row and the slice under the pointer swells open into its whole picture, the others giving way. On a phone, tap a slice or drag along the row; a second tap opens it full screen.
+      </p>
+    </div>
+  );
+}
+
+/** The photos of a Gallery, an Infinite gallery, an Orbit or an Elastic reel, as small tiles: tap one to see it large, move, replace or remove it. */
 function GalleryItems({
   card,
   update,
   pickMedia,
   max,
 }: {
-  card: Extract<LookbookCard, { type: "gallery" | "infinite" | "orbit" }>;
+  card: Extract<LookbookCard, { type: "gallery" | "infinite" | "orbit" | "reel" }>;
   update: InspectorProps["update"];
   pickMedia: InspectorProps["pickMedia"];
   /** The most photos the card shows. Past it, the add tile goes and any extra photos are marked as not shown. */
@@ -1253,7 +1303,9 @@ function GalleryItems({
   const [previewId, setPreviewId] = useState<string | null>(null);
   const changeItems = (fn: (list: typeof items) => typeof items) =>
     update((current) =>
-      (current.type === "gallery" || current.type === "infinite" || current.type === "orbit") && current.type === type ? { ...current, items: fn(current.items) } : current
+      (current.type === "gallery" || current.type === "infinite" || current.type === "orbit" || current.type === "reel") && current.type === type
+        ? { ...current, items: fn(current.items) }
+        : current
     );
   const moveItem = (index: number, by: -1 | 1) => changeItems((list) => move(list, index, index + by));
   const remove = (id: string) => changeItems((list) => list.filter((item) => item.id !== id));

@@ -67,6 +67,10 @@ type Point3 = { x: number; y: number; z: number };
 type Settings = {
   lattice: LatticeId;
   amount: DriftAmount;
+  /** The card's fine controls, as multipliers (1 is as designed). */
+  density: number;
+  photoSize: number;
+  depth: number;
   photos: Photo[];
   /** Focal lengths per second it drifts on by itself when left alone; 0 for never. */
   drift: number;
@@ -206,7 +210,10 @@ function createWorld(canvas: HTMLCanvasElement, stage: HTMLElement, read: () => 
     const tiles: Tile[] = [];
     if (!width || !height) return tiles;
     const lattice = LATTICES[s.lattice] ?? LATTICES.cloud;
-    const presence = lattice.presence[s.amount] ?? lattice.presence.some;
+    const presence = Math.min(1, (lattice.presence[s.amount] ?? lattice.presence.some) * s.density);
+    // How far the eye sees, and where the haze begins, scale together.
+    const far = FAR * s.depth;
+    const haze = HAZE * s.depth;
     const f = focal();
     const from = look3();
     const halfX = width / (2 * f);
@@ -215,7 +222,7 @@ function createWorld(canvas: HTMLCanvasElement, stage: HTMLElement, read: () => 
     // Flying to a photo clears the way: whatever is in front of it fades, so nothing clouds the view.
     const clear = focus ? focusZ - from.z : 0;
     const kFrom = Math.floor((from.z + NEAR) / lattice.z);
-    const kTo = Math.floor((from.z + FAR) / lattice.z);
+    const kTo = Math.floor((from.z + far) / lattice.z);
     for (let k = kFrom; k <= kTo; k += 1) {
       // The layer's far side sees the most of it; a photo's half-size more at each edge.
       const reach = (k + 1) * lattice.z - from.z;
@@ -233,8 +240,8 @@ function createWorld(canvas: HTMLCanvasElement, stage: HTMLElement, read: () => 
           if (rand(id, 1) >= presence) continue;
           const wz = (k + 0.5 + (rand(id, 4) - 0.5) * lattice.jitter) * lattice.z;
           const dz = wz - from.z;
-          if (dz <= NEAR || dz >= FAR) continue;
-          let alpha = smoothstep(NEAR, NEAR + PASS, dz) * (1 - smoothstep(HAZE, FAR, dz));
+          if (dz <= NEAR || dz >= far) continue;
+          let alpha = smoothstep(NEAR, NEAR + PASS, dz) * (1 - smoothstep(haze, far, dz));
           if (clear > 0 && dz < clear - 0.03) alpha *= smoothstep(clear * 0.45, clear * 0.92, dz);
           if (alpha < 0.02) continue;
           const wx = (i + 0.5 + (rand(id, 2) - 0.5) * lattice.jitter) * lattice.x;
@@ -242,7 +249,7 @@ function createWorld(canvas: HTMLCanvasElement, stage: HTMLElement, read: () => 
           const photo = photos ? Math.floor(rand(id, 7) * photos) : -1;
           const ratio = Math.min(2.2, Math.max(0.45, ratioOf(s, photo >= 0 ? s.photos[photo].media : null, id)));
           // More small photos than large ones, as in a real cloud of them.
-          const size = lattice.size[0] + lattice.size[1] * rand(id, 5) ** 1.6;
+          const size = (lattice.size[0] + lattice.size[1] * rand(id, 5) ** 1.6) * s.photoSize;
           const ww = size * Math.sqrt(ratio);
           const wh = size / Math.sqrt(ratio);
           const scale = f / dz;
@@ -609,6 +616,9 @@ export function InfiniteCard({ card }: { card: InfiniteCardType }) {
     () => ({
       lattice: card.style.variant === "grid" ? "grid" : "cloud",
       amount: card.amount,
+      density: Math.max(0.1, (card.density ?? 100) / 100),
+      photoSize: Math.max(0.3, (card.photoSize ?? 100) / 100),
+      depth: Math.max(0.4, (card.depth ?? 100) / 100),
       photos,
       drift: driftOn ? drift : 0,
       fit: card.style.fit,
@@ -619,7 +629,7 @@ export function InfiniteCard({ card }: { card: InfiniteCardType }) {
       still: reduceMotion,
       seed: seedOf(card.id),
     }),
-    [card.style.variant, card.amount, photos, driftOn, drift, card.style.fit, card.style.aspect, radius, placeholder, interactive, mode, selected, reduceMotion, card.id]
+    [card.style.variant, card.amount, card.density, card.photoSize, card.depth, photos, driftOn, drift, card.style.fit, card.style.aspect, radius, placeholder, interactive, mode, selected, reduceMotion, card.id]
   );
 
   useLayoutEffect(() => {

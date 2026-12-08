@@ -115,6 +115,7 @@ export type CardType =
   | "infinite"
   | "orbit"
   | "passage"
+  | "reel"
   | "video"
   | "story"
   | "specs"
@@ -305,6 +306,12 @@ export type InfiniteCard = CardBase<"infinite"> & {
   items: GalleryItem[];
   speed: DriftSpeed;
   amount: DriftAmount;
+  /** Fine control of how full the world is, in percent of the chosen amount: 100 is as chosen. */
+  density: number;
+  /** How large the photos are, in percent: 100 is as designed. */
+  photoSize: number;
+  /** How far into the distance photos show before they melt into the page, in percent: 100 is as designed. */
+  depth: number;
   /** How tall the field is, as a share of the screen: never all of it, so the page scrolls past. */
   height: StoriesFrameSize;
   /** Whether the card opens with a small heading and title above the field. Off unless asked for. */
@@ -356,6 +363,26 @@ export type PassageCard = CardBase<"passage"> & {
   showTiles: boolean;
   tileColor: string;
   /** Whether the card opens with a small heading and title above the passage. Off unless asked for. */
+  showHeading: boolean;
+  eyebrow: string;
+  title: string;
+};
+
+/**
+ * A dock of photo slices: tall, narrow strips side by side that swell open into the whole picture as
+ * the pointer comes near, the neighbours giving way in a smooth falloff, as icons do in a dock. On a
+ * touch screen a tap swells a slice and a drag along the row moves the swell; a second tap opens the
+ * photo full screen. Each photo can carry a name, shown under the swollen slice.
+ */
+export type ReelCard = CardBase<"reel"> & {
+  items: GalleryItem[];
+  /** How tall the dock is, as a share of the screen. */
+  height: StoriesFrameSize;
+  /** How far the swell reaches: a few slices around the pointer, or most of the row, in percent (100 is as designed). */
+  swell: number;
+  /** The photo's name under the swollen slice, and its place ("03 / 08"). */
+  showCaptions: boolean;
+  /** Whether the card opens with a small heading and title above the dock. Off unless asked for. */
   showHeading: boolean;
   eyebrow: string;
   title: string;
@@ -438,6 +465,7 @@ export type LookbookCard =
   | InfiniteCard
   | OrbitCard
   | PassageCard
+  | ReelCard
   | VideoCard
   | StoryCard
   | SpecsCard
@@ -469,6 +497,7 @@ export const CARD_LABELS: Record<CardType, string> = {
   infinite: "Infinite gallery",
   orbit: "Orbit",
   passage: "Passage gallery",
+  reel: "Elastic reel",
   video: "Turntable / video",
   story: "Story",
   specs: "Specs & prices",
@@ -487,6 +516,7 @@ export const CARD_HINTS: Record<CardType, string> = {
   infinite: "A 3D world of photos: scroll to move through it, click one to fly to it",
   orbit: "A pile of photo cards that opens into a turning ring; tap one to bring it forward",
   passage: "A tunnel of photos you glide through; tap one to lift it off the wall",
+  reel: "A dock of photo slices that swell open into full images as you move along them",
   video: "An Image to Video turntable, or any clip",
   story: "A paragraph, a quote or two columns of text",
   specs: "A table of pieces, with prices shown or hidden",
@@ -538,6 +568,10 @@ export const VARIANTS: { [T in CardType]: { id: string; label: string }[] } = {
     { id: "corridor", label: "Corridor" },
     { id: "tube", label: "Tube" },
   ],
+  reel: [
+    { id: "dock", label: "Dock" },
+    { id: "fan", label: "Fan" },
+  ],
   before_after: [
     { id: "slider", label: "Slider" },
     { id: "side-by-side", label: "Side" },
@@ -572,4 +606,4 @@ export const VARIANTS: { [T in CardType]: { id: string; label: string }[] } = {
 };
 
 /** The card types that hold pictures, and so have fit, aspect and overlay settings. */
-export const MEDIA_CARDS: CardType[] = ["hero", "gallery", "spotlight", "before_after", "showcase", "stories", "stack", "infinite", "orbit", "passage", "video"];
+export const MEDIA_CARDS: CardType[] = ["hero", "gallery", "spotlight", "before_after", "showcase", "stories", "stack", "infinite", "orbit", "passage", "reel", "video"];

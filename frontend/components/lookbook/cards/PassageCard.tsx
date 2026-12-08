@@ -15,31 +15,40 @@ import { CardFrame, Eyebrow, Title, cardRadius, justifyFor } from "../parts";
  * TILE_SEGMENTS rings, which repeat out of sight in the haze; the grid's lines run on for LINE_SEGMENTS,
  * to the vanishing point.
  */
-const TILE_SEGMENTS = 14;
+const TILE_SEGMENTS = 20;
 const LINE_SEGMENTS = 32;
-/** Rows of cells up each side wall, and columns across the floor and ceiling (fewer on a narrow screen); cells round the tube. */
-const WALL_ROWS = 3;
-const FLOOR_COLS = 4;
-const FLOOR_COLS_NARROW = 2;
+/** The same on a narrow screen (a phone), which has less to paint with. */
+const TILE_SEGMENTS_NARROW = 14;
+const LINE_SEGMENTS_NARROW = 22;
+/** On a narrow screen this share of the cells that would be filled are. */
+const NARROW_DENSITY = 0.85;
+/**
+ * Lanes: columns of cells across the floor and the ceiling (fewer on a narrow screen). The cells are
+ * square, so the walls get as many rows as fit the height; round a tube, cells of the same size.
+ */
+const FLOOR_COLS = 5;
+const FLOOR_COLS_NARROW = 3;
 const TUBE_CELLS = 12;
-/** A photo sits inside its cell with this much space all round, as a share of the cell. */
-const CELL_INSET = 0.07;
+/** The view's vertical field of view: wide, as a passage is seen, which is what makes the cells converge and look stretched. */
+const FOV_DEG = 72;
+/** A photo sits inside its cell with this much space all round, as a share of the cell (a gap of 10% between neighbours). */
+const CELL_INSET = 0.05;
 /** Cells per second it walks on by itself: a calm stroll. */
 const WALK = { off: 0, slow: 0.4, medium: 0.7, fast: 1.1 } as const;
 /** The chance a cell holds something, by how full the passage is. Empty cells keep their lines. */
-const PRESENCE = { few: 0.32, some: 0.5, many: 0.7 } as const;
+const PRESENCE = { few: 0.26, some: 0.42, many: 0.62 } as const;
 /** How far the view leans towards the mouse: the vanishing point moves this share of the width and height. */
-const LEAN_X = 0.08;
-const LEAN_Y = 0.06;
-/** The walk's gentle step: the eye rises and falls by up to this many pixels, a step every this share of a cell. */
-const STEP_HEIGHT = 2.5;
-const STEP_LENGTH = 0.6;
+const LEAN_X = 0.02;
+const LEAN_Y = 0.015;
+/** The head turns with the mouse: at the edge of the passage the view has turned this many degrees, so the wall on that side comes into view. */
+const YAW_MAX = 17;
+const PITCH_MAX = 9;
 /** Of the places that hold something, the share hung with a panel of colour instead of a photo. */
-const TILE_SHARE = 0.2;
+const TILE_SHARE = 0.16;
 /** The passage's height, as a share of one screen, and the least it may be. Never the whole screen, so the page scrolls past. */
 const HEIGHTS = { s: { share: 0.55, min: "20rem" }, m: { share: 0.72, min: "24rem" }, l: { share: 0.86, min: "28rem" } } as const;
 /** How long a photo takes to lift off the wall to the front, and to go back, in ms. */
-const FLY_MS = 720;
+const FLY_MS = 450;
 /** The flat, sharp copy of a lifted photo fades in over (and out from) its 3D self this fast, in ms. */
 const SWAP_MS = 160;
 /** A lifted photo fills up to this share of the passage (a phone gets more of its narrow width). */
@@ -48,14 +57,17 @@ const OPEN_FILL_NARROW = 0.86;
 /** Pixels of travel per pixel of wheel, and per pixel dragged. */
 const WHEEL_TRAVEL = 1.1;
 const DRAG_TRAVEL = 1.6;
+/** Holding the pointer down for this long (ms) starts the speed-up, which reaches HOLD_SPEED cells a second. */
+const HOLD_AFTER_MS = 200;
+const HOLD_SPEED = 4;
 /** Under the mouse, a photo slows the glide to this share of its speed, so it can be caught. */
-const HOVER_SPEED = 0.3;
+const HOVER_SPEED = 0.7;
 /** The wheel moves through the passage only once this much of it is on screen; until then it scrolls the page. */
 const WHEEL_FROM = 0.6;
 const EASE_OUT = "cubic-bezier(0.22, 0.8, 0.24, 1)";
 /** Behind each photo: a white print with a hairline edge, so a product shot on white still reads as a photo hung on the wall. */
 const PRINT = "#ffffff";
-const PRINT_EDGE = "inset 0 0 0 1px rgba(17, 17, 17, 0.08)";
+const PRINT_EDGE_OUTER = "0 0 0 1px rgba(17, 17, 17, 0.08)";
 
 type Photo = { id: string; media: Media; caption: string };
 type LiftPhase = "flying" | "open" | "closing";
@@ -71,8 +83,9 @@ type Geometry = {
   length: number;
   /** How far the grid's lines run on into the distance. */
   lineLength: number;
-  /** Columns across the floor and ceiling, and a cell's width there; a wall cell's height; a tube cell's width. */
+  /** Columns across the floor and ceiling, and a cell's width there; rows up each wall, and a wall cell's height; a tube cell's width. */
   cols: number;
+  rows: number;
   cellAcross: number;
   cellUp: number;
   chord: number;
@@ -80,6 +93,10 @@ type Geometry = {
   reach: number;
   halfW: number;
   halfH: number;
+  /** A narrow screen (a phone): fewer rings of cells and lines, and fewer cells filled. */
+  narrow: boolean;
+  segments: number;
+  lineSegments: number;
   /** The tube's radius. */
   radius: number;
 };
@@ -99,24 +116,39 @@ type Spec = {
 };
 
 function geometryOf(width: number, height: number): Geometry {
-  const perspective = Math.max(width, height) * 0.85;
+  // The eye's distance for the chosen vertical field of view (CSS perspective: the distance to the screen).
+  const perspective = height / 2 / Math.tan((FOV_DEG * Math.PI) / 360);
   const cols = width < 560 ? FLOOR_COLS_NARROW : FLOOR_COLS;
   const cellAcross = width / cols;
-  const cellUp = height / WALL_ROWS;
-  const depth = (cellAcross + cellUp) / 2;
+  // As many wall rows as fit, so a wall cell is about as tall as a floor cell is wide.
+  const rows = Math.max(2, Math.round(height / cellAcross));
+  const cellUp = height / rows;
+  // A ring is one cell deep: square cells, which the wide view then foreshortens and stretches.
+  const depth = cellAcross;
   const radius = Math.min(width, height) / 2;
+  // A phone has less to paint with: fewer rings of cells and a shorter run of lines, and fewer cells filled (layoutOf).
+  const narrow = width < 560;
+  const segments = narrow ? TILE_SEGMENTS_NARROW : TILE_SEGMENTS;
+  const lineSegments = narrow ? LINE_SEGMENTS_NARROW : LINE_SEGMENTS;
   return {
     width,
     height,
     perspective,
     depth,
-    length: TILE_SEGMENTS * depth,
-    lineLength: LINE_SEGMENTS * depth,
+    narrow,
+    segments,
+    lineSegments,
+    length: segments * depth,
+    lineLength: lineSegments * depth,
     cols,
+    rows,
     cellAcross,
     cellUp,
     chord: 2 * radius * Math.sin(Math.PI / TUBE_CELLS),
-    reach: depth * 1.05,
+    // The walls run on past the screen, beside and behind the eye, until they are out of sight even
+    // with the view turned fully to one side (half the field of view plus the turn): so turning to a
+    // wall always finds it there, never bare, and the walk never shows an edge.
+    reach: Math.max(depth * 1.05, perspective * 0.52 + depth * 0.5),
     halfW: width / 2,
     halfH: height / 2,
     radius,
@@ -124,11 +156,6 @@ function geometryOf(width: number, height: number): Geometry {
 }
 
 const mod = (value: number, by: number) => ((value % by) + by) % by;
-
-/** How clearly a photo this far beyond the screen shows: it comes out of the haze far off; near, and passing, it stays solid. */
-function haze(distance: number, g: Geometry) {
-  return 1 - smoothstep(0.5 * g.length, 0.95 * g.length, distance);
-}
 
 /** A width ÷ height fitted into a box. */
 function fit(ratio: number, boxW: number, boxH: number) {
@@ -143,11 +170,12 @@ function fit(ratio: number, boxW: number, boxH: number) {
  */
 function layoutOf(g: Geometry, photos: Photo[], seed: number, amount: DriftAmount, tube: boolean, tiles: boolean): Spec[] {
   const specs: Spec[] = [];
-  const presence = PRESENCE[amount] ?? PRESENCE.some;
+  const presence = (PRESENCE[amount] ?? PRESENCE.some) * (g.narrow ? NARROW_DENSITY : 1);
   const keep = 1 - 2 * CELL_INSET;
-  const cells = tube ? TUBE_CELLS : WALL_ROWS * 2 + g.cols * 2;
+  const wallCells = g.rows * 2;
+  const cells = tube ? TUBE_CELLS : wallCells + g.cols * 2;
   let next = 0;
-  for (let segment = 0; segment < TILE_SEGMENTS; segment += 1) {
+  for (let segment = 0; segment < g.segments; segment += 1) {
     for (let cell = 0; cell < cells; cell += 1) {
       const id = (seed ^ Math.imul(segment + 1, 73856093) ^ Math.imul(cell + 1, 19349663)) | 0;
       if (rand(id, 1) >= presence) continue;
@@ -164,10 +192,10 @@ function layoutOf(g: Geometry, photos: Photo[], seed: number, amount: DriftAmoun
         h = g.depth * keep;
         along = h;
         base = `rotateZ(${angle.toFixed(2)}deg) translateY(${g.radius.toFixed(1)}px) rotateX(90deg)`;
-      } else if (cell < WALL_ROWS * 2) {
-        // A side wall: a cell's width runs along the passage, its height up the wall.
-        const left = cell < WALL_ROWS;
-        const y = -g.halfH + g.cellUp * ((cell % WALL_ROWS) + 0.5);
+      } else if (cell < wallCells) {
+        // A side wall: a cell's width runs along the passage (one ring), its height up the wall.
+        const left = cell < g.rows;
+        const y = -g.halfH + g.cellUp * ((cell % g.rows) + 0.5);
         w = g.depth * keep;
         h = g.cellUp * keep;
         along = w;
@@ -175,8 +203,8 @@ function layoutOf(g: Geometry, photos: Photo[], seed: number, amount: DriftAmoun
           ? `translate3d(${(-g.halfW).toFixed(1)}px, ${y.toFixed(1)}px, 0px) rotateY(90deg)`
           : `translate3d(${g.halfW.toFixed(1)}px, ${y.toFixed(1)}px, 0px) rotateY(-90deg)`;
       } else {
-        // The floor or the ceiling: a cell's width runs across the passage, its height along it.
-        const index = cell - WALL_ROWS * 2;
+        // The floor or the ceiling: a cell's width runs across the passage, its length along it (one ring).
+        const index = cell - wallCells;
         const floor = index < g.cols;
         const x = -g.halfW + g.cellAcross * ((index % g.cols) + 0.5);
         w = g.cellAcross * keep;
@@ -186,6 +214,8 @@ function layoutOf(g: Geometry, photos: Photo[], seed: number, amount: DriftAmoun
           ? `translate3d(${x.toFixed(1)}px, ${g.halfH.toFixed(1)}px, 0px) rotateX(90deg)`
           : `translate3d(${x.toFixed(1)}px, ${(-g.halfH).toFixed(1)}px, 0px) rotateX(-90deg)`;
       }
+      // The tile under the pointer lifts off its wall by --lift, along its own normal (set on hover in the render).
+      base += " translateZ(var(--lift, 0px)) scale(var(--zoom, 1))";
       specs.push({ key: `${segment}-${cell}`, segment, base, w, h, along, kind, photo });
     }
   }
@@ -201,13 +231,17 @@ function openRect(ratio: number, g: Geometry) {
 }
 
 /** The transform that brings a hung photo to the front, flat and as large as `openRect`. */
-function frontOf(spec: Spec, g: Geometry) {
-  const rect = openRect(spec.w / spec.h, g);
+function frontOf(spec: Spec, g: Geometry, ratio: number) {
+  const rect = openRect(ratio, g);
   const scale = rect.w / spec.w;
   const z = g.perspective * (1 - 1 / scale);
   const y = (rect.top + rect.h / 2 - g.height / 2) / scale;
   return `translate3d(0px, ${y.toFixed(2)}px, ${z.toFixed(2)}px)`;
 }
+
+/** The shape a photo is opened in: its own when it is known, else its cell's. A wall cell is cropped to; the opened photo is whole. */
+const shapeOf = (media: { width?: number | null; height?: number | null }, fallback: number) =>
+  media.width && media.height ? media.width / media.height : fallback;
 
 const pad2 = (value: number) => String(value).padStart(2, "0");
 
@@ -234,6 +268,8 @@ type Live = {
   tube: boolean;
   lineRgb: string;
   engage: () => void;
+  /** Puts an opened photo back on its wall (the wheel does, as it moves on). */
+  close: () => void;
 };
 
 type Api = {
@@ -241,8 +277,13 @@ type Api = {
   place: () => void;
   nudge: (by: number) => void;
   hover: (on: boolean) => void;
-  /** The transform that hangs a photo back on its wall, where the passage has got to. */
+  /** The transform that hangs a photo back on its wall, within its ring. */
   wallOf: (spec: Spec) => string;
+  /** How far the ring a photo hangs in is beyond the screen now (negative), in px. */
+  ringZ: (spec: Spec) => number;
+  /** Stops where it is, for a photo being lifted: the walk waits until it is back on its wall. */
+  hold: () => void;
+  wasHeld: () => boolean;
   press: (id: number, x: number, y: number) => void;
   /** Whether the pointer has moved far enough to be a drag (from then on it steers, rather than taps). */
   move: (id: number, x: number, y: number) => boolean;
@@ -265,7 +306,7 @@ type Api = {
  * name and its place ("07 / 08") under it, and the arrows step through the rest.
  */
 export function PassageCard({ card }: { card: PassageCardType }) {
-  const { mode, theme, reduceMotion, scrollRoot, editor, openZoom } = useRender();
+  const { mode, theme, reduceMotion, scrollRoot, editor } = useRender();
   const editable = useEditable();
   const photos = useMemo<Photo[]>(
     () => card.items.flatMap((item) => (item.media ? [{ id: item.id, media: item.media, caption: item.caption }] : [])),
@@ -287,7 +328,6 @@ export function PassageCard({ card }: { card: PassageCardType }) {
   const timers = useRef<number[]>([]);
 
   const interactive = mode !== "thumbnail";
-  const zoomable = mode === "public" || mode === "preview";
   const selected = editor?.selectedId === card.id;
   const tube = card.style.variant === "tube";
   const glideSpeed = WALK[card.speed] ?? WALK.slow;
@@ -302,6 +342,12 @@ export function PassageCard({ card }: { card: PassageCardType }) {
     [geometry, photos, seed, card.amount, tube, card.showTiles]
   );
   const byKey = useMemo(() => new Map(specs.map((spec) => [spec.key, spec])), [specs]);
+  /** The cells grouped by ring: a ring is what moves along the passage, so it is one element with its cells inside. */
+  const rings = useMemo(() => {
+    const groups = new Map<number, Spec[]>();
+    for (const spec of specs) groups.set(spec.segment, [...(groups.get(spec.segment) ?? []), spec]);
+    return [...groups.entries()];
+  }, [specs]);
 
   const live = useRef<Live>({
     geometry: null,
@@ -314,6 +360,7 @@ export function PassageCard({ card }: { card: PassageCardType }) {
     tube: false,
     lineRgb: "0, 0, 0",
     engage: () => {},
+    close: () => {},
   });
   // What the loop works from, kept current after every render; and every new or moved element placed
   // before it is painted.
@@ -329,6 +376,7 @@ export function PassageCard({ card }: { card: PassageCardType }) {
       tube,
       lineRgb,
       engage: () => setEngaged(true),
+      close: () => setLift((current) => (current && current.phase === "open" ? { ...current, phase: "closing" } : current)),
     };
     api.current?.place();
     api.current?.kick();
@@ -342,6 +390,7 @@ export function PassageCard({ card }: { card: PassageCardType }) {
   useEffect(() => {
     const canvas = stage?.querySelector<HTMLCanvasElement>("[data-passage-lines]");
     const world = stage?.querySelector<HTMLDivElement>("[data-passage-world]");
+    const fog = stage?.querySelector<HTMLDivElement>("[data-passage-fog]");
     if (!stage || !canvas || !world) return;
     // The stage again, as the loop writes to it: its perspective origin follows the lean and the step.
     const host = world.parentElement as HTMLElement;
@@ -354,22 +403,19 @@ export function PassageCard({ card }: { card: PassageCardType }) {
     let slow = 1;
     let hovered = false;
     let dpr = 1;
-    let drag: { id: number; x: number; y: number; startX: number; startY: number; moved: boolean } | null = null;
+    let drag: { id: number; x: number; y: number; startX: number; startY: number; moved: boolean; since: number } | null = null;
+    /** How far the hold-to-speed-up has built, 0 to 1, and whether the press that ends now was a hold (so it isn't also a click). */
+    let rush = 0;
+    let wasHold = false;
     /** Where the mouse is (-1 to 1 from the centre), and how far the view leans towards it, eased. */
     const aim = { x: 0, y: 0 };
     const lean = { x: 0, y: 0 };
-    /** How much of the walk's step is showing: none when standing still, all of it when walking. */
-    let stride = 0;
 
-    /** The point the passage runs away to: the centre, leaned towards the mouse, rising and falling with each step. */
-    const originOf = (g: Geometry, s: Live) => {
-      const step = (motion.at / (g.depth * STEP_LENGTH)) * Math.PI;
-      const rise = s.still ? 0 : Math.min(STEP_HEIGHT, g.height * 0.006) * stride;
-      return {
-        x: g.halfW + lean.x * g.width * LEAN_X + Math.sin(step) * rise * 0.5,
-        y: g.halfH + lean.y * g.height * LEAN_Y + Math.sin(step * 2) * rise,
-      };
-    };
+    /** The point the passage runs away to: the centre, leaned a little towards the mouse. No step bob: moving on is a smooth glide. */
+    const originOf = (g: Geometry) => ({
+      x: g.halfW + lean.x * g.width * LEAN_X,
+      y: g.halfH + lean.y * g.height * LEAN_Y,
+    });
 
     const drawLines = (g: Geometry, s: Live, origin: { x: number; y: number }) => {
       if (!ctx) return;
@@ -377,30 +423,49 @@ export function PassageCard({ card }: { card: PassageCardType }) {
       ctx.clearRect(0, 0, g.width, g.height);
       ctx.lineWidth = 1;
       const P = g.perspective;
-      // As the browser does it: a point of the passage, from the perspective origin, scaled by its depth.
+      // As the browser does it: the passage turned about the eye (the same turn the photos get), then
+      // each point scaled by its depth from the perspective origin. Returns the point on the screen and
+      // how far in front of the eye it is (the third number: not drawn where that is small).
+      const yaw = (lean.x * YAW_MAX * Math.PI) / 180;
+      const pitch = (-lean.y * PITCH_MAX * Math.PI) / 180;
+      const [cy, sy, cp, sp] = [Math.cos(yaw), Math.sin(yaw), Math.cos(pitch), Math.sin(pitch)];
       const project = (x: number, y: number, z: number) => {
-        const k = P / (P - z);
-        return [origin.x + (g.halfW + x - origin.x) * k, origin.y + (g.halfH + y - origin.y) * k] as const;
+        const rz = z - P;
+        const x1 = x * cy + rz * sy;
+        const z1 = -x * sy + rz * cy;
+        const y2 = y * cp - z1 * sp;
+        const z2 = y * sp + z1 * cp;
+        const k = P / Math.max(1, -z2);
+        return [origin.x + (g.halfW + x1 - origin.x) * k, origin.y + (g.halfH + y2 - origin.y) * k, -z2] as const;
       };
+      /** The nearest a line is drawn to the eye (px in front of it): nearer than this the picture is meaningless. */
+      const CLOSE = 40;
       // A frame round the passage where each ring of cells starts, on into the distance.
       const first = mod(-motion.at, g.depth);
-      for (let ring = 0; ring <= LINE_SEGMENTS; ring += 1) {
+      for (let ring = 0; ring <= g.lineSegments; ring += 1) {
         const distance = first + ring * g.depth - g.reach;
         const alpha = 1 - smoothstep(0.3 * g.lineLength, 0.92 * g.lineLength, distance);
         if (alpha < 0.02) continue;
         const z = -distance;
         if (z >= P * 0.9) continue;
-        ctx.strokeStyle = `rgba(${s.lineRgb}, ${(alpha * 0.16).toFixed(3)})`;
+        ctx.strokeStyle = `rgba(${s.lineRgb}, ${(alpha * 0.24).toFixed(3)})`;
+        // The ring's outline, point by point: turned, it is a leaning four-sided shape, not an upright
+        // rectangle, and (round a tube) an ellipse, so it is drawn from its own corners.
+        const outline: [number, number][] = s.tube
+          ? Array.from({ length: 32 }, (_, i): [number, number] => [g.radius * Math.sin((i * 2 * Math.PI) / 32), -g.radius * Math.cos((i * 2 * Math.PI) / 32)])
+          : [[-g.halfW, -g.halfH], [g.halfW, -g.halfH], [g.halfW, g.halfH], [-g.halfW, g.halfH]];
+        const points = outline.map(([x, y]) => project(x, y, z));
+        if (points.some((point) => point[2] < CLOSE)) continue;
         ctx.beginPath();
-        if (s.tube) {
-          const [ox, oy] = project(0, 0, z);
-          ctx.arc(ox, oy, g.radius * (P / (P - z)), 0, Math.PI * 2);
-        } else {
-          const [x0, y0] = project(-g.halfW, -g.halfH, z);
-          const [x1, y1] = project(g.halfW, g.halfH, z);
-          ctx.rect(Math.round(x0) + 0.5, Math.round(y0) + 0.5, Math.round(x1 - x0), Math.round(y1 - y0));
-        }
+        points.forEach(([px, py], index) => (index === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+        ctx.closePath();
         ctx.stroke();
+      }
+      // The haze at the far end: a soft wash of the page's colour over where the passage runs away to,
+      // which moves with the turn of the view. One element, in place of a fade on every photo.
+      if (fog) {
+        const [vx, vy] = project(0, 0, g.reach - g.length);
+        fog.style.background = `radial-gradient(ellipse ${(g.width * 0.3).toFixed(0)}px ${(g.height * 0.36).toFixed(0)}px at ${vx.toFixed(1)}px ${vy.toFixed(1)}px, var(--lb-bg) 0%, color-mix(in srgb, var(--lb-bg) 78%, transparent) 28%, color-mix(in srgb, var(--lb-bg) 30%, transparent) 62%, transparent 100%)`;
       }
       // The lines running along it, fading into the distance: the grid's lanes, or the tube's seams.
       const rails: [number, number][] = [];
@@ -414,54 +479,69 @@ export function PassageCard({ card }: { card: PassageCardType }) {
           const x = -g.halfW + col * g.cellAcross;
           rails.push([x, g.halfH], [x, -g.halfH]);
         }
-        for (let row = 1; row < WALL_ROWS; row += 1) {
+        for (let row = 1; row < g.rows; row += 1) {
           const y = -g.halfH + row * g.cellUp;
           rails.push([-g.halfW, y], [g.halfW, y]);
         }
       }
-      const nearZ = g.reach;
-      const farZ = g.reach - g.lineLength;
-      for (const [x, y] of rails) {
-        const [ax, ay] = project(x, y, nearZ);
-        const [bx, by] = project(x, y, farZ);
-        const gradient = ctx.createLinearGradient(ax, ay, bx, by);
-        gradient.addColorStop(0, `rgba(${s.lineRgb}, 0.15)`);
-        gradient.addColorStop(0.55, `rgba(${s.lineRgb}, 0.08)`);
-        gradient.addColorStop(1, `rgba(${s.lineRgb}, 0)`);
-        ctx.strokeStyle = gradient;
-        ctx.beginPath();
-        ctx.moveTo(ax, ay);
-        ctx.lineTo(bx, by);
-        ctx.stroke();
+      // The lines running along the passage are drawn a ring's length at a time, each at the very strength
+      // of the ring it starts from, so they are exactly as visible as the frames across the passage at
+      // every distance (a single fading gradient left their visible part, nearest the eye, too faint).
+      // The four corners, where a wall meets the floor or the ceiling, are dashed; the grid's lines are solid.
+      const isCorner = (x: number, y: number) => !s.tube && Math.abs(Math.abs(x) - g.halfW) < 0.5 && Math.abs(Math.abs(y) - g.halfH) < 0.5;
+      for (let ring = 0; ring < g.lineSegments; ring += 1) {
+        const distance = first + ring * g.depth - g.reach;
+        const alpha = 1 - smoothstep(0.3 * g.lineLength, 0.92 * g.lineLength, distance);
+        if (alpha < 0.02) continue;
+        const zNear = -distance;
+        if (zNear >= P * 0.9) continue;
+        const zFar = zNear - g.depth;
+        for (const dashed of [false, true]) {
+          ctx.strokeStyle = `rgba(${s.lineRgb}, ${(alpha * (dashed ? 0.4 : 0.24)).toFixed(3)})`;
+          ctx.setLineDash(dashed ? [5, 6] : []);
+          ctx.beginPath();
+          let any = false;
+          for (const [x, y] of rails) {
+            if (isCorner(x, y) !== dashed) continue;
+            const [ax, ay, ad] = project(x, y, zNear);
+            const [bx, by, bd] = project(x, y, zFar);
+            if (ad < CLOSE || bd < CLOSE) continue;
+            ctx.moveTo(ax, ay);
+            ctx.lineTo(bx, by);
+            any = true;
+          }
+          if (any) ctx.stroke();
+        }
       }
+      ctx.setLineDash([]);
     };
 
     /** Where a ring's cells hang now: their centre's place in depth (negative: beyond the screen). */
-    const zOf = (spec: Spec, g: Geometry) => g.reach - mod(spec.segment * g.depth - motion.at, g.length) - g.depth / 2;
-    const wallOf = (spec: Spec) => {
-      const g = live.current.geometry;
-      return g ? `translateZ(${zOf(spec, g).toFixed(1)}px) ${spec.base}` : spec.base;
-    };
+    const ringZ = (segment: number, g: Geometry) => g.reach - mod(segment * g.depth - motion.at, g.length) - g.depth / 2;
+    /** A photo's place on its wall, within its ring: the ring is what moves along the passage, so this never changes. */
+    const wallOf = (spec: Spec) => spec.base;
 
     const place = () => {
       const s = live.current;
       const g = s.geometry;
       if (!g) return;
-      const origin = originOf(g, s);
+      const origin = originOf(g);
       host.style.perspectiveOrigin = `${origin.x.toFixed(2)}px ${origin.y.toFixed(2)}px`;
+      // The head turns: the whole passage swings about the eye (CSS z = the perspective distance), the
+      // right way round: mouse to the right turns the view right, so the right wall comes into sight.
+      world.style.transformOrigin = `0px 0px ${g.perspective.toFixed(0)}px`;
+      // CSS rotateY(+) swings what is ahead to the left, which is the eye turning right; rotateX(+) is the eye looking up.
+      world.style.transform = `rotateX(${(-lean.y * PITCH_MAX).toFixed(3)}deg) rotateY(${(lean.x * YAW_MAX).toFixed(3)}deg)`;
+      // A ring of cells moves as one: a write for each ring, not each photo. Out of sight only once the
+      // ring is at the eye or behind it: until then it slides out past the edges, and a turn of the head
+      // can still bring it back into view.
       for (const child of world.children) {
-        const element = child as HTMLElement;
-        const key = element.dataset.tile;
-        if (!key || key === s.lifted) continue;
-        const spec = s.byKey.get(key);
-        if (!spec) continue;
-        const z = zOf(spec, g);
-        // Out of sight once wholly in front of the screen: walked past, it has gone out at the edges.
-        const gone = z - spec.along / 2 > 0;
-        const alpha = gone ? 0 : haze(-z, g);
-        element.style.transform = `translateZ(${z.toFixed(1)}px) ${spec.base}`;
-        element.style.opacity = alpha.toFixed(3);
-        element.style.visibility = alpha < 0.01 ? "hidden" : "visible";
+        const ring = child as HTMLElement;
+        const segment = Number(ring.dataset.ring);
+        const z = ringZ(segment, g);
+        ring.style.transform = `translateZ(${z.toFixed(1)}px)`;
+        const seen = z - g.depth / 2 < g.perspective * 0.97 ? "visible" : "hidden";
+        if (ring.style.visibility !== seen) ring.style.visibility = seen;
       }
       drawLines(g, s, origin);
     };
@@ -477,19 +557,24 @@ export function PassageCard({ card }: { card: PassageCardType }) {
       last = now;
       slow += ((hovered ? HOVER_SPEED : 1) - slow) * Math.min(1, dt * 4);
       const walking = !s.still && !s.paused && !s.lifted && s.glide > 0 && !drag?.moved;
-      if (walking) motion.goal += s.glide * s.geometry.depth * slow * dt;
+      // Holding the pointer down (without dragging) speeds the walk up, building over a moment and easing off after.
+      const holding = Boolean(drag && !drag.moved && now - drag.since > HOLD_AFTER_MS) && !s.still && !s.lifted;
+      rush += ((holding ? 1 : 0) - rush) * Math.min(1, dt * 2.5);
+      if (rush < 0.002) rush = 0;
+      if (holding) wasHold = true;
+      const cruise = walking ? s.glide * slow : 0;
+      motion.goal += (cruise + rush * HOLD_SPEED) * s.geometry.depth * dt;
       motion.at = s.still ? motion.goal : motion.at + (motion.goal - motion.at) * (1 - Math.exp(-6 * dt));
       if (Math.abs(motion.goal - motion.at) < 0.05) motion.at = motion.goal;
       // A lifted photo is placed for a straight-on view: the lean straightens quickly while it flies.
       const target = s.lifted || s.still ? { x: 0, y: 0 } : aim;
-      const leanRate = Math.min(1, dt * (s.lifted ? 10 : 3));
+      // 40% slower than before (rate 3 → 1.8), and by an exponential so it is the same at any frame rate.
+      const leanRate = 1 - Math.exp(-dt * (s.lifted ? 6 : 1.8));
       lean.x += (target.x - lean.x) * leanRate;
       lean.y += (target.y - lean.y) * leanRate;
-      stride += ((walking ? 1 : 0) - stride) * Math.min(1, dt * 2);
       place();
       const leaning = Math.abs(target.x - lean.x) + Math.abs(target.y - lean.y) > 0.001;
-      const stepping = stride > 0.002 && !walking;
-      if (walking || motion.at !== motion.goal || drag || leaning || stepping) frame = requestAnimationFrame(tick);
+      if (walking || motion.at !== motion.goal || drag || rush > 0 || leaning) frame = requestAnimationFrame(tick);
       else last = 0;
     };
 
@@ -501,6 +586,13 @@ export function PassageCard({ card }: { card: PassageCardType }) {
       kick,
       place,
       wallOf,
+      ringZ: (spec) => {
+        const g = live.current.geometry;
+        return g ? ringZ(spec.segment, g) : 0;
+      },
+      hold: () => {
+        motion.goal = motion.at;
+      },
       nudge: (by) => {
         if (live.current.lifted) return;
         motion.goal += by;
@@ -512,7 +604,15 @@ export function PassageCard({ card }: { card: PassageCardType }) {
         kick();
       },
       press: (id, x, y) => {
-        drag = { id, x, y, startX: x, startY: y, moved: false };
+        drag = { id, x, y, startX: x, startY: y, moved: false, since: performance.now() };
+        wasHold = false;
+        kick();
+      },
+      /** Whether the press that has just ended was a hold or a drag, not a click: the click that follows it is then ignored. */
+      wasHeld: () => {
+        const held = wasHold;
+        wasHold = false;
+        return held;
       },
       move: (id, x, y) => {
         if (!drag || drag.id !== id) return false;
@@ -530,7 +630,10 @@ export function PassageCard({ card }: { card: PassageCardType }) {
         return drag.moved;
       },
       release: (id) => {
-        if (drag?.id === id) drag = null;
+        if (drag?.id === id) {
+          if (drag.moved) wasHold = true;
+          drag = null;
+        }
         kick();
       },
       aim: (x, y) => {
@@ -580,8 +683,10 @@ export function PassageCard({ card }: { card: PassageCardType }) {
     // By hand, not through React: React's wheel listener is passive and could not keep the page from scrolling.
     const onWheel = (event: WheelEvent) => {
       const s = live.current;
-      if (!s.wheel || s.lifted || !s.geometry || seen < WHEEL_FROM) return;
+      if (!s.wheel || !s.geometry || seen < WHEEL_FROM) return;
       event.preventDefault();
+      // Scrolling while a photo is open puts it back, and carries on from there.
+      if (s.lifted) s.close();
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? s.geometry.height : 1;
       // The wheel rolled up (away) goes on into the passage; rolled down, back.
       motion.goal += Math.max(-420, Math.min(420, -event.deltaY * unit * WHEEL_TRAVEL));
@@ -609,14 +714,26 @@ export function PassageCard({ card }: { card: PassageCardType }) {
     const spec = byKey.get(lift.key);
     if (!element || !spec) return;
     const later = (fn: () => void, ms: number) => timers.current.push(window.setTimeout(fn, ms));
-    const flight = reduceMotion ? "" : `transform ${FLY_MS}ms ${EASE_OUT}`;
+    // The tile changes shape on the way: from its wall cell to the photo's own, so the picture inside is
+    // never swapped for a differently cropped copy at the end, and the growth is one smooth movement.
+    const ratio = shapeOf(photos[lift.photo]?.media ?? {}, spec.w / spec.h);
+    const openH = spec.w / ratio;
+    const flight = reduceMotion ? "" : ["transform", "height", "margin-top"].map((property) => `${property} ${FLY_MS}ms ${EASE_OUT}`).join(", ");
+    const shape = (height: number) => {
+      element.style.height = `${height.toFixed(2)}px`;
+      element.style.marginTop = `${(-height / 2).toFixed(2)}px`;
+    };
     if (lift.phase === "flying") {
       element.style.visibility = "visible";
       element.style.opacity = "1";
+      // The hover look (whitish) is dropped at once, so the photo comes forward clear and true to colour.
+      element.style.filter = "none";
       element.style.transition = flight;
-      // Its place on the wall is the flight's start: committed before the front is set.
+      // Its place on the wall is the flight's start: committed before the front is set. The photo hangs
+      // inside its ring, which sits at the ring's depth, so the front is reached by undoing that depth.
       void element.offsetWidth;
-      element.style.transform = frontOf(spec, geometry);
+      shape(openH);
+      element.style.transform = `translateZ(${(-(api.current?.ringZ(spec) ?? 0)).toFixed(1)}px) ${frontOf(spec, geometry, ratio)}`;
       later(() => setLift((current) => (current?.key === lift.key ? { ...current, phase: "open" } : current)), reduceMotion ? 0 : FLY_MS);
     } else if (lift.phase === "open") {
       // The sharp flat copy is on top now: the 3D one steps aside, so their edges never double up.
@@ -628,6 +745,7 @@ export function PassageCard({ card }: { card: PassageCardType }) {
       later(() => {
         const finish = () => {
           element.style.transition = "";
+          element.style.filter = "";
           setLift(null);
         };
         // The photo still at the front is the one lifted: it flies back to its wall. Another one
@@ -635,20 +753,25 @@ export function PassageCard({ card }: { card: PassageCardType }) {
         if (shown === lift.photo && !reduceMotion) {
           element.style.transition = flight;
           element.style.transform = api.current?.wallOf(spec) ?? element.style.transform;
+          shape(spec.h);
           later(finish, FLY_MS);
         } else {
           element.style.transition = "";
           element.style.transform = api.current?.wallOf(spec) ?? element.style.transform;
+          shape(spec.h);
           finish();
         }
       }, SWAP_MS);
     }
-  }, [lift, stage, geometry, byKey, reduceMotion, shown]);
+  }, [lift, stage, geometry, byKey, reduceMotion, shown, photos]);
 
   if (mode === "public" && photos.length === 0) return null;
 
   const openTile = (spec: Spec) => {
+    // The click that ends a hold or a drag is not a tap on the photo.
+    if (api.current?.wasHeld()) return;
     if (!interactive || lift || spec.kind !== "photo") return;
+    api.current?.hold();
     setShown(spec.photo);
     setLift({ key: spec.key, photo: spec.photo, phase: "flying" });
     setEngaged(true);
@@ -702,7 +825,10 @@ export function PassageCard({ card }: { card: PassageCardType }) {
   // The front keeps the lifted cell's shape (the flat copy takes the 3D one's place exactly), for
   // every photo the arrows step to, so nothing jumps; each photo sits in it by the card's Fit.
   const liftedSpec = lift ? byKey.get(lift.key) ?? null : null;
-  const rect = front && geometry && liftedSpec ? openRect(liftedSpec.w / liftedSpec.h, geometry) : null;
+  const rect =
+    front && geometry && liftedSpec && lift
+      ? openRect(shapeOf(photos[lift.photo]?.media ?? {}, liftedSpec.w / liftedSpec.h), geometry)
+      : null;
   const frontSources = front ? responsiveSources(front.media) : null;
   const dimmed = Boolean(lift);
 
@@ -768,12 +894,15 @@ export function PassageCard({ card }: { card: PassageCardType }) {
           data-passage-lines=""
           aria-hidden
           className="absolute inset-0 block h-full w-full"
-          style={{ filter: dimmed ? "blur(2px)" : undefined, opacity: dimmed ? 0.5 : 1, transition: "filter 400ms ease, opacity 400ms ease" }}
+          style={{ opacity: dimmed ? 0.3 : 1, transition: "opacity 450ms ease" }}
         />
 
         {/* The passage's world: everything hung in it, placed in 3D by the loop. */}
         <div data-passage-world="" className="pointer-events-none absolute left-1/2 top-1/2" style={{ transformStyle: "preserve-3d" }}>
-          {specs.map((spec) => {
+          {rings.map(([segment, cells]) => (
+            // A ring of cells at one depth, moved by the loop as one. Hidden until it has been placed.
+            <div key={segment} data-ring={segment} className="absolute left-0 top-0" style={{ transformStyle: "preserve-3d", visibility: "hidden" }}>
+          {cells.map((spec) => {
             const photo = spec.kind === "photo" ? photos[spec.photo] : null;
             const isLifted = lift?.key === spec.key;
             return (
@@ -783,24 +912,30 @@ export function PassageCard({ card }: { card: PassageCardType }) {
                 onClick={photo ? () => openTile(spec) : undefined}
                 onPointerEnter={photo ? (event) => event.pointerType === "mouse" && api.current?.hover(true) : undefined}
                 onPointerLeave={photo ? (event) => event.pointerType === "mouse" && api.current?.hover(false) : undefined}
-                className={cn("absolute overflow-hidden", photo && interactive && !lift && "pointer-events-auto cursor-pointer")}
+                className={cn(
+                  "absolute transition-[transform,filter] duration-300 ease-out",
+                  // The tile under the pointer brightens and lifts off its wall a little.
+                  photo && interactive && !lift && "pointer-events-auto cursor-pointer hover:z-10 hover:brightness-[1.18] hover:contrast-[0.92] hover:saturate-[0.85] hover:[--zoom:1.15]"
+                )}
                 style={{
                   width: spec.w,
                   height: spec.h,
                   marginLeft: -spec.w / 2,
                   marginTop: -spec.h / 2,
                   borderRadius: radius,
-                  // Placed (and shown) by the loop before it's painted.
-                  visibility: "hidden",
+                  // Its place on the wall within its ring (the lift flies it from here, and back).
+                  transform: spec.base,
+                  // The hairline edge is the tile's own shadow, and the rounded corners are the picture's own: no
+                  // clipping, which would make each of these a layer with a mask of its own to repaint.
+                  boxShadow: photo && !photo.media.alpha ? PRINT_EDGE_OUTER : undefined,
                   background:
                     spec.kind === "tile"
-                      ? `linear-gradient(135deg, ${tileColor}, ${withAlpha(tileColor, 0.55)})`
+                      ? `linear-gradient(135deg, ${tileColor}, color-mix(in srgb, ${tileColor} 40%, #FF9FFC))`
                       : spec.kind === "blank"
                         ? withAlpha(theme.colors.text, theme.dark ? 0.16 : 0.08)
                         : PRINT,
                 }}
               >
-                {photo && !photo.media.alpha && <span aria-hidden className="pointer-events-none absolute inset-0 z-[1]" style={{ borderRadius: radius, boxShadow: PRINT_EDGE }} />}
                 {photo && (
                   // eslint-disable-next-line @next/next/no-img-element -- the stored copy, placed in 3D by the browser
                   <img
@@ -810,17 +945,27 @@ export function PassageCard({ card }: { card: PassageCardType }) {
                     decoding="async"
                     className="block h-full w-full select-none"
                     style={{
-                      objectFit: card.style.fit === "fill" ? "cover" : "contain",
-                      filter: dimmed && !isLifted ? "blur(3px)" : undefined,
-                      opacity: dimmed && !isLifted ? 0.32 : 1,
-                      transition: "filter 400ms ease, opacity 400ms ease",
+                      // A wall photo fills its cell, whatever its own shape, so the walls read as one tiled
+                      // passage; a cutout (see-through) is kept whole, or its edges would be cut. The lifted
+                      // photo at the front follows the card's Fit.
+                      objectFit: photo.media.alpha ? "contain" : "cover",
+                      borderRadius: radius,
+                      // The others wash out to the page's colour while one is open. Opacity alone: a blur on every
+                      // one of these 3D tiles stalled the first frames of the opening.
+                      opacity: dimmed && !isLifted ? 0.2 : 1,
+                      transition: "opacity 450ms ease",
                     }}
                   />
                 )}
               </div>
             );
           })}
+            </div>
+          ))}
         </div>
+
+        {/* The haze where the passage runs away to: placed and shaped by the loop. */}
+        <div data-passage-fog="" aria-hidden className="pointer-events-none absolute inset-0" style={{ zIndex: 1, opacity: lift ? 0 : 1, transition: "opacity 250ms ease" }} />
 
         {/* The lifted photo at the front, flat and sharp, with its name and place. */}
         {front && rect && frontSources && (
@@ -830,14 +975,14 @@ export function PassageCard({ card }: { card: PassageCardType }) {
             onClick={close}
           >
             <div
-              role={zoomable ? "button" : undefined}
-              aria-label={zoomable ? "Open the photo full screen" : undefined}
+              role="button"
+              aria-label="Put the photo back"
+              // A click on the opened photo puts it back, as a click anywhere else does; full screen has its own button.
               onClick={(event) => {
                 event.stopPropagation();
-                if (zoomable) openZoom(photos.map(({ media, caption }) => ({ media, caption })), shown);
-                else close();
+                close();
               }}
-              className={cn("absolute overflow-hidden", zoomable ? "cursor-zoom-in" : "cursor-pointer")}
+              className="absolute cursor-pointer overflow-hidden"
               style={{
                 left: rect.left,
                 top: rect.top,

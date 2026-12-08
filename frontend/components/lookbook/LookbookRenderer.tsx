@@ -15,6 +15,7 @@ import { StoriesCard } from "./cards/StoriesCard";
 import { StackCard } from "./cards/StackCard";
 import { InfiniteCard } from "./cards/InfiniteCard";
 import { OrbitCard } from "./cards/OrbitCard";
+import { ReelCard } from "./cards/ReelCard";
 import { PassageCard } from "./cards/PassageCard";
 import { SpecsCard } from "./cards/SpecsCard";
 import { SpotlightCard } from "./cards/SpotlightCard";
@@ -168,6 +169,8 @@ function CardView({ card }: { card: LookbookCard }) {
       return <OrbitCard card={card} />;
     case "passage":
       return <PassageCard card={card} />;
+    case "reel":
+      return <ReelCard card={card} />;
     case "video":
       return <VideoCard card={card} />;
     case "story":

@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   AlertTriangle,
   ArrowLeft,
+  BarChart3,
   Check,
   CloudOff,
   Eye,
@@ -308,7 +309,8 @@ export function LookbookBuilder({ initial }: { initial: Lookbook }) {
           request.slot === "stories:add" ||
           request.slot === "stack:add" ||
           request.slot === "orbit:add" ||
-          request.slot === "passage:add",
+          request.slot === "passage:add" ||
+          request.slot === "reel:add",
         key: `card:${request.cardId}:${request.slot}`,
         ...(orbitRoom !== null ? { room: orbitRoom } : {}),
       });
@@ -671,6 +673,17 @@ export function LookbookBuilder({ initial }: { initial: Lookbook }) {
           <IconButton title="Play the animations again" onClick={() => setReplay((n) => n + 1)}>
             <Play size={14} />
           </IconButton>
+          {/* The same icon as on the lookbooks list. Only once there is a live page to count visits on. */}
+          {live && (
+            <Link
+              href={`/live-lookbook/${editor.id}/analytics`}
+              title="Analytics: visits, taps and visitors"
+              aria-label="Analytics"
+              className="flex h-6 w-6 items-center justify-center rounded-md text-muted transition-colors hover:bg-white/[0.05] hover:text-cream"
+            >
+              <BarChart3 size={15} />
+            </Link>
+          )}
           <div ref={liveMenuRef} className="relative ml-1 flex items-center">
             <button
               type="button"
@@ -868,7 +881,8 @@ function leadPicture(cards: LookbookCard[]): string | null {
       card.type === "stack" ||
       card.type === "infinite" ||
       card.type === "orbit" ||
-      card.type === "passage"
+      card.type === "passage" ||
+      card.type === "reel"
     )
       media = card.items.find((item) => item.media)?.media;
     if (media && media.kind === "image") return thumbOf(media);
@@ -902,7 +916,8 @@ function placeMedia(card: LookbookCard, slot: string, media: Media[]): LookbookC
     (card.type === "stories" && slot.startsWith("stories:")) ||
     (card.type === "stack" && slot.startsWith("stack:")) ||
     (card.type === "orbit" && slot.startsWith("orbit:")) ||
-    (card.type === "passage" && slot.startsWith("passage:"))
+    (card.type === "passage" && slot.startsWith("passage:")) ||
+    (card.type === "reel" && slot.startsWith("reel:"))
   ) {
     const target = slot.slice(slot.indexOf(":") + 1);
     // A story's own pick replaces its picture; "add" fills the empty stories first, then adds the rest as new ones.

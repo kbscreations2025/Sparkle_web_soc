@@ -55,6 +55,9 @@ app.use(cors({ origin: config.frontendOrigin, credentials: true, maxAge: 2 * 60 
 // most on a slow connection. Images and video are already compressed, and
 // the middleware skips them by content type.
 app.use(compression());
+// A visitor's page events are a few short strings, sent with no sign-in: they get their own tiny
+// limit ahead of the general one, so nobody can make the API read 25 MB of JSON for free.
+app.use("/api/public/lookbooks/:slug/events", express.json({ limit: "8kb" }));
 app.use(express.json({ limit: config.jsonBodyLimit }));
 // Uploads sent as binary file parts rather than base64 inside JSON; handed on
 // to the routes in the same shape as before. See middleware/inlineImages.js.
