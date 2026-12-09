@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Image from "next/image";
 import { Download, Loader2, Maximize2, Pencil } from "lucide-react";
 import { doubleTap } from "@/lib/doubleTap";
@@ -40,6 +41,14 @@ export function GenerationStage({
    */
   checkerboard?: boolean;
 }) {
+  /**
+   * The picture that has finished loading. When `src` changes (a thumbnail was clicked) the old picture
+   * stays on screen until the new one arrives, which on a slow connection looks like nothing happened —
+   * so until `loaded` catches up with `src`, a loader says the picture is on its way.
+   */
+  const [loaded, setLoaded] = useState<string | null>(null);
+  const loading = Boolean(src) && !busy && loaded !== src;
+
   return (
     <div
       // Double-click or double-tap the result to open it full size — the
@@ -60,8 +69,22 @@ export function GenerationStage({
           sizes="(max-width: 1024px) 100vw, 65vw"
           // Dims rather than disappears while a refinement runs, so the
           // previous result stays visible as a reference for what's changing.
-          className={busy ? "object-contain opacity-40 blur-[1px]" : "object-contain"}
+          className={busy ? "object-contain opacity-40 blur-[1px]" : loading ? "object-contain opacity-40" : "object-contain"}
+          onLoad={() => setLoaded(src)}
+          // A picture that will not load must not leave the loader spinning for ever.
+          onError={() => setLoaded(src)}
+          // One already in the cache (or painted before the page woke up) can finish before `onLoad` is attached.
+          ref={(img) => {
+            if (img?.complete && img.naturalWidth > 0) setLoaded(src);
+          }}
         />
+      )}
+
+      {loading && (
+        <div role="status" className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2">
+          <Loader2 size={28} className="animate-spin text-gold" />
+          <p className="text-[12px] font-medium text-cream">Loading image…</p>
+        </div>
       )}
 
       {busy && (

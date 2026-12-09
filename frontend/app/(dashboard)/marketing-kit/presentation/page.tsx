@@ -1,5 +1,6 @@
 "use client";
 
+import { OpeningRun } from "@/components/studio/ToolChrome";
 import { Suspense } from "react";
 import { PresentationWorkspace } from "@/components/studio/PresentationWorkspace";
 
@@ -10,7 +11,7 @@ import { PresentationWorkspace } from "@/components/studio/PresentationWorkspace
  */
 export default function PresentationPage() {
   return (
-    <Suspense fallback={<div className="flex-1 px-8 py-8 text-sm text-muted">Loading…</div>}>
+    <Suspense fallback={<OpeningRun label="Opening…" hint="" />}>
       <PresentationWorkspace />
     </Suspense>
   );

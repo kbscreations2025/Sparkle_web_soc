@@ -1,8 +1,9 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import Image from "next/image";
-import { FileText, ImageIcon, Plus, Trash2 } from "lucide-react";
+import { FileText, Plus, Trash2 } from "lucide-react";
+import { UploadSlotFace, uploadFrame } from "@/components/studio/UploadPrompt";
 import { hasProductionSheet, newPiece, type AffinityPiece } from "@/lib/affinity";
 import { compressImage } from "@/lib/image";
 import { readSheetFiles, SHEET_FILE_ACCEPT } from "@/lib/sheetFiles";
@@ -152,8 +153,8 @@ function PieceCard({
               <Image src={piece.image} alt={`Piece ${index + 1}`} fill sizes="320px" className="object-contain" />
             ) : (
               <>
-                <ImageIcon size={20} className="text-muted" />
-                <span className="px-1 text-center text-xs text-faint">Drag or click</span>
+                <UploadSlotFace label="Upload jewellery photo" />
+                <span className="px-1 text-center text-[10px] text-faint">Drag and drop, or click</span>
               </>
             )}
           </DropZone>
@@ -194,8 +195,8 @@ function PieceCard({
               </div>
             ) : (
               <>
-                <FileText size={20} className="text-muted" />
-                <span className="px-1 text-center text-xs text-faint">Drag or click — PDF/image/Excel</span>
+                <UploadSlotFace label="Upload sheet" icon={FileText} />
+                <span className="px-1 text-center text-[10px] text-faint">PDF, image or Excel — drag and drop, or click</span>
               </>
             )}
           </DropZone>
@@ -235,6 +236,7 @@ function DropZone({
   filled: boolean;
   children: React.ReactNode;
 }) {
+  const [dragging, setDragging] = useState(false);
   return (
     <div
       role="button"
@@ -246,15 +248,20 @@ function DropZone({
           onClick();
         }
       }}
-      onDragOver={(event) => event.preventDefault()}
+      onDragOver={(event) => {
+        event.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={() => setDragging(false)}
       onDrop={(event) => {
         event.preventDefault();
+        setDragging(false);
         const files = [...event.dataTransfer.files];
         if (files.length) onFiles(files);
       }}
       className={cn(
-        "relative flex h-40 w-full cursor-pointer flex-col items-center justify-center gap-1.5 overflow-hidden rounded-xl border-2 border-dashed transition-all",
-        filled ? "border-white/[0.12] bg-white/[0.02]" : "border-white/[0.09] hover:border-gold/30 hover:bg-white/[0.015]"
+        "relative flex h-40 w-full cursor-pointer flex-col items-center justify-center gap-1.5 overflow-hidden rounded-xl",
+        uploadFrame({ dragging, filled })
       )}
     >
       {children}

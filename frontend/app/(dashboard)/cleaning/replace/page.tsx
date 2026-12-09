@@ -2,12 +2,13 @@
 
 import { useRef, useState } from "react";
 import Image from "next/image";
-import { ArrowRight, Loader2, Replace, Upload, X } from "lucide-react";
+import { ArrowRight, Loader2, Replace, X } from "lucide-react";
 import { PromptCard } from "@/components/studio/PromptCard";
 import { ErrorBanner, RunButton } from "@/components/studio/ToolChrome";
 import { GenerationResults } from "@/components/studio/GenerationResults";
 import { InlineModelSelect } from "@/components/studio/InlineModelSelect";
 import { usePhotoPicker } from "@/components/studio/SinglePhotoUpload";
+import { UploadSlotFace, uploadFrame } from "@/components/studio/UploadPrompt";
 import { OptionChips } from "@/components/studio/OptionChips";
 import {
   replaceJewellery,
@@ -201,7 +202,7 @@ export default function ReplacementPage() {
 
   // The run plays out in the chat, like every other tool: the result lands on
   // the stage and is refined there. "Back to setup" returns to the photos.
-  if (workspace.status === "generating" || workspace.status === "done") {
+  if (workspace.status === "generating" || workspace.status === "done" || workspace.status === "resuming") {
     return (
       <GenerationResults
         workspace={workspace}
@@ -266,14 +267,10 @@ export default function ReplacementPage() {
                     }}
                     className={cn(
                       "flex min-w-0 flex-col gap-2 rounded-xl border p-2.5 transition-colors",
-                      dropTarget === slot.id
-                        ? "border-gold/50 bg-gold/[0.08]"
-                        : slot.image
-                          ? "border-white/[0.08] bg-white/[0.02]"
-                          : "border-gold/30 bg-gold/[0.04]"
+                      dropTarget === slot.id ? "border-gold/50 bg-gold/[0.08]" : "border-white/[0.08] bg-white/[0.02]"
                     )}
                   >
-                    <div className="relative aspect-[4/3] w-full overflow-hidden rounded-lg border border-white/[0.06] bg-white">
+                    <div className={cn("relative aspect-[4/3] w-full overflow-hidden rounded-lg", slot.image ? "border border-white/[0.06] bg-white" : uploadFrame({ dragging: dropTarget === slot.id }))}>
                       {slot.image ? (
                         <>
                           <Image src={slot.image} alt={slot.title} fill sizes="320px" className="object-contain" />
@@ -292,10 +289,10 @@ export default function ReplacementPage() {
                           type="button"
                           disabled={locked}
                           onClick={() => pick(slot.id)}
-                          className="flex h-full w-full flex-col items-center justify-center gap-1.5 text-faint transition-colors hover:text-cream disabled:pointer-events-none"
+                          className="flex h-full w-full flex-col items-center justify-center gap-1.5 disabled:pointer-events-none"
                         >
-                          <Upload size={18} />
-                          <span className="text-[10px]">Add photo</span>
+                          <UploadSlotFace label="Upload photo" />
+                          <span className="text-[10px] text-faint">Drag and drop, or click</span>
                         </button>
                       )}
                     </div>

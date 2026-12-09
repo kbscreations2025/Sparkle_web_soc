@@ -12,6 +12,7 @@ import { InlineDropdown } from "@/components/studio/InlineDropdown";
 import { ImagePreviewLayer, type PreviewImage } from "@/components/studio/ImagePreviewLayer";
 import { LibraryPicker } from "@/components/studio/LibraryPicker";
 import { SketchPad } from "@/components/studio/SketchPad";
+import { UploadPrompt, uploadFrame } from "@/components/studio/UploadPrompt";
 import {
   sketchToImage,
   refineSketchToImage,
@@ -265,29 +266,26 @@ export default function SketchToImagePage() {
                 setDragging(false);
                 accept([...event.dataTransfer.files]);
               }}
-              className={cn(
-                "rounded-xl border border-dashed p-3 transition-colors",
-                dragging ? "border-gold/40 bg-gold/[0.06]" : "border-white/[0.12] bg-white/[0.02]"
-              )}
+              className={cn("rounded-2xl p-3", uploadFrame({ dragging, filled: sketches.length > 0 }))}
             >
               {sketches.length === 0 ? (
-                <div className="flex w-full flex-col items-center justify-center gap-3 py-8">
+                <div className="flex w-full flex-col items-center justify-center gap-3 py-6">
                   <button
                     type="button"
                     onClick={library.show}
-                    className="flex w-full flex-col items-center justify-center gap-2"
+                    className="flex w-full flex-col items-center justify-center gap-2 text-center"
                   >
-                    <Upload size={20} className="text-faint" />
-                    <p className="text-sm font-medium text-cream">
-                      {library.available
-                        ? "Drop your sketches here, or click to upload or pick from your library"
-                        : "Drop your sketches here, or click to choose"}
-                    </p>
-                    <p className="text-[11px] text-faint">
-                      {isCad
-                        ? "A CAD sheet comes back as the same sheet, photoreal — every view kept, measurements removed."
-                        : `Add up to ${MAX_SKETCHES} views of the same piece — they are rendered as one design.`}
-                    </p>
+                    <UploadPrompt
+                      title={isCad ? "Upload your CAD sheet" : "Upload your sketches"}
+                      library={library.available}
+                      action={isCad ? "Choose sheet" : "Choose sketches"}
+                      hint={
+                        isCad
+                          ? "A CAD sheet comes back as the same sheet, photoreal — every view kept, measurements removed."
+                          : `Add up to ${MAX_SKETCHES} views of the same piece — they are rendered as one design.`
+                      }
+                      dragging={dragging}
+                    />
                   </button>
 
                   {/* The other way in: no sketch to upload, so draw one. */}
@@ -342,7 +340,8 @@ export default function SketchToImagePage() {
                         type="button"
                         onClick={library.show}
                         title="Upload another view"
-                        className="flex aspect-square items-center justify-center rounded-lg border border-dashed border-white/[0.12] text-faint transition-colors hover:border-white/25 hover:text-cream"
+                        aria-label="Upload another view"
+                        className={cn("flex aspect-square items-center justify-center rounded-lg text-gold", uploadFrame())}
                       >
                         <Upload size={15} />
                       </button>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ErrorBanner } from "@/components/studio/ToolChrome";
+import { ErrorBanner, OpeningRun } from "@/components/studio/ToolChrome";
 import { useSearchParams } from "next/navigation";
 import { ImagePlus, Upload } from "lucide-react";
 import { ChatMessages } from "@/components/studio/ChatMessages";
@@ -158,6 +158,8 @@ export default function ChatToEditPage() {
   const startPicker = usePhotoPicker((file) => file && stageStartImage(file));
 
   const searchParams = useSearchParams();
+  /** A chat from the url still loading: a loader rather than the empty stage. Cleared once it lands or fails. */
+  const [resuming, setResuming] = useState(() => Boolean(searchParams.get("conversationId")));
 
   // Arriving from History with ?conversationId=... resumes that thread
   // instead of starting a blank chat — fetched once per id, not on every
@@ -169,7 +171,9 @@ export default function ChatToEditPage() {
     let cancelled = false;
     (async () => {
       const thread = await fetchConversationForTool(resumeId, "chat_to_edit");
-      if (cancelled || !thread) return;
+      if (cancelled) return;
+      setResuming(false);
+      if (!thread) return;
       const { generations } = thread;
       setReadOnly(thread.readOnly ? { ownerName: thread.ownerName } : null);
 
@@ -204,6 +208,7 @@ export default function ChatToEditPage() {
   if (!can(user, CHAT_TO_EDIT_PERMISSION)) {
     return <ToolAccessNotice tool="Chat to Edit" />;
   }
+  if (resuming) return <OpeningRun />;
 
   const displayImage = selectedView ?? currentImage ?? pendingImage;
   const started = Boolean(currentImage || pendingImage || history.length > 0);

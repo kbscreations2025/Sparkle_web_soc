@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { Loader2 } from "lucide-react";
 import { useEscapeKey } from "@/lib/useEscapeKey";
 import { cn } from "@/lib/utils";
 
@@ -13,6 +14,26 @@ import { cn } from "@/lib/utils";
  * heights for the same button. They are one implementation here, so a change
  * to how a tool page looks is a change in one place.
  */
+
+/**
+ * A tool page while a past run it was opened on (from History, or the queue) loads: a loader filling the
+ * page, instead of a flash of the tool's empty form before the run appears.
+ */
+export function OpeningRun({
+  label = "Opening the chat…",
+  hint = "Loading the photos and every change made to them",
+}: {
+  label?: string;
+  hint?: string;
+}) {
+  return (
+    <div role="status" className="flex min-h-0 w-full flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
+      <Loader2 size={24} className="animate-spin text-gold" />
+      <p className="text-sm font-medium text-cream">{label}</p>
+      {hint && <p className="text-[11px] text-faint">{hint}</p>}
+    </div>
+  );
+}
 
 /** The strip a tool shows when a run fails. Renders nothing without a message. */
 export function ErrorBanner({ message }: { message?: string | null }) {

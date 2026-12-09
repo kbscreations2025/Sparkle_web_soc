@@ -2,11 +2,13 @@
 
 import { useRef, useState } from "react";
 import Image from "next/image";
-import { ImagePlus, Pencil, Plus, X } from "lucide-react";
+import { Pencil, Plus, X } from "lucide-react";
 import { ImagePreviewLayer, type PreviewImage } from "@/components/studio/ImagePreviewLayer";
 import { LibraryPicker } from "@/components/studio/LibraryPicker";
+import { UploadBadge, uploadFrame } from "@/components/studio/UploadPrompt";
 import { compressImage } from "@/lib/image";
 import { useLibraryPicker } from "@/lib/library";
+import { cn } from "@/lib/utils";
 
 /** Reference photos per run — several views of a piece, or pieces to combine. */
 const MAX_REFERENCE_PHOTOS = 4;
@@ -116,19 +118,22 @@ export function ReferencePhotoField({
               onClick={library.show}
               title="Add another reference photo"
               aria-label="Add another reference photo"
-              className="flex h-16 w-16 items-center justify-center rounded-lg border border-dashed border-white/[0.14] text-faint transition-colors hover:border-gold/40 hover:text-gold"
+              className={cn("flex h-16 w-16 items-center justify-center rounded-lg text-gold", uploadFrame())}
             >
               <Plus size={16} />
             </button>
           )}
         </div>
       ) : (
+        // Optional, so smaller than a tool's main upload, but the same look.
         <button
           type="button"
           onClick={library.show}
-          className="flex items-center gap-2 rounded-lg border border-white/[0.07] bg-white/[0.03] px-3 py-2 text-[11px] text-muted transition-colors hover:border-white/[0.14] hover:text-cream"
+          className={cn("flex items-center gap-2.5 rounded-xl py-2 pl-2 pr-4 text-left", uploadFrame())}
         >
-          <ImagePlus size={13} /> Start from photos
+          <UploadBadge size="sm" />
+          <span className="text-[12px] font-medium text-cream">Start from photos</span>
+          <span className="text-[11px] text-faint">jewellery to work from</span>
         </button>
       )}
 

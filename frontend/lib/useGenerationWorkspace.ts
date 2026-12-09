@@ -95,6 +95,12 @@ export function useGenerationWorkspace({
   const creditGuard = useCreditGuard();
   const searchParams = useSearchParams();
   const resumeConversationId = searchParams.get("conversationId");
+  /**
+   * The thread asked for in the url that has finished loading (or failed to). Until then `status` reads
+   * "resuming", and GenerationResults shows a loader instead of the page flashing its empty form.
+   */
+  const [resumedId, setResumedId] = useState<string | null>(null);
+  const resuming = Boolean(resumeConversationId) && resumedId !== resumeConversationId;
 
   // Arriving with ?conversationId=… reopens that thread instead of starting a
   // blank one — from History, or from the queue rail.
@@ -104,7 +110,10 @@ export function useGenerationWorkspace({
 
     (async () => {
       const thread = await fetchConversationForTool(resumeConversationId, tool);
-      if (cancelled || !thread) return;
+      if (cancelled) return;
+      // Loaded, or failed to: the loader steps aside either way (a failure leaves the empty page, as before).
+      setResumedId(resumeConversationId);
+      if (!thread) return;
       const { generations } = thread;
 
       const resumed: ChatMsg[] = generations.flatMap((turn, index) => [
@@ -395,8 +404,8 @@ export function useGenerationWorkspace({
   const isGenerating = status === "generating";
 
   return {
-    // state
-    status,
+    // state — "resuming" while a thread from the url loads (see `resumedId`)
+    status: resuming ? ("resuming" as const) : status,
     isGenerating,
     images,
     imageTags,

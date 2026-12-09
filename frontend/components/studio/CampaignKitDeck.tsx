@@ -142,13 +142,17 @@ export function CampaignKitDeck({
 export function useReopenedCampaignKit() {
   const openKitId = useSearchParams().get("kitId");
   const [openKit, setOpenKit] = useState<MarketingKit | null>(null);
+  /** The kit id whose lookup has finished, found or not — until then the page shows a loader. */
+  const [lookedUp, setLookedUp] = useState<string | null>(null);
 
   useEffect(() => {
     if (!openKitId) return;
     let cancelled = false;
 
     fetchMarketingKit(openKitId).then((res) => {
-      if (!cancelled && res.status === "success" && res.kit?.campaign) setOpenKit(res.kit);
+      if (cancelled) return;
+      if (res.status === "success" && res.kit?.campaign) setOpenKit(res.kit);
+      setLookedUp(openKitId);
     });
 
     return () => {
@@ -156,5 +160,5 @@ export function useReopenedCampaignKit() {
     };
   }, [openKitId]);
 
-  return openKit;
+  return { kit: openKit, loading: Boolean(openKitId) && lookedUp !== openKitId };
 }

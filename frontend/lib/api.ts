@@ -1160,6 +1160,8 @@ export function cleanImage(body: {
   image: string;
   /** A `CLEANING_MODELS` id — the backend resolves which provider it belongs to. */
   model: string;
+  /** Output size, from `qualitiesFor(model)`. Omitted runs at the model's best. */
+  quality?: string;
   /** Replaces the built-in cleaning prompt entirely when given. */
   customPrompt?: string;
   /**
@@ -2308,7 +2310,13 @@ export function updateConversationDetails(conversationId: string, details: { des
   });
 }
 
-export type ConversationAsset = { url: string; thumbnailUrl: string; role: string };
+export type ConversationAsset = {
+  url: string;
+  thumbnailUrl: string;
+  role: string;
+  /** A clip's smaller copy, one step down in quality — for a slow connection. Null where it has none. */
+  liteUrl?: string | null;
+};
 export type ConversationTurn = {
   id: string;
   sequence: number;
@@ -2321,6 +2329,8 @@ export type ConversationTurn = {
   text?: string | null;
   /** A Sketch to Image render: what the upload was. Absent on edits and on runs from before it was recorded. */
   drawingType?: SketchDrawingType | null;
+  /** An Image to Video turn: each input photo's angle ("Front"…, null where unknown), and whether the clip is a looping 360°. */
+  video?: { viewLabels: (string | null)[] | null; turntable: boolean };
   /** A Product Views turn: the piece, and the angle of each input and output asset. */
   productViews?: {
     category: ProductViewCategory;

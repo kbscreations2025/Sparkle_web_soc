@@ -1,8 +1,8 @@
 "use client";
 
-import { memo } from "react";
+import { memo, useState } from "react";
 import Link from "next/link";
-import { Copy, Download, MessageCircle, Newspaper, Trash2 } from "lucide-react";
+import { Copy, Download, Loader2, MessageCircle, Newspaper, Trash2 } from "lucide-react";
 import type { HistoryItem, MarketingKitSummary } from "@/lib/api";
 import { downloadImage, downloadName } from "@/lib/image";
 import { TOOL_SHORT_LABELS, historyToolOf, toolBadgeStyle } from "@/lib/nav";
@@ -260,19 +260,26 @@ function TileChatButton({ own, ownerName, onOpen }: { own: boolean; ownerName: s
   // A chat icon either way — it opens a chat; whether it can be added to is
   // what the tooltip and the page it opens say.
   const Icon = MessageCircle;
+  // Spins from the click until the chat's page takes over (this page then goes away with it), so the wait
+  // for the next page never looks like nothing happened. shortcut: let go after 10s in case nothing opened.
+  const [opening, setOpening] = useState(false);
   return (
     <button
       type="button"
       title={label}
-      aria-label={label}
+      aria-label={opening ? "Opening the chat…" : label}
+      aria-busy={opening}
+      disabled={opening}
       onClick={(event) => {
         // The tile is clickable; opening the chat must not also open it.
         event.stopPropagation();
+        setOpening(true);
+        window.setTimeout(() => setOpening(false), 10_000);
         onOpen();
       }}
       className={TILE_PILL_BUTTON}
     >
-      <Icon size="1em" />
+      {opening ? <Loader2 size="1em" className="animate-spin" /> : <Icon size="1em" />}
     </button>
   );
 }

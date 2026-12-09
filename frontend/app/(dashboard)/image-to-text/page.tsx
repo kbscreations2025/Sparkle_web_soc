@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ErrorBanner, RunButton } from "@/components/studio/ToolChrome";
+import { ErrorBanner, OpeningRun, RunButton } from "@/components/studio/ToolChrome";
 import Image from "next/image";
 import { Check, Copy, Loader2, ScanText, X } from "lucide-react";
 import { JobProgressBar } from "@/components/studio/JobProgressBar";
@@ -43,6 +43,8 @@ export default function ImageToTextPage() {
   const [readOnly, setReadOnly] = useState<{ ownerName: string | null } | null>(null);
 
   const searchParams = useSearchParams();
+  /** A reading from the url still loading: a loader rather than the empty upload. Cleared once it lands or fails. */
+  const [resuming, setResuming] = useState(() => Boolean(searchParams.get("conversationId")));
 
   // Arriving from History with ?conversationId=... reopens that reading
   // instead of starting blank — fetched once per id, since the id never
@@ -54,7 +56,9 @@ export default function ImageToTextPage() {
     let cancelled = false;
     (async () => {
       const thread = await fetchConversationForTool(resumeId, "image_to_text");
-      if (cancelled || !thread) return;
+      if (cancelled) return;
+      setResuming(false);
+      if (!thread) return;
 
       const turn = thread.generations[thread.generations.length - 1];
       setReadOnly({ ownerName: thread.ownerName });
@@ -107,6 +111,7 @@ export default function ImageToTextPage() {
   if (!can(user, PERMISSION)) {
     return <ToolAccessNotice tool="Image to Text" />;
   }
+  if (resuming) return <OpeningRun hint="Loading the photo and what was read from it" />;
 
   async function accept(file: File | undefined) {
     if (!file) return;

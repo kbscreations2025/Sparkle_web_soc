@@ -525,6 +525,34 @@ function toHistoryItem(generation, dbUser) {
   };
 }
 
+/** What a studio 360°'s reading saw in a photo (prompts/video.js PHOTO_SHOWS), named the way the page names angles. */
+const SHOWN_AS = {
+  front: "Front",
+  "side-front-left": "Left side",
+  "side-front-right": "Right side",
+  back: "Back",
+  "three-quarter": "Three-quarter",
+  top: "Top",
+  bottom: "Bottom",
+  detail: "Detail",
+  worn: "Worn",
+};
+
+/**
+ * An Image to Video run's angle for each photo, in the photos' order: the slot it was put in (saved since
+ * 2026-12-09). Older 360°s still tell: a studio one by what its reading saw in each photo, a photo turn by
+ * its pinned angles (a studio run's `angles` are the turn's stops, not its photos). Null for an older Veo
+ * clip, which kept neither.
+ */
+function videoViewLabels(params = {}) {
+  if (Array.isArray(params.viewLabels)) return params.viewLabels;
+  if (params.studio && Array.isArray(params.reading?.photos)) {
+    return params.reading.photos.map((photo) => SHOWN_AS[photo?.shows] ?? null);
+  }
+  if (params.mode === "turntable" && !params.studio && Array.isArray(params.angles)) return params.angles;
+  return null;
+}
+
 /**
  * The full thread behind one History tile, in turn order — what a tool page
  * needs to rebuild its chat and pick up where the conversation left off.
@@ -616,6 +644,10 @@ router.get("/conversations/:id", async (req, res) => {
               description: g.request.params.description || null,
             },
           }
+        : {}),
+      // Image to Video: which angle each photo is, and whether the clip is a 360° made to loop.
+      ...(g.tool === "image_to_video"
+        ? { video: { viewLabels: videoViewLabels(g.request?.params), turntable: g.request?.params?.mode === "turntable" } }
         : {}),
     })),
   });
@@ -716,7 +748,7 @@ async function deleteGeneration(req, res) {
       // The thumbnail is a separate object under the same prefix — skipping
       // it here would leave it orphaned in the bucket with nothing left
       // pointing at it.
-      const keys = [asset.s3Key, asset.thumbnail?.s3Key].filter(Boolean);
+      const keys = [asset.s3Key, asset.thumbnail?.s3Key, asset.lite?.s3Key].filter(Boolean);
       return keys.map(async (key) => {
         try {
           await deleteObject(key);

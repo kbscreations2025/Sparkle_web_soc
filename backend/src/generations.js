@@ -77,6 +77,8 @@ function toPublicAsset(snapshot) {
     // falling back to `url` here would hand the client an mp4 to render in
     // an `<img>`. Null is the honest answer when there is no poster.
     thumbnailUrl: snapshot.thumbnailUrl || (type === "video" ? null : snapshot.url),
+    /** A clip's smaller copy, for a slow connection. Null where there is none. */
+    liteUrl: snapshot.liteUrl ?? null,
     role: snapshot.role,
     /** "image" or "video" — what the client should render this as. */
     type,

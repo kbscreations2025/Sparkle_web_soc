@@ -6,6 +6,7 @@ const Generation = require("./models/generation");
 const Asset = require("./models/asset");
 const { uploadObject, buildAssetKey, variantKeyFor, publicUrlFor } = require("./storage/r2");
 const { createThumbnail, THUMB_EXTENSION } = require("./storage/thumbnail");
+const { makeLiteCopy } = require("./video/lite");
 const { purifyWhiteBackground } = require("./storage/whiteBackground");
 const { toPublicAsset } = require("./generations");
 const { emitToUser, emitToTenant } = require("./socket");
@@ -348,6 +349,23 @@ async function createAsset({
     console.error(`createAsset: could not build thumbnail for ${key}:`, err.message);
   }
 
+  // A clip also keeps a smaller copy beside it, for a viewer on a slow connection — see video/lite.js.
+  // Best-effort like the thumbnail: the run is paid for and finished, so a failure here costs the
+  // smaller copy and nothing else.
+  let lite = null;
+  if (type === "video") {
+    try {
+      const small = await makeLiteCopy(buffer, quality);
+      if (small?.length) {
+        const liteKey = variantKeyFor(key, "lite", "mp4");
+        await uploadObject(liteKey, small, "video/mp4");
+        lite = { s3Key: liteKey, mimeType: "video/mp4", sizeBytes: small.length };
+      }
+    } catch (err) {
+      console.error(`createAsset: could not build the smaller copy for ${key}:`, err.message);
+    }
+  }
+
   const asset = await Asset.create({
     _id: assetId,
     tenantId: tenant._id,
@@ -369,6 +387,7 @@ async function createAsset({
     width: dimensions.width,
     height: dimensions.height,
     thumbnail,
+    lite,
     checksum: crypto.createHash("sha256").update(buffer).digest("hex"),
     sourceChecksum,
   });
@@ -383,6 +402,7 @@ async function createAsset({
       assetId: asset._id,
       url,
       thumbnailUrl: thumbnail ? publicUrlFor(thumbnail.s3Key) : null,
+      liteUrl: lite ? publicUrlFor(lite.s3Key) : null,
       role,
       type,
       durationMs,

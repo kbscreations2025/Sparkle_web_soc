@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, Eye, FileSpreadsheet, FileText, FolderUp, Loader2, Plus, Star, Trash2, Upload, X } from "lucide-react";
 import { Lightbox } from "@/components/studio/Lightbox";
+import { UploadBadge, uploadFrame } from "@/components/studio/UploadPrompt";
 import { newPiece, type AffinityPiece } from "@/lib/affinity";
 import { fetchSettingCodes } from "@/lib/api";
 import { compressImage } from "@/lib/image";
@@ -595,14 +596,13 @@ export function BulkPieceUpload({
             accept(await droppedFiles(event.dataTransfer));
           }}
           className={cn(
-            "flex flex-col items-center gap-3 rounded-2xl border-2 border-dashed px-4 py-6 text-center transition-colors",
-            dragging
-              ? "border-gold/40 bg-gold/[0.05]"
-              : "border-white/[0.10] bg-white/[0.015]",
+            "flex flex-col items-center gap-3 rounded-2xl px-4 py-6 text-center",
+            uploadFrame({ dragging }),
           )}
         >
+          <UploadBadge icon={FolderUp} size="lg" />
           <div>
-            <p className="text-sm font-semibold text-cream">Bulk upload</p>
+            <p className="text-[15px] font-semibold text-cream">{dragging ? "Drop to upload" : "Bulk upload your jewellery"}</p>
             <p className="mt-0.5 text-[11px] text-faint">
               Drop a folder or many files — photos plus their PDF or Excel
               sheets. Sheets are matched to photos by folder and by name, and
@@ -613,14 +613,14 @@ export function BulkPieceUpload({
             <button
               type="button"
               onClick={() => folderInput.current?.click()}
-              className="flex min-h-9 items-center gap-1.5 rounded-lg border border-gold/30 bg-gold/10 px-3 text-[11px] font-semibold text-gold transition-colors hover:bg-gold/20"
+              className="flex min-h-9 items-center gap-1.5 rounded-full bg-cream px-4 text-[12px] font-semibold text-surface-raised shadow-sm transition-opacity hover:opacity-90"
             >
               <FolderUp size={13} /> Upload a folder
             </button>
             <button
               type="button"
               onClick={() => filesInput.current?.click()}
-              className="flex min-h-9 items-center gap-1.5 rounded-lg border border-white/[0.12] px-3 text-[11px] font-medium text-cream transition-colors hover:border-gold/30 hover:text-gold"
+              className="flex min-h-9 items-center gap-1.5 rounded-full border border-gold/40 bg-surface px-4 text-[12px] font-semibold text-gold transition-colors hover:bg-gold/10"
             >
               <Upload size={13} /> Select files
             </button>

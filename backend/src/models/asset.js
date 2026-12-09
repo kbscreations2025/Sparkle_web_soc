@@ -82,6 +82,24 @@ const assetSchema = new mongoose.Schema(
       default: null,
     },
 
+    /**
+     * A clip's smaller copy, one step down from its quality (video/lite.js),
+     * written beside the original so a viewer on a slow connection can play it
+     * instead. Null on an image, on a clip made before this existed, or where
+     * the re-encode failed — the player then simply has the original.
+     */
+    lite: {
+      type: new mongoose.Schema(
+        {
+          s3Key: { type: String, required: true },
+          mimeType: { type: String, required: true },
+          sizeBytes: { type: Number, required: true },
+        },
+        { _id: false }
+      ),
+      default: null,
+    },
+
     /** sha256 of the bytes. Detects a re-upload of the same file, and proves S3 still holds what we wrote. */
     checksum: { type: String, required: true },
 

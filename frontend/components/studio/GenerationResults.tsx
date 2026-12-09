@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { ChatMessages } from "./ChatMessages";
-import { ErrorBanner } from "./ToolChrome";
+import { ErrorBanner, OpeningRun } from "./ToolChrome";
 import { ChatInputBar } from "./ChatInputBar";
 import { GenerationStage } from "./GenerationStage";
 import { StudioSplitLayout } from "./StudioSplitLayout";
@@ -61,6 +61,9 @@ export function GenerationResults<TModel extends string>({
   /** A tool's own settings for the next turn, shown in the composer — see ChatInputBar's `extraControls`. */
   composerControls?: ReactNode;
 }) {
+  // A thread opened from History (or the queue) on its way: a loader, not the empty stage.
+  if (workspace.status === "resuming") return <OpeningRun />;
+
   const {
     images,
     liveImages,

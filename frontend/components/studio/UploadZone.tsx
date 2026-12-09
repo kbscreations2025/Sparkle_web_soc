@@ -1,12 +1,13 @@
 "use client";
 
-import { useRef, useState, type DragEvent } from "react";
+import { useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 import Image from "next/image";
-import { ImagePlus, Maximize2, Plus, X } from "lucide-react";
+import { Maximize2, Plus, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useLibraryPicker } from "@/lib/library";
 import { Lightbox } from "@/components/studio/Lightbox";
 import { LibraryPicker } from "@/components/studio/LibraryPicker";
+import { UploadBadge, UploadPrompt, uploadFrame } from "@/components/studio/UploadPrompt";
 
 export type UploadItem = {
   id: string;
@@ -86,6 +87,8 @@ export function UploadZone({
 
   /** The drop target's handlers and state classes — the same on the compact "+" tile and the full dropzone. */
   const dropTarget = {
+    role: "button",
+    tabIndex: disabled ? -1 : 0,
     onDrop: handleDrop,
     onDragOver: (event: DragEvent) => {
       event.preventDefault();
@@ -93,11 +96,14 @@ export function UploadZone({
     },
     onDragLeave: () => setDragging(false),
     onClick: () => !disabled && library.show(),
+    onKeyDown: (event: KeyboardEvent) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      if (!disabled) library.show();
+    },
   };
-  const dropTargetClass = [
-    dragging ? "border-gold/50 bg-gold/[0.06]" : "border-white/15 hover:border-gold/30 hover:bg-white/[0.03]",
-    disabled && "pointer-events-none opacity-50",
-  ];
+  const dropTargetClass = uploadFrame({ dragging, disabled });
+  const one = max === 1;
 
   /*
    * Only for someone without the library — the dialog has its own. Kept out
@@ -163,16 +169,25 @@ export function UploadZone({
             </li>
           ))}
 
-          {!full && <li>
+          {!full && <li className={items.length === 0 ? "w-full" : undefined}>
             <div
               {...dropTarget}
               title={library.available ? "Add a photo — upload one, or pick from your library" : "Add a photo"}
+              aria-label="Add a jewellery photo"
               className={cn(
-                "flex h-16 w-16 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-dashed transition-colors",
+                "flex shrink-0 cursor-pointer items-center justify-center rounded-xl",
+                items.length === 0 ? "h-28 w-full flex-col gap-1.5" : "h-16 w-16",
                 dropTargetClass,
               )}
             >
-              <Plus size={18} className="text-faint" />
+              {items.length === 0 ? (
+                <>
+                  <UploadBadge size="sm" />
+                  <span className="text-xs font-medium text-cream">{dragging ? "Drop to upload" : "Upload a jewellery photo — click or drop"}</span>
+                </>
+              ) : (
+                <Plus size={18} className="text-gold" />
+              )}
             </div>
           </li>}
         </ul>
@@ -187,20 +202,19 @@ export function UploadZone({
       {picker}
       {!full && <div
         {...dropTarget}
+        aria-label={one ? "Upload a jewellery photo" : "Upload jewellery photos"}
         className={cn(
-          "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed px-6 py-10 text-center transition-colors",
+          "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl px-6 py-10 text-center",
           dropTargetClass,
         )}
       >
-        <ImagePlus size={22} className="text-faint" />
-        <p className="text-[13px] text-cream">
-          {library.available
-            ? "Drop photos here, or click to upload or pick from your library"
-            : "Drop photos here, or click to choose"}
-        </p>
-        <p className="text-[11px] text-faint">
-          JPG or PNG. Large photos are resized to 2048px before upload.
-        </p>
+        <UploadPrompt
+          title={one ? "Upload a jewellery photo" : items.length ? "Add more jewellery photos" : "Upload jewellery photos"}
+          library={library.available}
+          action={one ? "Choose photo" : "Choose photos"}
+          hint="JPG or PNG · large photos are resized to 2048px before upload"
+          dragging={dragging}
+        />
       </div>}
 
       {items.length > 0 && (

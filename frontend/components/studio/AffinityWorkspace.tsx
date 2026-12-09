@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Download, FileDown, LayoutGrid, Loader2, RotateCcw } from "lucide-react";
-import { ErrorBanner, RunButton } from "@/components/studio/ToolChrome";
+import { ErrorBanner, OpeningRun, RunButton } from "@/components/studio/ToolChrome";
 import { DeckEditor } from "@/components/studio/deck-editor/DeckEditor";
 import { PrintDeck } from "@/components/studio/deck-editor/PrintDeck";
 import { AffinityPieceCards } from "@/components/studio/AffinityPieceCards";
@@ -92,6 +92,9 @@ export function AffinityWorkspace({ kind = "affinity" }: { kind?: "affinity" | "
    * reopened.
    */
   const restoreRun = useRef(false);
+  /** The reopened kit's id once its lookup has finished, found or not — until then a loader stands in for the page. */
+  const [lookedUp, setLookedUp] = useState<string | null>(null);
+  const opening = Boolean(openKitId) && lookedUp !== openKitId;
 
   /** A kit reopened from the rail, or the one a run just wrote. */
   useEffect(() => {
@@ -100,6 +103,7 @@ export function AffinityWorkspace({ kind = "affinity" }: { kind?: "affinity" | "
 
     fetchMarketingKit(loadKitId).then((res) => {
       if (cancelled) return;
+      if (loadKitId === openKitId) setLookedUp(loadKitId);
       if (res.status !== "success" || !res.kit?.affinity) {
         if (restoreRun.current) {
           restoreRun.current = false;
@@ -318,6 +322,7 @@ export function AffinityWorkspace({ kind = "affinity" }: { kind?: "affinity" | "
   if (!can(user, PERMISSION)) {
     return <ToolAccessNotice tool="Marketing Kit" />;
   }
+  if (opening) return <OpeningRun label="Opening your catalog…" hint="Loading the pieces and the deck" />;
 
   const writing = status === "writing";
   const readyCount = pieces.filter((piece) => piece.image).length;

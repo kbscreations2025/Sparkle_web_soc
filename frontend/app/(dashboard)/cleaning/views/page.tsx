@@ -2,12 +2,13 @@
 
 import { useRef, useState } from "react";
 import Image from "next/image";
-import { Download, Loader2, RotateCcw, Rotate3d, Upload, X } from "lucide-react";
+import { Download, Loader2, RotateCcw, Rotate3d, X } from "lucide-react";
 import { PromptCard } from "@/components/studio/PromptCard";
 import { ErrorBanner, RunButton } from "@/components/studio/ToolChrome";
 import { GenerationResults } from "@/components/studio/GenerationResults";
 import { InlineModelSelect } from "@/components/studio/InlineModelSelect";
 import { usePhotoPicker } from "@/components/studio/SinglePhotoUpload";
+import { UploadSlotFace, uploadFrame } from "@/components/studio/UploadPrompt";
 import { Lightbox } from "@/components/studio/Lightbox";
 import {
   generateProductViews,
@@ -254,7 +255,7 @@ export default function ProductViewsPage() {
     setRefining(null);
   }
 
-  if (refining || (workspace.status === "done" && !ranHere)) {
+  if (refining || workspace.status === "resuming" || (workspace.status === "done" && !ranHere)) {
     return (
       <GenerationResults
         workspace={workspace}
@@ -365,14 +366,16 @@ export default function ProductViewsPage() {
                           ? "border-black/[0.08] bg-black/[0.03]"
                           : result
                             ? "border-gold/40 bg-gold/[0.06]"
-                            : photo
-                              ? "border-white/[0.08] bg-white/[0.02]"
-                              : "border-gold/30 bg-gold/[0.04]"
+                            : "border-white/[0.08] bg-white/[0.02]"
                     )}
                   >
                     <div
                       className={cn(
-                        "relative aspect-square w-full overflow-hidden rounded-lg border border-white/[0.06] bg-white transition-[filter,opacity]",
+                        "relative aspect-square w-full overflow-hidden rounded-lg",
+                        // Waiting for a photo: the same gold upload frame as every other upload.
+                        photo || result || pending ? "border border-white/[0.06] bg-white" : uploadFrame({ dragging: dropTarget === view.id }),
+                        // After the frame, so its colour transition doesn't replace the grey-out's.
+                        "transition-[filter,opacity,border-color,background-color]",
                         drained
                       )}
                     >
@@ -432,10 +435,9 @@ export default function ProductViewsPage() {
                           type="button"
                           disabled={locked}
                           onClick={() => pick(view.id)}
-                          className="flex h-full w-full flex-col items-center justify-center gap-1.5 text-faint transition-colors hover:text-cream disabled:pointer-events-none"
+                          className="flex h-full w-full flex-col items-center justify-center gap-1.5 disabled:pointer-events-none"
                         >
-                          <Upload size={18} />
-                          <span className="text-[10px]">Add photo</span>
+                          <UploadSlotFace label="Upload photo" />
                         </button>
                       )}
                     </div>

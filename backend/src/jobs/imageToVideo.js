@@ -143,6 +143,8 @@ registerJobHandler(IMAGE_TO_VIDEO_JOB, async ({ job, data, setProgress, withProg
       resolution: data.resolution,
       durationSeconds: data.durationSeconds,
       viewCount: views.length,
+      /** The slot each photo was put in ("Front", "Side"…), in their order — shown beside them when the clip is reopened. */
+      viewLabels: data.viewLabels || null,
       /** What the vision pass read off the photos — so a bad clip can be traced to a bad reading. */
       designSpec: designSpec || null,
     },
@@ -288,6 +290,8 @@ async function filmTurntable({ job, data, setProgress, withProgress, dbUser, ten
       // How well each segment carried on from the one before (1 = fully; below 0.6 it turned back).
       turnScores: scores.map((score) => Number(score.toFixed(2))),
       viewCount: views.length,
+      /** The slot each photo below was put in, in their (reordered) order — shown beside them when the clip is reopened. */
+      viewLabels: prepared.viewLabels,
       designSpec: designSpec || null,
     },
     // The photos, the front first — it is what the clip opens on, and what
@@ -392,6 +396,7 @@ async function prepareStudioTurn({ data, tenant, views, size, withProgress, log 
       angles: plan.stops.map((stop) => STOP_LABELS[stop.id]),
       reading,
       photos,
+      viewLabels: photoLabels,
     };
   } catch (err) {
     log(`could not draw the studio frames (${err.message}) — filming between the photos as they are`);
@@ -444,6 +449,7 @@ async function preparePhotoTurn({ data, tenant, views, size, withProgress }) {
     angles: pinned.map((entry) => entry.label),
     reading: null,
     photos: pinned.map((entry) => entry.image),
+    viewLabels: pinned.map((entry) => entry.label),
   };
 }
 

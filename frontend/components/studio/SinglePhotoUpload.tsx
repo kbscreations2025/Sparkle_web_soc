@@ -1,8 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Upload } from "lucide-react";
 import { LibraryPicker } from "@/components/studio/LibraryPicker";
+import { UploadPrompt, uploadFrame } from "@/components/studio/UploadPrompt";
 import { useLibraryPicker } from "@/lib/library";
 import { cn } from "@/lib/utils";
 
@@ -46,11 +46,11 @@ export function usePhotoPicker(onFile: (file: File | undefined) => void) {
  * from tool to tool, so that stays with the page.
  */
 export function SinglePhotoUpload({
-  subject = "a photo",
+  subject = "a jewellery photo",
   hint,
   onFile,
 }: {
-  /** What to drop, as the box asks for it — "a product photo". */
+  /** What to upload, as the box asks for it — "a product photo". */
   subject?: string;
   /** The line under the request — what the tool does with the photo. */
   hint: string;
@@ -75,16 +75,9 @@ export function SinglePhotoUpload({
           setDragging(false);
           onFile(event.dataTransfer.files?.[0]);
         }}
-        className={cn(
-          "flex w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed px-6 py-12 transition-colors",
-          dragging ? "border-gold/40 bg-gold/[0.06]" : "border-white/[0.12] bg-white/[0.02] hover:border-white/25"
-        )}
+        className={cn("flex w-full flex-col items-center justify-center gap-2 rounded-2xl px-6 py-10 text-center", uploadFrame({ dragging }))}
       >
-        <Upload size={20} className="text-faint" />
-        <p className="text-sm font-medium text-cream">
-          {`Drop ${subject} here, or click to ${picker.available ? "upload or pick from your library" : "choose"}`}
-        </p>
-        <p className="text-[11px] text-faint">{hint}</p>
+        <UploadPrompt title={`Upload ${subject}`} library={picker.available} hint={hint} dragging={dragging} />
       </button>
     </>
   );

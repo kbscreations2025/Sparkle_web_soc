@@ -9,7 +9,7 @@ import { InlineModelSelect } from "@/components/studio/InlineModelSelect";
 import { AspectChips } from "@/components/studio/AspectChips";
 import { OptionChips } from "@/components/studio/OptionChips";
 import { PromptCard } from "@/components/studio/PromptCard";
-import { ErrorBanner, RunButton } from "@/components/studio/ToolChrome";
+import { ErrorBanner, OpeningRun, RunButton } from "@/components/studio/ToolChrome";
 import { UploadZone, type UploadItem } from "@/components/studio/UploadZone";
 import { ImagePreviewLayer, type PreviewImage } from "@/components/studio/ImagePreviewLayer";
 import { ToolAccessNotice } from "@/components/studio/ToolAccessNotice";
@@ -47,7 +47,7 @@ const HINTS = ["Make it warmer and more golden", "Add more space for a greeting"
 export default function FestivePosterPage() {
   // `useSearchParams` suspends, and a kit link arrives as `?kitId=`.
   return (
-    <Suspense fallback={<div className="flex-1 px-8 py-8 text-sm text-muted">Loading…</div>}>
+    <Suspense fallback={<OpeningRun label="Opening…" hint="" />}>
       <FestivePosterWorkspace />
     </Suspense>
   );
@@ -57,7 +57,7 @@ function FestivePosterWorkspace() {
   const { user } = useAuth();
 
   /** A saved set of posters reopened from the rail or History, rather than a new run. */
-  const openKit = useReopenedCampaignKit();
+  const { kit: openKit, loading: openingKit } = useReopenedCampaignKit();
 
   const [jewelry, setJewelry] = useState<UploadItem[]>([]);
   const [jewelryPreview, setJewelryPreview] = useState<PreviewImage | null>(null);
@@ -150,6 +150,8 @@ function FestivePosterWorkspace() {
       }
     );
   }
+
+  if (openingKit) return <OpeningRun label="Opening your posters…" hint="Loading the posters and their captions" />;
 
   // A reopened kit wins over the builder: arriving with ?kitId= means looking
   // at what was made, not starting something new.

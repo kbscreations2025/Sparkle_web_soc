@@ -17,6 +17,8 @@ const assetSnapshotSchema = new mongoose.Schema(
      * History renders from these snapshots alone and never joins.
      */
     thumbnailUrl: { type: String, default: null },
+    /** A clip's smaller copy (video/lite.js). Null on everything else, and on a clip without one. */
+    liteUrl: { type: String, default: null },
     role: { type: String, enum: ASSET_ROLES, required: true },
     /**
      * Carried on the snapshot so History can decide between an `<img>` and a

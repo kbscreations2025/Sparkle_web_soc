@@ -1,9 +1,9 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import Image from "next/image";
-import { ArrowRight, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Droplet, Droplets, Globe, Layers, Loader2, Lock, type LucideIcon, Maximize2, MoreVertical, NotebookPen, Palette, Pencil, PersonStanding, RotateCcw, Ruler, Scissors, Shirt, Sparkles, Trash2, Upload, UserRound, Wand2, Waves, X } from "lucide-react";
+import { ArrowRight, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Droplet, Droplets, Globe, Layers, Loader2, Lock, type LucideIcon, Maximize2, MoreVertical, NotebookPen, Palette, Pencil, PersonStanding, RotateCcw, Ruler, Scissors, Shirt, Sparkles, Trash2, UserRound, UserRoundPlus, Wand2, Waves, X } from "lucide-react";
 import { Lightbox } from "./Lightbox";
 import { ConfirmDialog } from "./ToolChrome";
 import { useAuth } from "@/lib/auth-context";
@@ -45,10 +45,17 @@ function seeAllVisibility(tileCount: number) {
  * Model 4 and 5 are shared library models now), and the two ways to add one —
  * upload a photo, or describe a person and have one generated.
  *
- * Shared by Lifestyle and Campaign Kit. The state lives in
+ * Shared by Lifestyle, Campaign Kit and Styled on Model. The state lives in
  * `useModelLibrary`; this is only how it looks.
  */
-export function ModelLibrary({ library }: { library: ModelLibraryState }) {
+export function ModelLibrary({
+  library,
+  heading,
+}: {
+  library: ModelLibraryState;
+  /** The section's heading, drawn here so the two ways to add a model can sit beside it on the same line. */
+  heading?: ReactNode;
+}) {
   const { user } = useAuth();
   const [building, setBuilding] = useState(false);
   /** The saved model open in the viewer, and the one being renamed in place. */
@@ -76,11 +83,28 @@ export function ModelLibrary({ library }: { library: ModelLibraryState }) {
    * and the placement out of sight.
    */
   const [showAll, setShowAll] = useState(false);
-  // The add tile, the one being built, then the saved models.
-  const tileCount = 1 + (generating ? 1 : 0) + models.length;
-  const firstModelPosition = 1 + (generating ? 1 : 0);
-  /** Whether a tile at `position` (0-based, in grid order) is folded away right now. */
-  const foldClass = (position: number, active: boolean) => (showAll || active ? undefined : beyondTwoRows(position));
+
+  /*
+   * The picked model comes first, so it is always in sight, folded or not. But not while the pointer is over
+   * the grid: a tile jumping out from under the cursor would turn a double-click (to enlarge) into a click on
+   * its neighbour. While the pointer is there the first place is held as it was, and it catches up a moment
+   * after the pointer leaves (a moment long enough for a double-tap on a phone, too).
+   */
+  const chosenId = choice?.kind === "saved" ? choice.id : null;
+  const [held, setHeld] = useState<{ id: string | null } | null>(null);
+  const releaseTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(releaseTimer.current), []);
+  const firstId = held ? held.id : chosenId;
+  const first = firstId ? (models.find((model) => model.id === firstId) ?? null) : null;
+  const rest = first ? models.filter((model) => model !== first) : models;
+
+  // Grid order: the picked one (just uploaded, or saved), the one being built, then the rest. Adding a model
+  // is a pair of buttons by the heading, not a tile.
+  const lead = (choice?.kind === "upload" ? 1 : 0) + (first ? 1 : 0);
+  const restStart = lead + (generating ? 1 : 0);
+  const tileCount = restStart + rest.length;
+  /** Whether a tile at `position` (0-based, in grid order) is folded away right now: past two rows, always. */
+  const foldClass = (position: number) => (showAll ? undefined : beyondTwoRows(position));
 
   /*
    * Sharing a photograph of a person with everyone in the organization — and
@@ -90,6 +114,32 @@ export function ModelLibrary({ library }: { library: ModelLibraryState }) {
    * would be refused.
    */
   const isAdmin = Boolean(user?.isSuperAdmin || user?.role === "admin");
+
+  /** One saved model's tile, at its place in the grid. */
+  const modelTile = (model: (typeof models)[number], position: number) => (
+    <ModelTile
+      key={model.id}
+      className={foldClass(position)}
+      src={model.thumbnailUrl}
+      label={model.name}
+      owner={model.isOwn ? undefined : model.userName}
+      shared={model.isPublic}
+      active={chosenId === model.id}
+      onSelect={() => setChoice({ kind: "saved", id: model.id, src: model.thumbnailUrl })}
+      onPreview={() => {
+        setPreviewModel(model);
+        setPreview(model.imageUrl || model.thumbnailUrl);
+      }}
+      renaming={renaming === model.id}
+      onRename={model.isOwn ? () => setRenaming(model.id) : undefined}
+      onRenamed={(name) => {
+        setRenaming(null);
+        if (name && name !== model.name) library.rename(model.id, name);
+      }}
+      onShare={isAdmin ? () => setConfirming({ id: model.id, name: model.name, share: !model.isPublic }) : undefined}
+      onDelete={isAdmin ? () => setDeleting({ id: model.id, name: model.name, owner: model.isOwn ? null : model.userName }) : undefined}
+    />
+  );
 
   return (
     <div className="space-y-3">
@@ -105,54 +155,52 @@ export function ModelLibrary({ library }: { library: ModelLibraryState }) {
         }}
       />
 
-      <ul className="grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-6">
-        {/* The two ways to add a model, as the first tile rather than a row
-            of buttons underneath: adding one is a choice alongside the
-            models themselves, and reads that way at the head of the grid. */}
-        <li className="flex aspect-[3/4] flex-col gap-1 rounded-lg border border-dashed border-white/[0.14] bg-white/[0.02] p-1.5">
-          <AddModelAction icon={Upload} label="Upload a photo" onClick={() => setUploadNotice(true)} />
+      {/* The section's heading, with the two ways to add a model on the same line, to its right: quiet text
+          buttons, not a tile. As the grid's first tile they read as an upload box (gold and dashed, like the
+          jewellery upload), and people dropped their jewellery photos in there. */}
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        {heading}
+        <div className="ml-auto flex items-center gap-2">
+          <AddModelAction icon={UserRoundPlus} label="Add a person's photo" onClick={() => setUploadNotice(true)} />
           <AddModelAction
             icon={Wand2}
-            label={building ? "Close" : "Build a model"}
+            label={building ? "Close" : "Build a person"}
             expanded={building}
             onClick={() => setBuilding((open) => !open)}
           />
-        </li>
+        </div>
+      </div>
 
-        {/* A model being built holds its place at the head of the grid, so
+      {building && (
+        // A dialog over the page. Queued is done as far as it goes: the tile in the grid is where the wait
+        // is watched from.
+        <ModelBuilder library={library} busy={generating} onClose={() => setBuilding(false)} />
+      )}
+
+      <ul
+        className="grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-6"
+        // Holds the first place while the pointer is here — see `held`.
+        onPointerEnter={() => {
+          window.clearTimeout(releaseTimer.current);
+          setHeld((current) => current ?? { id: firstId });
+        }}
+        onPointerLeave={() => {
+          window.clearTimeout(releaseTimer.current);
+          releaseTimer.current = window.setTimeout(() => setHeld(null), 450);
+        }}
+      >
+        {/* The picked one first: a photo just uploaded (while it saves), or a saved model. */}
+        {choice?.kind === "upload" && (
+          <ModelTile src={choice.src} label={library.saving ? "Saving…" : "Just uploaded"} active onSelect={() => undefined} />
+        )}
+        {first && modelTile(first, lead - 1)}
+
+        {/* A model being built holds its place near the head of the grid, so
             the wait is visible where the result will appear — the run is on
             the queue, so this survives nothing but a page leave. */}
         {generating && <PendingModelTile percent={pendingJob?.progress ?? 0} />}
 
-        {models.map((model, index) => (
-          <ModelTile
-            key={model.id}
-            // The picked model stays in view even past the second row.
-            className={foldClass(firstModelPosition + index, choice?.kind === "saved" && choice.id === model.id)}
-            src={model.thumbnailUrl}
-            label={model.name}
-            owner={model.isOwn ? undefined : model.userName}
-            shared={model.isPublic}
-            active={choice?.kind === "saved" && choice.id === model.id}
-            onSelect={() => setChoice({ kind: "saved", id: model.id, src: model.thumbnailUrl })}
-            onPreview={() => {
-              setPreviewModel(model);
-              setPreview(model.imageUrl || model.thumbnailUrl);
-            }}
-            renaming={renaming === model.id}
-            onRename={model.isOwn ? () => setRenaming(model.id) : undefined}
-            onRenamed={(name) => {
-              setRenaming(null);
-              if (name && name !== model.name) library.rename(model.id, name);
-            }}
-            onShare={
-              isAdmin
-                ? () => setConfirming({ id: model.id, name: model.name, share: !model.isPublic })
-                : undefined
-            }
-            onDelete={isAdmin ? () => setDeleting({ id: model.id, name: model.name, owner: model.isOwn ? null : model.userName }) : undefined}
-          />
-        ))}
+        {rest.map((model, index) => modelTile(model, restStart + index))}
 
         {/* Nothing to pick yet — a new organization, or every model deleted. */}
         {loaded && models.length === 0 && !generating && choice?.kind !== "upload" && (
@@ -161,10 +209,6 @@ export function ModelLibrary({ library }: { library: ModelLibraryState }) {
               No models yet. Upload a photo of a person or build one — it&apos;s saved here for every shot after.
             </p>
           </li>
-        )}
-
-        {choice?.kind === "upload" && (
-          <ModelTile src={choice.src} label={library.saving ? "Saving…" : "Just uploaded"} active onSelect={() => undefined} />
         )}
       </ul>
 
@@ -184,16 +228,10 @@ export function ModelLibrary({ library }: { library: ModelLibraryState }) {
             </>
           ) : (
             <>
-              See all {tileCount - 1} models <ChevronDown size={12} />
+              See all {models.length} models <ChevronDown size={12} />
             </>
           )}
         </button>
-      )}
-
-      {building && (
-        // Queued is done as far as this drawer goes: the tile in the grid is
-        // where the wait is watched from, and it is behind the drawer.
-        <ModelBuilder library={library} busy={generating} onClose={() => setBuilding(false)} />
       )}
 
       {/* The grid's tiles are ~100px wide; this is how you actually look at
@@ -411,7 +449,10 @@ function ModelBuilderDrawer({
   );
 }
 
-/** One half of the add-a-model tile — stacked, so the two share one card. */
+/**
+ * One of the two ways to add a model, beside the section's heading: a plain white pill, the app's secondary
+ * button. Never gold or dashed: that is the jewellery upload's look, and people mistook this for it.
+ */
 function AddModelAction({
   icon: Icon,
   label,
@@ -427,12 +468,11 @@ function AddModelAction({
     <button
       type="button"
       onClick={onClick}
-      title={label}
       aria-expanded={expanded}
-      className="flex flex-1 flex-col items-center justify-center gap-1 rounded-md border border-white/[0.07] bg-white/[0.03] px-1 text-[9px] font-medium leading-tight text-muted transition-colors hover:border-gold/30 hover:text-gold"
+      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-surface-raised px-3 text-[11px] font-medium text-cream shadow-sm transition-colors hover:border-gold/40"
     >
-      <Icon size={13} />
-      <span className="text-center">{label}</span>
+      <Icon size={13} className="text-faint" />
+      {label}
     </button>
   );
 }
@@ -482,8 +522,11 @@ function ModelTile({
         aria-pressed={active}
         title={onPreview ? `${label} — double-click or double-tap to enlarge` : label}
         className={cn(
-          "relative block aspect-[3/4] w-full overflow-hidden rounded-lg border transition-colors",
-          active ? "border-gold/50 ring-1 ring-gold/30" : "border-white/10 hover:border-white/25"
+          "relative block aspect-[3/4] w-full overflow-hidden rounded-lg border transition-[border-color,box-shadow]",
+          // The picked one: a solid gold outline with a soft gold glow, so it reads at a glance.
+          active
+            ? "border-gold shadow-[0_0_0_2px_var(--color-gold),0_10px_22px_-10px_var(--color-gold)]"
+            : "border-white/10 hover:border-white/25"
         )}
       >
         <Image src={src} alt={label} fill sizes="140px" className="object-cover" />

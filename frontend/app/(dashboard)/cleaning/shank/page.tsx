@@ -17,6 +17,8 @@ export default function CleaningShankPage() {
       modelOptions={OFFERED_TESTING_CLEANING_MODELS}
       defaultModel={DEFAULT_TESTING_CLEANING_MODEL}
       promptVariant="shank"
+      // One photo at a time, like the other cleaning pages.
+      maxImages={1}
     />
   );
 }

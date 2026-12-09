@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useRef, useState, type DragEvent } from "react";
-import { ErrorBanner, RunButton } from "@/components/studio/ToolChrome";
+import { ErrorBanner, OpeningRun, RunButton } from "@/components/studio/ToolChrome";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import { Check, FileText, Gem, ImagePlus, Loader2, Pencil, Plus, Save, X, type LucideIcon } from "lucide-react";
@@ -50,7 +50,7 @@ export default function BrandStoryPage() {
   // `useSearchParams` suspends, and a kit link arrives as `?kitId=` — without
   // a boundary the whole route falls back to client rendering.
   return (
-    <Suspense fallback={<div className="flex-1 px-8 py-8 text-sm text-muted">Loading…</div>}>
+    <Suspense fallback={<OpeningRun label="Opening…" hint="" />}>
       <BrandStoryWorkspace />
     </Suspense>
   );
@@ -109,13 +109,18 @@ function BrandStoryWorkspace() {
    * alone, because it is already on screen.
    */
   const loadKitId = openKitId ?? resultKitId;
+  /** The reopened kit's id once its lookup has finished, found or not — until then a loader stands in for the page. */
+  const [lookedUp, setLookedUp] = useState<string | null>(null);
+  const opening = Boolean(openKitId) && lookedUp !== openKitId;
 
   useEffect(() => {
     if (!loadKitId) return;
     let cancelled = false;
 
     fetchMarketingKit(loadKitId).then((res) => {
-      if (cancelled || res.status !== "success" || !res.kit) return;
+      if (cancelled) return;
+      if (loadKitId === openKitId) setLookedUp(loadKitId);
+      if (res.status !== "success" || !res.kit) return;
       setKit(res.kit);
       if (loadKitId === openKitId) {
         setAnalysis(res.kit.brandStory?.analysis ?? "");
@@ -161,6 +166,7 @@ function BrandStoryWorkspace() {
   if (!can(user, PERMISSION)) {
     return <ToolAccessNotice tool="Marketing Kit" />;
   }
+  if (opening) return <OpeningRun label="Opening your brand story…" hint="Loading the photos and the narrative" />;
 
   /** One photo of the piece: a new one replaces whatever was there. */
   async function addPhoto(file: File | undefined) {

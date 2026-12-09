@@ -1,7 +1,10 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { ErrorBanner, RunButton } from "@/components/studio/ToolChrome";
+import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { ErrorBanner, OpeningRun, RunButton } from "@/components/studio/ToolChrome";
+import { ReadOnlyChatNotice } from "@/components/studio/ReadOnlyChatNotice";
+import { VideoPlayer } from "@/components/studio/VideoPlayer";
 import Image from "next/image";
 import { Download, Film, Loader2, Maximize2, Plus, X } from "lucide-react";
 import { JobProgressBar } from "@/components/studio/JobProgressBar";
@@ -11,9 +14,12 @@ import { OptionChips } from "@/components/studio/OptionChips";
 import { PromptCard } from "@/components/studio/PromptCard";
 import { InlineDropdown } from "@/components/studio/InlineDropdown";
 import { LibraryPicker } from "@/components/studio/LibraryPicker";
+import { uploadFrame } from "@/components/studio/UploadPrompt";
 import { ToolHeader } from "@/components/studio/ToolHeader";
 import {
+  fetchConversationForTool,
   imageToVideo,
+  type ConversationThread,
   VIDEO_REFERENCE_VIEWS,
   VIDEO_REFERENCE_MODE,
   DEFAULT_VIDEO_DURATION,
@@ -73,6 +79,9 @@ type NamedViewId = (typeof NAMED_VIEWS)[number]["id"];
 
 const EMPTY_SLOTS: Record<NamedViewId, string | null> = { front: null, side: null, back: null, "other-side": null };
 
+/** The size of the smaller copy kept beside a clip, by the clip's own — one step down (backend video/lite.js). */
+const LITE_STEP: Record<string, string> = { "1080p": "720p", "720p": "480p" };
+
 /** The allowed length nearest to what was picked — of a loop, or of a model's clips. */
 function nearestLength(lengths: readonly number[], seconds: number) {
   return lengths.reduce((best, option) => (Math.abs(option - seconds) < Math.abs(best - seconds) ? option : best));
@@ -124,6 +133,8 @@ export default function ImageToVideoPage() {
   const canBrowseLibrary = can(user, LIBRARY_PERMISSION);
   /** The angle whose photo is open full size — a tile is too small to judge a photo by. */
   const [previewSlot, setPreviewSlot] = useState<NamedViewId | null>(null);
+  /** The empty slot a file is being dragged over, lit like every other upload. */
+  const [dropSlot, setDropSlot] = useState<NamedViewId | null>(null);
   /**
    * The run this page is following. State rather than a ref because the
    * progress bar renders from it — a ref write would not re-render, so the
@@ -150,6 +161,25 @@ export default function ImageToVideoPage() {
         : failureMessage(settled, "Could not render that clip")
     );
   });
+
+  /*
+   * Arriving from History (or the queue) with ?conversationId=… shows that clip beside the photos it was
+   * made from. `thread` is null when it could not be loaded, or once "New clip" has put it away.
+   */
+  const resumeId = useSearchParams().get("conversationId");
+  const [reopened, setReopened] = useState<{ id: string; thread: ConversationThread | null } | null>(null);
+  const resuming = Boolean(resumeId) && reopened?.id !== resumeId;
+
+  useEffect(() => {
+    if (!resumeId) return;
+    let cancelled = false;
+    void fetchConversationForTool(resumeId, "image_to_video").then((thread) => {
+      if (!cancelled) setReopened({ id: resumeId, thread });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [resumeId]);
 
   if (!can(user, PERMISSION)) {
     return <ToolAccessNotice tool="Image to Video" />;
@@ -300,6 +330,19 @@ export default function ImageToVideoPage() {
     if (!sizes.includes(resolution)) setResolution(sizes[0]);
   }
 
+  if (resuming) return <OpeningRun label="Opening the clip…" hint="Loading the photos and the video made from them" />;
+  if (reopened?.thread) {
+    return (
+      <ReopenedClip
+        thread={reopened.thread}
+        onReset={() => {
+          reset();
+          setReopened({ id: reopened.id, thread: null });
+        }}
+      />
+    );
+  }
+
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden">
       {status !== "idle" && <ToolHeader onReset={reset} resetLabel="New clip" />}
@@ -332,17 +375,19 @@ export default function ImageToVideoPage() {
                   return (
                     <div
                       key={view.id}
-                      className={cn(
-                        "relative overflow-hidden rounded-lg border transition-colors",
-                        src ? "border-white/10 bg-white/[0.03]" : "border-dashed border-white/[0.12] bg-white/[0.02]"
-                      )}
+                      className={cn("relative overflow-hidden rounded-lg", src ? "border border-white/10 bg-white/[0.03]" : uploadFrame({ dragging: dropSlot === view.id }))}
                     >
                       <button
                         type="button"
                         onClick={() => (canBrowseLibrary ? setLibrarySlot(view.id) : slotInputs.current[view.id]?.click())}
-                        onDragOver={(event) => event.preventDefault()}
+                        onDragOver={(event) => {
+                          event.preventDefault();
+                          setDropSlot(view.id);
+                        }}
+                        onDragLeave={() => setDropSlot(null)}
                         onDrop={(event) => {
                           event.preventDefault();
+                          setDropSlot(null);
                           acceptSlot(view.id, event.dataTransfer.files);
                         }}
                         className="block aspect-square w-full"
@@ -382,8 +427,10 @@ export default function ImageToVideoPage() {
                             >
                               {need.label}
                             </span>
-                            <span className="relative flex items-center gap-1 text-[10px] font-medium leading-tight text-muted">
-                              <Plus size={11} className="text-faint" />
+                            <span className="relative flex items-center gap-1 text-[11px] font-semibold leading-tight text-cream">
+                              <span aria-hidden className="flex h-4 w-4 items-center justify-center rounded-full bg-gold/15 text-gold">
+                                <Plus size={10} />
+                              </span>
                               {view.label}
                             </span>
                             <span className="relative text-[9px] leading-tight text-faint">{view.hint}</span>
@@ -602,30 +649,119 @@ export default function ImageToVideoPage() {
             )}
 
             {videoUrl && (
-              <div className="space-y-2 overflow-hidden rounded-xl border border-white/10 bg-black/40">
-                {/* Controls, not autoplay: this is a deliverable to inspect,
-                    and a loop that starts on its own is the wrong default for
-                    something the user is about to download. */}
-                <video src={videoUrl} controls playsInline loop={loopResult} className="w-full" />
-                <div className="flex justify-end px-3 pb-3">
-                  {/* A button, not `<a download>`. The download attribute is
-                      ignored on a cross-origin url, and the clip is served
-                      from R2 — so the link opened the video in the tab
-                      instead of saving it. downloadImage pulls it through
-                      our own backend, which marks it as an attachment. */}
-                  <button
-                    type="button"
-                    onClick={() => downloadImage(videoUrl, downloadName(videoUrl, "jewellery", "video"))}
-                    className="flex items-center gap-1.5 rounded-lg border border-white/[0.07] px-2.5 py-1.5 text-[11px] font-medium text-muted transition-colors hover:border-white/[0.14] hover:text-cream"
-                  >
-                    <Download size={12} /> Download
-                  </button>
+              <div className="space-y-2">
+                <VideoPlayer src={videoUrl} loop={loopResult} className="aspect-video w-full" />
+                <div className="flex justify-end">
+                  <DownloadClip src={videoUrl} />
                 </div>
               </div>
             )}
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * A button, not `<a download>`. The download attribute is ignored on a cross-origin url, and the clip is
+ * served from R2 — so the link opened the video in the tab instead of saving it. downloadImage pulls it
+ * through our own backend, which marks it as an attachment.
+ */
+function DownloadClip({ src }: { src: string }) {
+  return (
+    <button
+      type="button"
+      onClick={() => downloadImage(src, downloadName(src, "jewellery", "video"))}
+      className="flex shrink-0 items-center gap-1.5 rounded-full bg-cream px-4 py-2 text-[12px] font-semibold text-surface-raised shadow-sm transition-opacity hover:opacity-90"
+    >
+      <Download size={13} /> Download
+    </button>
+  );
+}
+
+/**
+ * A finished clip opened again from History or the queue: the photos it was made from down the left, each
+ * named by its angle, and the clip in a player filling the rest. Nothing to continue — a clip is filmed
+ * again, not edited by asking — so "New clip" starts afresh. On a phone the clip comes first, photos below.
+ */
+function ReopenedClip({ thread, onReset }: { thread: ConversationThread; onReset: () => void }) {
+  const [preview, setPreview] = useState<{ src: string; label: string } | null>(null);
+  const turn = thread.generations[thread.generations.length - 1];
+  const clip = turn.outputAssets[0];
+  const labelOf = (index: number) => turn.video?.viewLabels?.[index] ?? `Photo ${index + 1}`;
+
+  return (
+    <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden">
+      <ToolHeader onReset={onReset} resetLabel="New clip" />
+      {thread.readOnly && <ReadOnlyChatNotice ownerName={thread.ownerName} strip />}
+
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-5 md:px-8 md:py-6">
+        {/* On a wide screen the player takes the height that is left, so the whole clip fits without scrolling. */}
+        <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-4 lg:min-h-0">
+
+          <div className="flex flex-col gap-5 lg:min-h-[420px] lg:flex-1 lg:flex-row lg:gap-6">
+            <section className="flex min-w-0 flex-col gap-3 lg:order-2 lg:flex-1">
+              {clip ? (
+                <VideoPlayer
+                  src={clip.url}
+                  liteSrc={clip.liteUrl}
+                  qualities={turn.quality && LITE_STEP[turn.quality] ? { high: turn.quality, low: LITE_STEP[turn.quality] } : undefined}
+                  poster={clip.thumbnailUrl || undefined}
+                  loop={turn.video?.turntable}
+                  title={turn.video?.turntable ? "Studio 360°" : "Clip"}
+                  subtitle={[turn.model, turn.quality].filter(Boolean).join(" · ")}
+                  onDownload={(copy) => {
+                    const url = copy === "low" && clip.liteUrl ? clip.liteUrl : clip.url;
+                    void downloadImage(url, downloadName(url, "jewellery", "video"));
+                  }}
+                  className="aspect-video w-full shadow-[0_18px_40px_-24px_rgba(0,0,0,0.6)] lg:aspect-auto lg:min-h-0 lg:flex-1"
+                />
+              ) : (
+                <p className="text-[11px] text-faint">This run has no clip to show.</p>
+              )}
+              {turn.userPrompt && (
+                <p className="text-[11px] leading-relaxed text-faint">
+                  <span className="font-semibold text-muted">Direction: </span>
+                  {turn.userPrompt}
+                </p>
+              )}
+            </section>
+
+            <aside className="thin-scrollbar shrink-0 lg:order-1 lg:w-32 lg:overflow-y-auto lg:pr-1">
+              <div className="mb-2 flex items-baseline justify-between gap-2">
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-cream">Photos used</h2>
+                <span className="text-[10px] text-faint">{turn.inputAssets.length}</span>
+              </div>
+              <ul className="grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-1 lg:gap-2.5">
+                {turn.inputAssets.map((photo, index) => (
+                  <li key={photo.url}>
+                    <button
+                      type="button"
+                      onClick={() => setPreview({ src: photo.url, label: labelOf(index) })}
+                      aria-label={`${labelOf(index)} photo — open full size`}
+                      className="block w-full overflow-hidden rounded-lg border border-white/10 bg-surface-raised transition-colors hover:border-gold/60"
+                    >
+                      <span className="relative block aspect-square w-full">
+                        <Image src={photo.thumbnailUrl || photo.url} alt="" fill sizes="(min-width: 1024px) 128px, 25vw" className="object-contain p-1" />
+                      </span>
+                      <span className="block truncate border-t border-white/10 px-2 py-1.5 text-center text-[11px] font-semibold text-cream">
+                        {labelOf(index)}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </aside>
+          </div>
+        </div>
+      </div>
+
+      <Lightbox
+        src={preview?.src ?? null}
+        onClose={() => setPreview(null)}
+        info={preview && <span className="text-sm font-semibold text-white">{preview.label}</span>}
+      />
     </div>
   );
 }

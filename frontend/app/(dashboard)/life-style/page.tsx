@@ -188,12 +188,16 @@ export default function LifeStylePage() {
       <div className="flex-1 overflow-y-auto px-4 py-6 md:px-8 md:py-8">
         <div className="grid w-full items-start gap-6 lg:grid-cols-[65fr_35fr] lg:gap-8">
           <div className="space-y-7">
-            <section className="space-y-3">
-              <div className="flex items-center gap-2">
-                <Users size={14} className="text-faint" />
-                <h2 className="text-xs font-semibold uppercase tracking-wider text-cream">Who wears it</h2>
-              </div>
-              <ModelLibrary library={library} />
+            <section>
+              <ModelLibrary
+                library={library}
+                heading={
+                  <div className="flex items-center gap-2">
+                    <Users size={14} className="text-faint" />
+                    <h2 className="text-xs font-semibold uppercase tracking-wider text-cream">Who wears it</h2>
+                  </div>
+                }
+              />
             </section>
 
             <PlacementPicker

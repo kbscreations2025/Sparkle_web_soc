@@ -147,15 +147,14 @@ function buildPrompt({
  * `{ mimeType, base64 }` by the route, so the worker never re-parses a data URI.
  */
 async function runCleaningJob({ job, data, setProgress, withProgress }) {
-  const { image, references = [], requestedModel, isRefinement, instruction, customPrompt, variant, extraNotes } = data;
+  const { image, references = [], requestedModel, requestedQuality, isRefinement, instruction, customPrompt, variant, extraNotes } = data;
 
   const { dbUser, tenant } = await loadJobActor(job);
 
-  // Deliberately no requested quality: cleaning is the one tool with no size
-  // picker. A retouched photograph is the deliverable here, not a preview, so
-  // it always runs at the model's best — 4K on the models that offer it —
-  // whatever a client might try to send.
-  const { provider, model, quality, modelLabel } = resolveProviderModel(requestedModel);
+  // The size the person picked, when the page offers a picker. Left out (the
+  // other cleaning pages, jobs queued before this) it runs at the model's best,
+  // 4K where offered: qualityFor falls back to that for anything it doesn't know.
+  const { provider, model, quality, modelLabel } = resolveProviderModel(requestedModel, requestedQuality);
 
   const swatch = usesGoldSwatch({ isRefinement, customPrompt, variant });
   const basePrompt = buildPrompt({

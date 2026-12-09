@@ -146,6 +146,8 @@ router.post("/", async (req, res) => {
   const {
     image,
     model: requestedModel,
+    // Optional: absent, or not one the model offers, runs at the model's best (qualityFor decides).
+    quality: requestedQuality,
     customPrompt,
     refineImage,
     instruction,
@@ -201,7 +203,7 @@ router.post("/", async (req, res) => {
 
   // Resolved here as well as in the handler: the handler needs it to run, and
   // this copy is what the queue panel shows while the job is still waiting.
-  const { provider, model, modelLabel, quality } = resolveProviderModel(runModel);
+  const { provider, model, modelLabel, quality } = resolveProviderModel(runModel, requestedQuality);
 
   return queueGeneration(req, res, {
     type: CLEANING_JOB,
@@ -228,6 +230,7 @@ router.post("/", async (req, res) => {
       image: parsed,
       references: parsedReferences,
       requestedModel: runModel,
+      requestedQuality,
       isRefinement,
       instruction,
       // The image to refine carries the user's marks — see jobs/cleaning.js.

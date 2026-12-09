@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ErrorBanner } from "./ToolChrome";
+import { ErrorBanner, OpeningRun } from "./ToolChrome";
 import { useSearchParams } from "next/navigation";
 import Image from "next/image";
 import { Loader2, PenLine, Sparkles, Wand2 } from "lucide-react";
@@ -120,7 +120,7 @@ function designNoFromFileName(item: CleaningUpload): string | null {
   return stem.slice(0, DESIGN_NO_MAX);
 }
 
-type ModelOption = { id: string; label: string; quality: string; description: string; badge?: string };
+type ModelOption = { id: string; label: string; quality: string; qualities?: readonly string[]; description: string; badge?: string };
 
 /**
  * The changes asked for on almost every photo, filled into the "Changes" box
@@ -166,6 +166,10 @@ export function CleaningWorkspace<TModel extends string>({
     flagged: { item: CleaningUpload; inBatch: string | null; earlier: CleaningDuplicate | null }[];
   } | null>(null);
   const [model, setModel] = useState<TModel>(defaultModel);
+  /** The size picked for this model; null runs at its best (the first it offers). A new model clears it. */
+  const [pickedQuality, setPickedQuality] = useState<string | null>(null);
+  const sizes = modelOptions.find((option) => option.id === model)?.qualities ?? [];
+  const quality = pickedQuality && sizes.includes(pickedQuality) ? pickedQuality : undefined;
   const [useCustomPrompt, setUseCustomPrompt] = useState(false);
   const [customPrompt, setCustomPrompt] = useState("");
   /**
@@ -226,6 +230,9 @@ export function CleaningWorkspace<TModel extends string>({
    * conversation actually changes.
    */
   const resumeConversationId = searchParams.get("conversationId");
+  /** The chat asked for in the url that has finished loading (or failed to). Until then a loader shows, not a flash of the empty page. */
+  const [resumedId, setResumedId] = useState<string | null>(null);
+  const resuming = Boolean(resumeConversationId) && resumedId !== resumeConversationId;
 
   useEffect(() => {
     const conversationId = resumeConversationId;
@@ -234,7 +241,10 @@ export function CleaningWorkspace<TModel extends string>({
     let cancelled = false;
     (async () => {
       const thread = await fetchConversationForTool(conversationId, "cleaning");
-      if (cancelled || !thread) return;
+      if (cancelled) return;
+      // Loaded, or failed to: either way the loader steps aside (a failure leaves the empty page, as before).
+      setResumedId(conversationId);
+      if (!thread) return;
       const { generations } = thread;
       const readOnly = thread.readOnly ? { ownerName: thread.ownerName } : undefined;
 
@@ -533,6 +543,7 @@ export function CleaningWorkspace<TModel extends string>({
         const result = await cleanImage({
           image: item.dataUrl,
           model,
+          ...(quality ? { quality } : {}),
           // So the queue rail can show this photo rather than a bare spinner.
           preview: await makeThumbnail(item.dataUrl),
           // Stored with the upload, so the next time this photo is dropped
@@ -642,6 +653,7 @@ export function CleaningWorkspace<TModel extends string>({
         refineImage: editable,
         instruction,
         model,
+        ...(quality ? { quality } : {}),
         referenceImages: refsThisTurn,
         annotated: Boolean(annotatedPhoto),
         conversationId: job.conversationId,
@@ -720,7 +732,10 @@ export function CleaningWorkspace<TModel extends string>({
 
       <ErrorBanner message={error} />
 
-      {!showResults ? (
+      {resuming ? (
+        // A chat opened from History (or the queue) is on its way.
+        <OpeningRun hint="Loading the photo and every change made to it" />
+      ) : !showResults ? (
         <div className="flex-1 overflow-y-auto px-4 py-6 md:px-8 md:py-8">
           <div className="mx-auto max-w-6xl space-y-6">
             <UploadZone
@@ -772,7 +787,20 @@ export function CleaningWorkspace<TModel extends string>({
                     : "Small changes on top of the default — e.g. “soft shadow under the ring”, “make the diamonds brighter”, “rose gold metal”…"
                 }
                 onPasteImage={running ? undefined : (file) => handleAdd([file])}
-                footerEnd={<InlineModelSelect models={modelOptions} value={model} onChange={setModel} showQuality align="right" />}
+                footerEnd={
+                  <InlineModelSelect
+                    models={modelOptions}
+                    value={model}
+                    onChange={(next) => {
+                      setModel(next);
+                      setPickedQuality(null);
+                    }}
+                    showQuality
+                    quality={quality}
+                    onQualityChange={setPickedQuality}
+                    align="right"
+                  />
+                }
               />
 
               <p className="text-[11px] text-faint">

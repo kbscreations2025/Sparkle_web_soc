@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, ty
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowUp, CalendarClock, Download, FileDown, FileSpreadsheet, FileText, ImageIcon, LayoutTemplate, Loader2, MessageSquare, PenLine, Presentation as PresentationIcon, RotateCcw, Sparkles, Upload, X } from "lucide-react";
-import { ErrorBanner, RunButton } from "@/components/studio/ToolChrome";
+import { ErrorBanner, OpeningRun, RunButton } from "@/components/studio/ToolChrome";
 import { Chip } from "@/components/studio/OptionChips";
 import { DeckEditor } from "@/components/studio/deck-editor/DeckEditor";
 import { PrintDeck } from "@/components/studio/deck-editor/PrintDeck";
@@ -855,8 +855,8 @@ export function PresentationWorkspace() {
         <ErrorBanner message={error} />
 
         {loadingKit ? (
-          <div className="flex justify-center py-20">
-            <Loader2 size={18} className="animate-spin text-faint" />
+          <div className="flex min-h-[60vh] flex-col">
+            <OpeningRun label="Opening your presentation…" hint="Loading the slides" />
           </div>
         ) : (
           <>

@@ -10,7 +10,7 @@ import { ModelLibrary } from "@/components/studio/ModelLibrary";
 import { AspectChips } from "@/components/studio/AspectChips";
 import { OptionChips } from "@/components/studio/OptionChips";
 import { PromptCard } from "@/components/studio/PromptCard";
-import { ErrorBanner, RunButton } from "@/components/studio/ToolChrome";
+import { ErrorBanner, OpeningRun, RunButton } from "@/components/studio/ToolChrome";
 import { UploadZone, type UploadItem } from "@/components/studio/UploadZone";
 import { ImagePreviewLayer, type PreviewImage } from "@/components/studio/ImagePreviewLayer";
 import {
@@ -52,7 +52,7 @@ const HINTS = [
 export default function CampaignKitPage() {
   // `useSearchParams` suspends, and a kit link arrives as `?kitId=`.
   return (
-    <Suspense fallback={<div className="flex-1 px-8 py-8 text-sm text-muted">Loading…</div>}>
+    <Suspense fallback={<OpeningRun label="Opening…" hint="" />}>
       <CampaignKitWorkspace />
     </Suspense>
   );
@@ -62,7 +62,7 @@ function CampaignKitWorkspace() {
   const { user } = useAuth();
 
   /** A saved deck being reopened from the kits rail, rather than a new run. */
-  const openKit = useReopenedCampaignKit();
+  const { kit: openKit, loading: openingKit } = useReopenedCampaignKit();
 
   const library = useModelLibrary();
   const [jewelry, setJewelry] = useState<UploadItem[]>([]);
@@ -128,6 +128,8 @@ function CampaignKitWorkspace() {
     );
   }
 
+  if (openingKit) return <OpeningRun label="Opening your campaign kit…" hint="Loading the shots and their captions" />;
+
   // A reopened deck wins over the builder: arriving with ?kitId= means
   // looking at what was made, not starting something new.
   if (openKit) {
@@ -169,17 +171,21 @@ function CampaignKitWorkspace() {
             on the right, so the two tools are laid out alike. */}
         <div className="grid w-full items-start gap-6 lg:grid-cols-[65fr_35fr] lg:gap-8">
           <div className="space-y-7">
-            <section className="space-y-3">
-              <div className="flex items-center gap-2">
-                <Users size={14} className="text-faint" />
-                <h2 className="text-xs font-semibold uppercase tracking-wider text-cream">
-                  Who wears it{" "}
-                  <span className="font-normal normal-case tracking-normal text-faint">
-                    — for the two lifestyle shots
-                  </span>
-                </h2>
-              </div>
-              <ModelLibrary library={library} />
+            <section>
+              <ModelLibrary
+                library={library}
+                heading={
+                  <div className="flex items-center gap-2">
+                    <Users size={14} className="text-faint" />
+                    <h2 className="text-xs font-semibold uppercase tracking-wider text-cream">
+                      Who wears it{" "}
+                      <span className="font-normal normal-case tracking-normal text-faint">
+                        — for the two lifestyle shots
+                      </span>
+                    </h2>
+                  </div>
+                }
+              />
             </section>
 
             <OptionChips label="Pose · lifestyle shots" options={POSE_OPTIONS} value={pose} onChange={setPose} />

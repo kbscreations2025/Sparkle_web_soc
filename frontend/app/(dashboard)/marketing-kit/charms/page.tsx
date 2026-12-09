@@ -8,7 +8,7 @@ import { InlineModelSelect } from "@/components/studio/InlineModelSelect";
 import { AspectChips } from "@/components/studio/AspectChips";
 import { OptionChips } from "@/components/studio/OptionChips";
 import { PromptCard } from "@/components/studio/PromptCard";
-import { ErrorBanner, RunButton } from "@/components/studio/ToolChrome";
+import { ErrorBanner, OpeningRun, RunButton } from "@/components/studio/ToolChrome";
 import { UploadZone, type UploadItem } from "@/components/studio/UploadZone";
 import { ImagePreviewLayer, type PreviewImage } from "@/components/studio/ImagePreviewLayer";
 import { ToolAccessNotice } from "@/components/studio/ToolAccessNotice";
@@ -55,7 +55,7 @@ const BRIEF_IDEAS = [
  */
 export default function CharmShotsPage() {
   return (
-    <Suspense fallback={<div className="flex-1 px-8 py-8 text-sm text-muted">Loading…</div>}>
+    <Suspense fallback={<OpeningRun label="Opening…" hint="" />}>
       <CharmShotsWorkspace />
     </Suspense>
   );
@@ -130,7 +130,7 @@ function CharmShotsWorkspace() {
 
   // A `?kitId=` link, while its run's chat is being looked up.
   if (kitLink.resolving) {
-    return <div className="flex-1 px-8 py-8 text-sm text-muted">Opening your charm shots…</div>;
+    return <OpeningRun label="Opening your charm shots…" hint="Loading the photos and every change made to them" />;
   }
 
   if (workspace.status !== "idle") {
