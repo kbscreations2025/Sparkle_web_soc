@@ -177,6 +177,18 @@ async function record(entry) {
 }
 
 /**
+ * Whether a hold was already closed, settled or refunded. A hold closes once:
+ * its settle and its refund have different keys, so the unique index alone
+ * let a refund and a settle both release it — 77 runs, Oct–Dec 2026.
+ *
+ * shortcut: check-then-insert, so a settle and a refund in the same instant
+ * could still both pass; give both one shared key if that is ever seen.
+ */
+async function closedAlready(key) {
+  return Boolean(await CreditLedger.exists({ idempotencyKey: { $in: [`settle:${key}`, `refund:${key}`] } }));
+}
+
+/**
  * Freezes the cost of a run before it is queued.
  *
  * @throws {InsufficientCreditsError} when the account cannot cover it — the
@@ -195,6 +207,8 @@ async function holdForRun({ tenantId, userId, userName, tool, priced, jobHint })
   const updated = await CreditAccount.hold(account._id, priced.cost);
   if (!updated) throw new InsufficientCreditsError(priced.cost, account.available);
 
+  // The account has already moved. A hold with no ledger entry and no job is
+  // one nothing could ever find to release, so a failed write gives it back.
   await record({
     tenantId,
     accountId: account._id,
@@ -217,6 +231,9 @@ async function holdForRun({ tenantId, userId, userName, tool, priced, jobHint })
     // made unique by the account and the clock, and rewritten with the real
     // job id by `attachJob` once the queue has accepted it.
     idempotencyKey: `hold:${account._id}:${jobHint}`,
+  }).catch(async (err) => {
+    await CreditAccount.release(account._id, priced.cost);
+    throw err;
   });
 
   return { accountId: account._id, ...priced, held: priced.cost };
@@ -236,6 +253,7 @@ async function attachJob(jobHint, accountId, jobId) {
  */
 async function settleRun({ credits, jobId, generationId, deliveredUnits }) {
   if (!credits?.held) return null;
+  if (await closedAlready(jobId || credits.jobHint)) return null;
 
   const actual = Math.min(credits.held, Math.max(0, Math.round(deliveredUnits ?? credits.units)) * credits.unitPrice);
 
@@ -277,6 +295,7 @@ async function settleRun({ credits, jobId, generationId, deliveredUnits }) {
  */
 async function refundRun({ credits, jobId, reason }) {
   if (!credits?.held) return null;
+  if (await closedAlready(jobId || credits.jobHint)) return null;
 
   const { duplicate } = await record({
     tenantId: credits.tenantId,

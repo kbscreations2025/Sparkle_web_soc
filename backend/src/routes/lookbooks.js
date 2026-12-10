@@ -4,6 +4,7 @@ const { DesignError } = require("../services/lookbookDesign");
 const lookbooks = require("../services/lookbooks");
 const analytics = require("../services/lookbookAnalytics");
 const { hasPermission } = require("../permissions");
+const { logRequestAudit } = require("../auditLog");
 const templates = require("../services/lookbookTemplates");
 
 /**
@@ -72,6 +73,14 @@ router.get(
     const summary = await analytics.summarize({ dbUser: req.dbUser, id: req.params.id, days: Number(req.query.days), timeZone: req.query.tz });
     if (!summary) return res.status(404).json({ status: "error", code: "not_found", message: "That lookbook could not be found" });
     res.json({ status: "success", analytics: summary });
+  })
+);
+
+/** A colleague's page, read-only, drafts included — the Team view's preview. */
+router.get(
+  "/:id/preview",
+  run(async (req, res) => {
+    res.json({ status: "success", lookbook: await lookbooks.previewLookbook({ dbUser: req.dbUser, id: req.params.id }) });
   })
 );
 
@@ -166,7 +175,20 @@ router.post(
 router.post(
   "/:id/unpublish",
   run(async (req, res) => {
-    res.json({ status: "success", lookbook: await lookbooks.unpublishLookbook({ dbUser: req.dbUser, id: req.params.id }) });
+    const lookbook = await lookbooks.unpublishLookbook({ dbUser: req.dbUser, id: req.params.id });
+    // An admin taking down a colleague's page is worth a row; unpublishing your own is just using the app.
+    if (!lookbook.mine) {
+      logRequestAudit(req, {
+        tenantId: req.dbUser.tenantId,
+        action: "lookbook.unpublished",
+        status: "success",
+        targetType: "lookbook",
+        targetId: lookbook.id,
+        message: `unpublished ${lookbook.ownerName || "a colleague"}'s lookbook "${lookbook.title}" (/l/${lookbook.slug})`,
+        metadata: { slug: lookbook.slug, owner: lookbook.ownerName },
+      });
+    }
+    res.json({ status: "success", lookbook });
   })
 );
 

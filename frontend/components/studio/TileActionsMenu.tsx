@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { Loader2, MoreVertical, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export type TileMenuAction = {
-  icon: LucideIcon;
+  /** A Lucide icon, or a brand mark drawn the same way (WhatsApp). */
+  icon: LucideIcon | ComponentType<{ size?: number; className?: string }>;
   label: string;
   onSelect: () => void;
   /** Destructive — drawn in the error colour. */

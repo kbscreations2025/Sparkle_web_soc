@@ -38,6 +38,9 @@ const AUDIT_ACTIONS = [
   // Someone opening a colleague's chat read-only (org.conversations.read).
   // Their own chats are not logged — that is just using the app.
   "conversation.viewed",
+  // ── live lookbooks ──
+  // An admin taking down a colleague's public page. Unpublishing your own is not logged.
+  "lookbook.unpublished",
   // ── background jobs ──
   "job.queued",
   "job.cancelled",
@@ -73,6 +76,7 @@ const TARGET_TYPES = [
   // is the only record that the paid call happened.
   "lifestyleModel",
   "marketingKit",
+  "lookbook",
   "credit_account",
   "creditPricingRule",
 ];

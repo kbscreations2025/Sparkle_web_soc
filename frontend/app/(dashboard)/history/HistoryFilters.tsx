@@ -384,11 +384,16 @@ export function HistorySearch({
   busy = false,
   compact = false,
   fullWidth = false,
+  placeholder = "Search design no. or prompt…",
+  label = "Search by design number or prompt words",
 }: {
   value: string;
   onChange: (next: string) => void;
   busy?: boolean;
   compact?: boolean;
+  /** For a page searching something else (Live Lookbook's titles). */
+  placeholder?: string;
+  label?: string;
   /**
    * The phone's form: a bar across the screen, floating over the results
    * rather than a pill in the header. Frosted, so the grid shows through as
@@ -418,7 +423,7 @@ export function HistorySearch({
 
   return (
     <div
-      title="Search by design number, or by words from the prompt"
+      title={label}
       className={cn(
         "flex items-center gap-2 rounded-full border pl-3 pr-2 transition-colors focus-within:border-gold/40",
         value ? "border-gold/30" : "border-white/10 hover:border-white/20",
@@ -441,8 +446,8 @@ export function HistorySearch({
           if (event.key === "Escape") clear();
         }}
         maxLength={100}
-        placeholder="Search design no. or prompt…"
-        aria-label="Search by design number or prompt words"
+        placeholder={placeholder}
+        aria-label={label}
         className={cn(
           "min-w-0 bg-transparent text-cream outline-none placeholder:text-faint [&::-webkit-search-cancel-button]:hidden",
           fullWidth ? "flex-1 text-base" : compact ? "w-44 text-[13px]" : "w-56 text-[13px]"

@@ -124,6 +124,8 @@ export function AnnotationOverlay({
 
   const [textAt, setTextAt] = useState<{ x: number; y: number } | null>(null);
   const [textValue, setTextValue] = useState("");
+  /** Confirm was pressed on an untouched sheet: a blank page is not a sketch worth paying to render. */
+  const [nothingDrawn, setNothingDrawn] = useState(false);
 
   const selected = shapes.find((shape) => shape.id === selectedId) ?? null;
 
@@ -555,6 +557,7 @@ export function AnnotationOverlay({
     const canvas = canvasRef.current;
     const image = imageRef.current;
     if (!canvas || !image) return;
+    if (shapes.length === 0 && !hasMarks()) return setNothingDrawn(true);
 
     const merged = document.createElement("canvas");
     merged.width = canvas.width;
@@ -611,6 +614,7 @@ export function AnnotationOverlay({
               // The first mark folds the toolbar away so it stops covering
               // the piece; the tool icon left behind brings it back.
               setToolbarOpen(false);
+              setNothingDrawn(false);
               handlePointerDown(event);
             }}
             onPointerMove={handlePointerMove}
@@ -639,6 +643,15 @@ export function AnnotationOverlay({
               }}
               className="absolute w-40 rounded-md border border-white/25 bg-black/70 px-1.5 py-1 text-[12px] text-white outline-none"
             />
+          )}
+
+          {nothingDrawn && (
+            <p
+              role="alert"
+              className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-lg border border-white/10 bg-black/75 px-3 py-2 text-[12px] text-white/85"
+            >
+              Draw something first
+            </p>
           )}
         </div>
       )}

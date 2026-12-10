@@ -4,6 +4,7 @@ const { requireAuth } = require("../middleware/auth");
 const { getQueueForType, toPublicJob } = require("../queue");
 const { logRequestAudit } = require("../auditLog");
 const Job = require("../models/job");
+const credit = require("../services/credits");
 
 const router = express.Router();
 
@@ -110,6 +111,21 @@ router.delete("/:id", async (req, res) => {
 
   job.status = "cancelled";
   job.finishedAt = new Date();
+  // Returned now, not at the next worker restart: until then the credits sat
+  // "held for runs in progress" with nothing running.
+  if (job.credits?.held > 0 && !job.credits.settled) {
+    try {
+      await credit.refundRun({
+        credits: { ...job.credits.toObject(), tenantId: job.tenantId, userId: job.userId, tool: job.tool },
+        jobId: job._id,
+        reason: "cancelled before it started",
+      });
+      job.credits.settled = true;
+    } catch (err) {
+      // Left open; the reaper refunds a cancelled job's hold at the next start.
+      console.error(`[jobs] could not refund cancelled ${job._id}:`, err.message);
+    }
+  }
   await job.save();
 
   logRequestAudit(req, {

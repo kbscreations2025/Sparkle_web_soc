@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { acquireSocket, releaseSocket } from "@/lib/socket";
@@ -79,19 +79,27 @@ function modelLabelFor(model?: string | null) {
   return MODEL_LABELS[model] || model;
 }
 
-/** Whether the viewport is at least `px` wide — tracked live, so a rotated tablet or a resized window reacts immediately. */
+/**
+ * Whether the viewport is at least `px` wide — tracked live, so a rotated
+ * tablet or a resized window reacts immediately.
+ *
+ * Read while rendering, not in an effect after it: starting from `false`
+ * drew the phone layout first on every screen, so laptops and tablets
+ * flashed the floating search bar over the grid on the way in. The server
+ * still renders the phone layout (it has no screen to measure); the classes
+ * on that layout keep its floating bar to phones.
+ */
 function useMinWidth(px: number) {
-  const [matches, setMatches] = useState(false);
-
-  useEffect(() => {
-    const query = window.matchMedia(`(min-width: ${px}px)`);
-    const update = () => setMatches(query.matches);
-    update();
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
-  }, [px]);
-
-  return matches;
+  const query = `(min-width: ${px}px)`;
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      const list = window.matchMedia(query);
+      list.addEventListener("change", onChange);
+      return () => list.removeEventListener("change", onChange);
+    },
+    [query]
+  );
+  return useSyncExternalStore(subscribe, () => window.matchMedia(query).matches, () => false);
 }
 
 /**
@@ -1228,7 +1236,7 @@ export default function HistoryPage() {
    * (see below), where it is in reach without opening a menu.
    */
   const renderPhoneFilters = () => (
-    <div className="flex min-w-0 flex-1 items-center justify-between gap-1.5">
+    <div className="flex min-w-0 flex-1 items-center justify-between gap-1.5 md:hidden">
       <div className="flex items-center gap-1.5">
         {renderViewTabs(true)}
         <MoreFilters activeCount={moreActiveCount}>{renderSecondaryFilters(false)}</MoreFilters>
@@ -1399,7 +1407,8 @@ export default function HistoryPage() {
             through. Always one tap away. Wider screens keep it at the end of
             the header's filter row. */}
         {phoneSearch && (
-          <div className="pointer-events-none absolute inset-x-0 top-0 z-20 px-3 pt-2">
+          // `md:hidden` too: the server's first paint takes the phone layout on every screen.
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-20 px-3 pt-2 md:hidden">
             <div className="pointer-events-auto">{renderSearch(false, true)}</div>
           </div>
         )}
@@ -1410,7 +1419,8 @@ export default function HistoryPage() {
             onClick={() => showPending(true)}
             className={cn(
               // Under the phone's floating search bar, not on top of it.
-              phoneSearch ? "top-14" : "top-3",
+              "top-3",
+              phoneSearch && "max-md:top-14",
               "absolute left-1/2 z-20 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-gold/30 bg-surface-raised px-3 py-1.5 text-[11px] font-medium text-gold shadow-lg transition-colors hover:bg-gold/10"
             )}
           >
@@ -1423,7 +1433,7 @@ export default function HistoryPage() {
           // Room for the floating search bar above the first row; the grid
           // still scrolls up underneath it. From `md`, room below the last
           // row too, so it can scroll clear of the size slider.
-          className={cn("thin-scrollbar min-h-0 flex-1 overflow-y-auto p-3 pb-14 lg:p-4 lg:pb-14", phoneSearch && "pt-14")}
+          className={cn("thin-scrollbar min-h-0 flex-1 overflow-y-auto p-3 pb-14 lg:p-4 lg:pb-14", phoneSearch && "max-md:pt-14")}
         >
           {/* A misspelt word was searched as the word the library uses — said
               plainly, with a way back to exactly what was typed. */}

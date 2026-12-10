@@ -186,6 +186,14 @@ async function findOwn(dbUser, id) {
   return doc;
 }
 
+/** A lookbook in this person's reach — the Team list's reach (`reachFilter`), so a colleague's needs "result.read.others". */
+async function findReadable(dbUser, id) {
+  if (!mongoose.Types.ObjectId.isValid(id)) throw notFound();
+  const doc = await Lookbook.findOne({ ...reachFilter(dbUser, true), _id: id });
+  if (!doc) throw notFound();
+  return doc;
+}
+
 const cleanTitle = (value, fallback = "Untitled lookbook") =>
   (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, 200) : "") || fallback;
 
@@ -208,6 +216,12 @@ async function listLookbooks({ dbUser, team = false }) {
 
 async function getLookbook({ dbUser, id }) {
   return toOwnerLookbook(await findOwn(dbUser, id));
+}
+
+/** Read-only: a colleague's working copy, drafts included, for the Team view's preview. Never opens the builder. */
+async function previewLookbook({ dbUser, id }) {
+  const doc = await findReadable(dbUser, id);
+  return { ...toSummary(doc, dbUser), design: doc.design };
 }
 
 /** A new lookbook, usually straight from a template, with a link name taken from its title. */
@@ -316,13 +330,20 @@ async function publishLookbook({ dbUser, id }) {
   return toOwnerLookbook(doc);
 }
 
-/** Takes the page down. The link answers "not available" from now on; the work stays. */
+/**
+ * Takes the page down. The link answers "not available" from now on; the work stays.
+ * Its owner may, and so may an organization admin, for a colleague's page in their reach.
+ */
 async function unpublishLookbook({ dbUser, id }) {
-  const doc = await findOwn(dbUser, id);
+  const doc = await findOwn(dbUser, id).catch((err) => {
+    if (dbUser.role !== "admin") throw err;
+    return findReadable(dbUser, id);
+  });
   doc.status = "draft";
   doc.published = null;
   await doc.save();
-  return toOwnerLookbook(doc);
+  // `mine` for this viewer: the list merges this over the tile, and a colleague's must stay view-only.
+  return { ...(await toOwnerLookbook(doc)), mine: sameId(doc.userId, dbUser._id) };
 }
 
 async function duplicateLookbook({ dbUser, id }) {
@@ -566,6 +587,7 @@ module.exports = {
   checkSlug,
   listLookbooks,
   getLookbook,
+  previewLookbook,
   createLookbook,
   saveLookbook,
   renameSlug,

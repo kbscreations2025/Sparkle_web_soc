@@ -2801,6 +2801,11 @@ export function deleteLookbookTemplate(id: string) {
   return apiRequest<{ deleted?: boolean }>(`/api/lookbooks/templates/${id}`, { method: "DELETE" });
 }
 
+/** A colleague's lookbook, read-only and drafts included, for the Team view's preview. */
+export function fetchLookbookPreview(id: string) {
+  return apiRequest<{ lookbook?: LookbookSummary & { design: unknown } }>(`/api/lookbooks/${id}/preview`);
+}
+
 export function fetchLookbook(id: string) {
   return apiRequest<{ lookbook?: Lookbook }>(`/api/lookbooks/${id}`);
 }

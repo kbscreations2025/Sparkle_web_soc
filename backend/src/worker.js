@@ -329,10 +329,13 @@ async function processJob(bullJob) {
  * friendlier than making `npm run dev` mean two terminals.
  */
 function startWorker() {
-  // Before consuming: end whatever the previous worker left mid-run and
-  // return its credits. Once, here only — a crashed worker is what leaves
-  // credits frozen, and this is the process that comes back up.
-  closeInterruptedJobs().catch((err) => console.error("[credits] startup cleanup failed:", err.message));
+  // End whatever runs were left unfinished and return their credits: before
+  // consuming, then every half hour, so a hold a dead run left open comes
+  // back within hours rather than waiting for the next deploy.
+  const cleanup = () => closeInterruptedJobs().catch((err) => console.error("[credits] cleanup failed:", err.message));
+  cleanup();
+  const cleanupTimer = setInterval(cleanup, 30 * 60 * 1000);
+  cleanupTimer.unref?.();
 
   // One consumer per lane (see jobs/lanes.js). They share this process and
   // this handler — the lanes exist to keep slow work from occupying the
@@ -346,6 +349,7 @@ function startWorker() {
   return {
     /** Closes every lane, so callers can keep treating this as one worker. */
     close: () => {
+      clearInterval(cleanupTimer);
       stopDailyResets();
       return Promise.all(workers.map((worker) => worker.close()));
     },

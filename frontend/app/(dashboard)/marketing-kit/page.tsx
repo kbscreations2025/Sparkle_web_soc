@@ -86,11 +86,12 @@ export default function MarketingKitPage() {
 
   return (
     <div className="flex-1 overflow-y-auto px-4 py-6 md:px-8 md:py-8">
-      <div className="mx-auto max-w-4xl space-y-8">
+      <div className="space-y-8">
         {GROUPS.map((group) => (
           <section key={group.title} className="space-y-3">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">{group.title}</h2>
-            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {/* The full width: each group of four on one row from a laptop up. */}
+            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {SURFACES.filter((surface) => group.ids.includes(surface.id)).map(({ id, label, tagline, href, Icon }) => (
                 <li key={id}>
                   <Link

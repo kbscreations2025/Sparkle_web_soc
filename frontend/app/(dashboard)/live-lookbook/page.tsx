@@ -1,18 +1,24 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
-import { BarChart3, Check, Copy, ExternalLink, Globe, LayoutTemplate, MoreHorizontal, Pencil, Plus, Sparkles, Trash2, Undo2, UserRound, Users } from "lucide-react";
-import { MemberFilter } from "../history/HistoryFilters";
+import { useRouter } from "next/navigation";
+import { BarChart3, Copy, ExternalLink, Eye, Globe, LayoutTemplate, Link2, Pencil, Plus, Sparkles, Trash2, Undo2, UserRound, Users, X } from "lucide-react";
+import { HistorySearch, MemberFilter } from "../history/HistoryFilters";
+import { Breadcrumbs } from "@/components/nav/Breadcrumbs";
 import { BLANK_START, CreateLookbookDialog, type LookbookStart } from "@/components/lookbook/CreateLookbookDialog";
+import { LookbookRenderer } from "@/components/lookbook/LookbookRenderer";
 import { SaveAsTemplateDialog, TemplateTile } from "@/components/lookbook/TemplateTile";
 import { WhatsAppIcon } from "@/components/lookbook/WhatsAppIcon";
 import { ConfirmDialog } from "@/components/studio/ConfirmDialog";
+import { TILE_PILL, TILE_PILL_BUTTON, TileActionsMenu } from "@/components/studio/TileActionsMenu";
 import { ToolAccessNotice } from "@/components/studio/ToolAccessNotice";
 import {
   deleteLookbook,
   deleteLookbookTemplate,
   duplicateLookbook,
+  fetchLookbookPreview,
   listLookbooks,
   listLookbookTemplates,
   publishLookbook,
@@ -22,13 +28,29 @@ import {
 } from "@/lib/api";
 import { normalizeDesign } from "@/lib/lookbook/defaults";
 import { whatsappShareHref } from "@/lib/lookbook/media";
+import type { LookbookDesign } from "@/lib/lookbook/types";
 import { useAuth } from "@/lib/auth-context";
 import { LOOKBOOK_PERMISSION } from "@/lib/lookbook/access";
 import { publicUrl } from "@/lib/lookbook/slug";
 import { can } from "@/lib/permissions";
-import { useDismissable } from "@/lib/useEscapeKey";
+import { usePageActions, usePageToolbar } from "@/lib/page-toolbar-context";
+import { useEscapeKey } from "@/lib/useEscapeKey";
 import { cn } from "@/lib/utils";
 import { refreshPublicLookbooks } from "./actions";
+
+/**
+ * A dense grid like History's, a step bigger (asked for): two to a row on a phone, three on a
+ * tablet, five on a laptop, six only on a very wide screen, 10px apart.
+ */
+const GRID = "grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5 2xl:grid-cols-6";
+
+/**
+ * Frosted white over a tile's photo: the status chip and the controls. Fixed colours, not the
+ * theme's white and black, which this app turns into its own greys.
+ */
+const LIGHT_CHIP =
+  "rounded-full border border-[rgba(0,0,0,0.06)] bg-[rgba(255,255,255,0.92)] text-[#1C1006] shadow-[0_1px_4px_rgba(0,0,0,0.12)] backdrop-blur";
+const LIGHT_HOVER = "hover:bg-[rgba(0,0,0,0.06)]";
 
 /** A new lookbook that starts as a copy of an admin's template: its words and look, with empty picture slots. */
 function templateStart(template: LookbookTemplate): LookbookStart {
@@ -51,21 +73,25 @@ export default function LiveLookbookPage() {
   const [canReadTeam, setCanReadTeam] = useState(false);
   const [team, setTeam] = useState(false);
   const [members, setMembers] = useState<string[]>([]);
+  /** Narrows the list by title, link name or owner, in the browser: it is already all here. */
+  const [search, setSearch] = useState("");
   const [creating, setCreating] = useState<LookbookStart | null>(null);
   const [templates, setTemplates] = useState<LookbookTemplate[]>([]);
   const [savingAs, setSavingAs] = useState<LookbookSummary | null>(null);
   const [removing, setRemoving] = useState<LookbookTemplate | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
+  /** A colleague's lookbook open read-only, drafts included. */
+  const [previewing, setPreviewing] = useState<LookbookSummary | null>(null);
   // The role is only a label here; the server checks it again on every template write.
   const isAdmin = Boolean(user?.isSuperAdmin || user?.role === "admin");
 
   useEffect(() => {
     if (!allowed) return;
     let live = true;
-    setFailed(false);
     listLookbooks(team).then((result) => {
       if (!live) return;
       if (result.status === "success" && result.lookbooks) {
+        setFailed(false);
         setLookbooks(result.lookbooks);
         // Learned from the server: only someone holding "result.read.others" is offered the team view.
         if (typeof result.canReadTeam === "boolean") setCanReadTeam(result.canReadTeam);
@@ -82,10 +108,51 @@ export default function LiveLookbookPage() {
   // Team view: colleagues' lookbooks within the person's data scope, narrowed by the member filter.
   const me = user?.name ?? "";
   const colleagues = [...new Set((lookbooks ?? []).filter((lb) => lb.mine === false).map((lb) => lb.ownerName || "").filter(Boolean))].sort();
+  const needle = search.toLowerCase();
   const shown = (lookbooks ?? []).filter((lb) => {
+    if (needle && ![lb.title, lb.slug, lb.ownerName].some((text) => text?.toLowerCase().includes(needle))) return false;
     if (!team || members.length === 0) return true;
     return members.includes(lb.mine === false ? lb.ownerName ?? "" : me);
   });
+
+  // The list's name and its controls live in the app's main header, not in a row of their own:
+  // the name ends the breadcrumb, the member filter and Mine / Team sit beside the credits.
+  const listName = team ? "Team lookbooks" : "Your lookbooks";
+  usePageToolbar(allowed ? <Breadcrumbs extra={[{ label: listName }]} /> : null);
+  usePageActions(
+    allowed ? (
+      <div className="flex items-center gap-1.5 md:gap-2">
+        {/* From `sm` up; a phone's header has no room beside the credits. */}
+        <div className="hidden sm:block">
+          <HistorySearch value={search} onChange={setSearch} compact placeholder="Search lookbooks…" label="Search by title, link or owner" />
+        </div>
+        {canReadTeam && team && <MemberFilter members={colleagues} selected={members} onChange={setMembers} compact self={me || undefined} />}
+        {canReadTeam && <div role="group" aria-label="Whose lookbooks" className="flex h-7 items-center gap-0.5 rounded-full border border-white/10 bg-surface-raised p-0.5 md:h-8">
+          {([[false, "Mine", UserRound], [true, "Team", Users]] as const).map(([value, label, Icon]) => (
+            <button
+              key={label}
+              type="button"
+              aria-pressed={team === value}
+              aria-label={label}
+              title={label}
+              onClick={() => {
+                setTeam(value);
+                setMembers([]);
+              }}
+              className={cn(
+                "flex h-6 items-center gap-1 rounded-full px-2 text-[11px] font-medium transition-colors sm:px-2.5 md:h-7",
+                team === value ? "bg-gold text-black" : "text-muted hover:text-cream"
+              )}
+            >
+              <Icon size={12} />
+              {/* Icons only on a phone, where the header is short of room. */}
+              <span className="hidden sm:inline">{label}</span>
+            </button>
+          ))}
+        </div>}
+      </div>
+    ) : null
+  );
 
   async function removeTemplate() {
     if (!removing) return;
@@ -99,55 +166,33 @@ export default function LiveLookbookPage() {
   if (!allowed) return <ToolAccessNotice tool="Live Lookbook" />;
 
   return (
-    <div className="flex-1 overflow-y-auto px-4 py-6 md:px-8 md:py-8">
-      <div className="mx-auto max-w-6xl space-y-6">
+    // Laid out like History: the full width, two / four / six to a row, so a page shows many at once.
+    <div className="flex-1 overflow-y-auto p-3 lg:p-4">
+      <div className="space-y-6">
         <section className="space-y-3">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">{team ? "Team lookbooks" : "Your lookbooks"}</h2>
-            {canReadTeam && (
-              <div className="flex items-center gap-2">
-                {team && <MemberFilter members={colleagues} selected={members} onChange={setMembers} compact self={me || undefined} />}
-                <div role="group" aria-label="Whose lookbooks" className="flex items-center gap-0.5 rounded-full border border-white/10 bg-surface-raised p-0.5">
-                  {([[false, "Mine", UserRound], [true, "Team", Users]] as const).map(([value, label, Icon]) => (
-                    <button
-                      key={label}
-                      type="button"
-                      aria-pressed={team === value}
-                      onClick={() => {
-                        setTeam(value);
-                        setMembers([]);
-                      }}
-                      className={cn(
-                        "flex h-6 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium transition-colors",
-                        team === value ? "bg-gold text-black" : "text-muted hover:text-cream"
-                      )}
-                    >
-                      <Icon size={12} /> {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-          <ul className="grid gap-3 grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
-            {/* First: a clean slate to design from, nothing to undo. */}
+          <h1 className="sr-only">{listName}</h1>
+          <ul className={GRID}>
+            {/* First: a clean slate to design from, nothing to undo. One cell, like the rest. */}
             <li>
               <button
                 type="button"
                 onClick={() => setCreating(BLANK_START)}
-                className="group flex h-full min-h-[9rem] w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-gold/45 bg-surface-raised px-4 text-center transition-all hover:-translate-y-0.5 hover:border-gold/70 hover:shadow-[0_12px_40px_-18px_rgba(0,0,0,0.35)]"
+                title="Start fresh with a clean page, and add the cards you want, your way."
+                className="group flex h-full min-h-[8rem] w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-gold/45 bg-surface-raised px-3 text-center transition-all duration-200 hover:-translate-y-0.5 hover:border-gold/70 hover:shadow-[0_14px_36px_-20px_rgba(60,40,10,0.45)]"
               >
-                <span className="flex h-12 w-12 items-center justify-center rounded-full border border-gold/40 bg-gold/10 text-gold transition-transform group-hover:scale-105">
-                  <Plus size={22} strokeWidth={1.6} />
+                <span className="flex h-10 w-10 items-center justify-center rounded-full border border-gold/40 bg-gold/10 text-gold transition-transform group-hover:scale-105">
+                  <Plus size={18} strokeWidth={1.6} />
                 </span>
-                <span className="text-[14px] font-semibold text-cream">New lookbook</span>
-                <span className="max-w-[16rem] text-[11.5px] leading-relaxed text-faint">Start fresh with a clean page, and add the cards you want, your way.</span>
+                <span className="text-[13px] font-semibold text-cream">New lookbook</span>
               </button>
             </li>
             {shown.map((lookbook) => (
               <LookbookTile
                 key={lookbook.id}
                 lookbook={lookbook}
+                // The same rule the server applies: an organization admin may take down a colleague's page.
+                canUnpublishTheirs={user?.role === "admin"}
+                onPreview={() => setPreviewing(lookbook)}
                 onSaveAsTemplate={isAdmin ? () => setSavingAs(lookbook) : undefined}
                 onDuplicated={(copy) => setLookbooks((list) => (list ? [copy, ...list] : [copy]))}
                 onDeleted={() => setLookbooks((list) => list?.filter((entry) => entry.id !== lookbook.id) ?? null)}
@@ -155,13 +200,14 @@ export default function LiveLookbookPage() {
               />
             ))}
           </ul>
+          {needle && lookbooks && shown.length === 0 && <p className="text-[13px] text-muted">No lookbooks match &ldquo;{search}&rdquo;.</p>}
           {failed && <p className="text-[13px] text-red-400">Couldn&apos;t load your lookbooks. Refresh to try again.</p>}
         </section>
 
         {templates.length > 0 && (
           <section className="space-y-3">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Templates</h2>
-            <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
+            <ul className={GRID}>
               {templates.map((template) => (
                 <TemplateTile
                   key={template.id}
@@ -176,6 +222,7 @@ export default function LiveLookbookPage() {
       </div>
 
       {creating && <CreateLookbookDialog start={creating} onClose={() => setCreating(null)} />}
+      {previewing && <LookbookPreview lookbook={previewing} onClose={() => setPreviewing(null)} />}
       {savingAs && (
         <SaveAsTemplateDialog
           lookbookId={savingAs.id}
@@ -203,12 +250,18 @@ export default function LiveLookbookPage() {
 
 function LookbookTile({
   lookbook,
+  canUnpublishTheirs,
+  onPreview,
   onSaveAsTemplate,
   onDuplicated,
   onDeleted,
   onChanged,
 }: {
   lookbook: LookbookSummary;
+  /** Whether this person may take a colleague's page down (an organization admin). */
+  canUnpublishTheirs: boolean;
+  /** Opens a colleague's lookbook read-only — how a draft, which has no public page, is seen. */
+  onPreview: () => void;
   /** Given to admins only. */
   onSaveAsTemplate?: () => void;
   onDuplicated: (copy: LookbookSummary) => void;
@@ -216,19 +269,24 @@ function LookbookTile({
   /** The lookbook after a publish or unpublish, to show in its place. */
   onChanged: (next: LookbookSummary) => void;
 }) {
-  const [menu, setMenu] = useState(false);
+  const router = useRouter();
   const [confirming, setConfirming] = useState(false);
+  /** The "take this page down?" question is up. */
+  const [askUnpublish, setAskUnpublish] = useState(false);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [working, setWorking] = useState<"publish" | "unpublish" | null>(null);
   const [problem, setProblem] = useState("");
-  const menuRef = useRef<HTMLDivElement>(null);
-  const closeMenu = useCallback(() => setMenu(false), []);
-  useDismissable(menuRef, menu, closeMenu);
 
   const live = lookbook.status === "published";
   const url = lookbook.slug ? publicUrl(lookbook.slug) : "";
-  const updated = new Date(lookbook.updatedAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  const updatedAt = new Date(lookbook.updatedAt);
+  // "Dec 8"; the year only once it isn't this one.
+  const updated = updatedAt.toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+    ...(updatedAt.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }),
+  });
 
   async function copy() {
     try {
@@ -238,12 +296,10 @@ function LookbookTile({
     } catch {
       /* the link is shown in the builder to copy by hand */
     }
-    setMenu(false);
   }
 
   /** Publish, update or unpublish, right from the list. The public page's cache is cleared at once. */
   async function setLive(publish: boolean) {
-    setMenu(false);
     setProblem("");
     setWorking(publish ? "publish" : "unpublish");
     const result = publish ? await publishLookbook(lookbook.id) : await unpublishLookbook(lookbook.id);
@@ -258,7 +314,6 @@ function LookbookTile({
   }
 
   async function duplicate() {
-    setMenu(false);
     const result = await duplicateLookbook(lookbook.id);
     if (result.status === "success" && result.lookbook) onDuplicated(result.lookbook);
   }
@@ -274,112 +329,114 @@ function LookbookTile({
     }
   }
 
-  // A colleague's lookbook is seen, not edited: its card opens their live page when there is one.
+  // A colleague's lookbook is seen, not edited: its card opens their live page, or a draft read-only.
   const mine = lookbook.mine !== false;
   const theirLive = !mine && live && Boolean(lookbook.slug);
+  const owner = lookbook.ownerName || "a colleague";
+  const liveSince = lookbook.publishedAt
+    ? new Date(lookbook.publishedAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })
+    : null;
+  const shareable = live && Boolean(lookbook.slug);
+  const openInNewTab = (href: string) => window.open(href, "_blank", "noopener,noreferrer");
+
+  // History's ⋮ menu: it stays on screen however small the tile, and is a sheet on a phone.
+  const actions = [
+    mine && { icon: Pencil, label: "Edit", onSelect: () => router.push(`/live-lookbook/${lookbook.id}`) },
+    mine && !live && { icon: Globe, label: "Publish", onSelect: () => void setLive(true) },
+    mine && live && lookbook.hasUnpublishedChanges && { icon: Globe, label: "Update live page", onSelect: () => void setLive(true) },
+    mine && live && { icon: Undo2, label: "Unpublish", onSelect: () => setAskUnpublish(true) },
+    shareable && { icon: Copy, label: "Copy link", onSelect: () => void copy() },
+    shareable && { icon: ExternalLink, label: "Open page", onSelect: () => openInNewTab(url) },
+    shareable && { icon: WhatsAppIcon, label: "Share on WhatsApp", onSelect: () => openInNewTab(whatsappShareHref(`${lookbook.title}\n${url}`)) },
+    !mine && { icon: Eye, label: "Preview", onSelect: onPreview },
+    theirLive && canUnpublishTheirs && { icon: Undo2, label: "Unpublish", danger: true, onSelect: () => setAskUnpublish(true) },
+    mine && { icon: Plus, label: "Duplicate", onSelect: () => void duplicate() },
+    mine && onSaveAsTemplate && { icon: LayoutTemplate, label: "Save as template", onSelect: onSaveAsTemplate },
+    mine && { icon: Trash2, label: "Delete", danger: true, onSelect: () => setConfirming(true) },
+  ];
+
+  const status = working
+    ? working === "publish"
+      ? "Publishing…"
+      : "Unpublishing…"
+    : live
+      ? lookbook.hasUnpublishedChanges
+        ? "Live · edits pending"
+        : "Live"
+      : "Draft";
+  // Green for live, amber for live with edits waiting, stone for a draft.
+  const dot = live ? (lookbook.hasUnpublishedChanges ? "#F59E0B" : "#10B981") : "#A8A29E";
+  const initial = (lookbook.ownerName || "?").trim().charAt(0).toUpperCase();
 
   return (
-    <li className={cn("group relative rounded-xl border border-white/[0.08] bg-surface-raised transition-colors hover:border-gold/30", menu && "z-30")}>
+    // The photo sits inset in the card, framed, and the card lifts a little under the pointer.
+    <li className="group relative rounded-2xl border border-white/[0.08] bg-surface-raised p-1.5 transition-all duration-200 [container-type:inline-size] hover:-translate-y-0.5 hover:border-gold/30 hover:shadow-[0_14px_36px_-20px_rgba(60,40,10,0.45)]">
       <Link
         href={mine ? `/live-lookbook/${lookbook.id}` : theirLive ? url : "#"}
         target={theirLive ? "_blank" : undefined}
         rel={theirLive ? "noopener noreferrer" : undefined}
-        onClick={mine || theirLive ? undefined : (event) => event.preventDefault()}
-        className={cn("block", !mine && !theirLive && "cursor-default")}
+        onClick={
+          mine || theirLive
+            ? undefined
+            : (event) => {
+                event.preventDefault();
+                onPreview();
+              }
+        }
+        title={mine || theirLive ? undefined : "Preview (read only)"}
+        className="block"
       >
-        <div className="relative aspect-[4/3] overflow-hidden rounded-t-xl bg-gradient-to-br from-black/[0.04] to-black/[0.09]">
+        <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-[#F4F1EC]">
           {lookbook.coverUrl ? (
             // eslint-disable-next-line @next/next/no-img-element -- the cover's own thumbnail
-            <img src={lookbook.coverUrl} alt="" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" />
+            <img src={lookbook.coverUrl} alt="" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]" />
           ) : (
             <div className="flex h-full items-center justify-center text-faint">
               <Sparkles size={22} />
             </div>
           )}
-          <span
-            className={cn(
-              "absolute left-2.5 top-2.5 flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold backdrop-blur",
-              live ? "bg-emerald-500/85 text-white" : "bg-black/55 text-white/90"
-            )}
-          >
-            {live ? <Globe size={10} /> : <Pencil size={10} />}
-            {working ? (working === "publish" ? "Publishing…" : "Unpublishing…") : live ? (lookbook.hasUnpublishedChanges ? "Live · edits pending" : "Live") : "Draft"}
+          {/* A light chip with a status dot, kept clear of the controls in the other corner. */}
+          <span className={cn(LIGHT_CHIP, "absolute left-2 top-2 flex max-w-[calc(100%-4.5rem)] items-center gap-1.5 px-2 py-[3px] text-[10.5px] font-semibold")}>
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: dot }} />
+            <span className="truncate">{status}</span>
           </span>
         </div>
-        <div className="space-y-0.5 px-3.5 py-3">
-          <p className="truncate text-[13px] font-semibold text-cream">{lookbook.title}</p>
+        <div className="space-y-1 px-1.5 pb-1 pt-2.5">
+          <p className="truncate text-[13px] font-semibold leading-snug text-cream">{lookbook.title}</p>
           {!mine && (
-            <p className="flex items-center gap-1 truncate text-[11.5px] font-medium text-gold">
-              <UserRound size={11} className="shrink-0" /> {lookbook.ownerName || "A colleague"}
+            <p className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted">
+              <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-gold/15 text-[9px] font-bold text-gold">{initial}</span>
+              <span className="truncate">{lookbook.ownerName || "A colleague"}</span>
             </p>
           )}
-          <p className="truncate text-[11.5px] text-faint">
-            {lookbook.slug ? `/l/${lookbook.slug}` : "No link yet"} · {updated}
-          </p>
+          <div className="flex items-center justify-between gap-2 text-[10.5px] text-faint">
+            <span className="flex min-w-0 items-center gap-1">
+              <Link2 size={11} className="shrink-0" />
+              <span className="truncate">{copied ? "Link copied" : lookbook.slug ? `/l/${lookbook.slug}` : "No link yet"}</span>
+            </span>
+            <span className="shrink-0">{updated}</span>
+          </div>
           {problem && <p className="text-[11px] text-red-400">{problem}</p>}
         </div>
       </Link>
-      {/* Beside the three dots: who opened the page and what they did. Only for the page's owner, and only once there is a link to open. */}
-      {mine && live && (
-        <Link
-          href={`/live-lookbook/${lookbook.id}/analytics`}
-          aria-label="Analytics"
-          title="Analytics: visits, taps and visitors"
-          className="absolute right-11 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur transition-opacity hover:bg-black/70"
-        >
-          <BarChart3 size={14} />
-        </Link>
-      )}
-      {(mine || theirLive) && (
-      <div ref={menuRef} className="absolute right-2 top-2">
-        <button
-          type="button"
-          aria-label="More"
-          onClick={() => setMenu((value) => !value)}
-          className="flex h-7 w-7 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur transition-opacity hover:bg-black/70"
-        >
-          {copied ? <Check size={14} /> : <MoreHorizontal size={14} />}
-        </button>
-        {menu && (
-          <div className="absolute right-0 top-full z-20 mt-1 w-48 overflow-hidden rounded-lg border border-white/[0.1] bg-surface-raised py-1 shadow-xl">
-            {mine && <MenuItem icon={<Pencil size={13} />} label="Edit" href={`/live-lookbook/${lookbook.id}`} />}
-            {mine && <MenuRule />}
-            {mine && !live && <MenuItem icon={<Globe size={13} />} label="Publish" onClick={() => void setLive(true)} />}
-            {mine && live && lookbook.hasUnpublishedChanges && <MenuItem icon={<Globe size={13} />} label="Update live page" onClick={() => void setLive(true)} />}
-            {mine && live && <MenuItem icon={<Undo2 size={13} />} label="Unpublish" onClick={() => void setLive(false)} />}
-            {live && lookbook.slug && (
-              <>
-                <MenuItem icon={<Copy size={13} />} label="Copy link" onClick={copy} />
-                <MenuItem icon={<ExternalLink size={13} />} label="Open page" href={url} external />
-                <MenuItem icon={<WhatsAppIcon size={13} />} label="Share on WhatsApp" href={whatsappShareHref(`${lookbook.title}
-${url}`)} external />
-              </>
-            )}
-            {mine && <MenuRule />}
-            {mine && <MenuItem icon={<Plus size={13} />} label="Duplicate" onClick={duplicate} />}
-            {mine && onSaveAsTemplate && (
-              <MenuItem
-                icon={<LayoutTemplate size={13} />}
-                label="Save as template"
-                onClick={() => {
-                  setMenu(false);
-                  onSaveAsTemplate();
-                }}
-              />
-            )}
-            {mine && <MenuItem
-              icon={<Trash2 size={13} />}
-              label="Delete"
-              danger
-              onClick={() => {
-                setMenu(false);
-                setConfirming(true);
-              }}
-            />}
+      {/* Top right of the photo, as on History's tiles but light: the analytics (the owner's, once live) and the ⋮ share one pill. */}
+      <div className="absolute right-3.5 top-3.5 flex items-center">
+        {mine && live ? (
+          <div className={cn(TILE_PILL, LIGHT_CHIP, "text-[13px]")}>
+            <Link
+              href={`/live-lookbook/${lookbook.id}/analytics`}
+              aria-label="Analytics"
+              title="Analytics: visits, taps and visitors"
+              className={cn(TILE_PILL_BUTTON, LIGHT_HOVER)}
+            >
+              <BarChart3 size="0.95em" />
+            </Link>
+            <TileActionsMenu inPill title={lookbook.title} actions={actions} className={LIGHT_HOVER} />
           </div>
+        ) : (
+          <TileActionsMenu title={lookbook.title} actions={actions} className={cn(LIGHT_CHIP, "text-[13px] hover:bg-[#FFFFFF]")} />
         )}
       </div>
-      )}
       <ConfirmDialog
         open={confirming}
         title="Delete this lookbook?"
@@ -392,33 +449,106 @@ ${url}`)} external />
         onConfirm={() => void remove()}
         onCancel={() => setConfirming(false)}
       />
+      <ConfirmDialog
+        open={askUnpublish}
+        title={mine ? "Unpublish this lookbook?" : `Unpublish ${owner}'s lookbook?`}
+        message={
+          <div className="space-y-2">
+            <p>
+              <strong className="text-cream">{lookbook.title}</strong>
+              {!mine && (
+                <>
+                  {" "}
+                  by <strong className="text-cream">{owner}</strong>
+                </>
+              )}
+              {liveSince && <> · live since {liveSince}</>}
+            </p>
+            <p>
+              Anyone who opens <strong className="text-cream">/l/{lookbook.slug}</strong> — customers it was shared with included — will
+              see &ldquo;This page isn&apos;t available&rdquo; instead.
+            </p>
+            <p>
+              {mine
+                ? "It stays here as a draft, and you can publish it again any time."
+                : `It stays in ${owner}'s lookbooks as a draft, and they can publish it again. This is recorded in the audit log.`}
+            </p>
+          </div>
+        }
+        confirmLabel="Unpublish"
+        busy={working === "unpublish"}
+        onConfirm={() => void setLive(false).then(() => setAskUnpublish(false))}
+        onCancel={() => setAskUnpublish(false)}
+      />
     </li>
   );
 }
 
-function MenuRule() {
-  return <div className="my-1 h-px bg-white/[0.08]" />;
+/**
+ * A colleague's lookbook, read-only: its working copy drawn as their client
+ * would see it once published. How a draft, which has no public page yet, is
+ * seen at all. Nothing here edits or saves.
+ */
+function LookbookPreview({ lookbook, onClose }: { lookbook: LookbookSummary; onClose: () => void }) {
+  const [design, setDesign] = useState<LookbookDesign | null>(null);
+  const [failed, setFailed] = useState("");
+  const scroller = useRef<HTMLDivElement>(null);
+  useEscapeKey(onClose);
+
+  useEffect(() => {
+    let live = true;
+    fetchLookbookPreview(lookbook.id).then((result) => {
+      if (!live) return;
+      if (result.status === "success" && result.lookbook) setDesign(normalizeDesign(result.lookbook.design));
+      else setFailed(result.message || "Couldn't open this lookbook. Try again.");
+    });
+    return () => {
+      live = false;
+    };
+  }, [lookbook.id]);
+
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Preview of ${lookbook.title}`}
+      className="fixed inset-0 z-50 flex flex-col bg-black/70 p-3 backdrop-blur-sm md:p-6"
+      onClick={onClose}
+    >
+      <div
+        className="mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-surface-deep shadow-2xl"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="flex items-center gap-3 border-b border-white/[0.08] px-4 py-2.5">
+          <span className="flex items-center gap-1 rounded-full bg-gold/10 px-2 py-0.5 text-[10.5px] font-semibold text-gold">
+            {lookbook.status === "published" ? <Globe size={10} /> : <Pencil size={10} />}
+            {lookbook.status === "published" ? "Live" : "Draft"}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[13px] font-semibold text-cream">{lookbook.title}</p>
+            <p className="truncate text-[11px] text-faint">
+              {lookbook.ownerName || "A colleague"}&apos;s lookbook · read only
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close preview"
+            className="flex h-8 w-8 items-center justify-center rounded-full text-muted transition-colors hover:bg-white/[0.06] hover:text-cream"
+          >
+            <X size={16} />
+          </button>
+        </div>
+        <div ref={scroller} className="slim-scrollbar relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+          {design ? (
+            <LookbookRenderer design={design} mode="preview" scrollRoot={scroller} className="min-h-full" />
+          ) : (
+            <p className={cn("p-6 text-center text-[13px]", failed ? "text-red-400" : "text-faint")}>{failed || "Opening…"}</p>
+          )}
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
 }
 
-function MenuItem({ icon, label, onClick, href, external, danger }: { icon: React.ReactNode; label: string; onClick?: () => void; href?: string; external?: boolean; danger?: boolean }) {
-  const className = cn(
-    "flex w-full items-center gap-2 px-3 py-1.5 text-left text-[12.5px] transition-colors hover:bg-white/[0.05]",
-    danger ? "text-red-400" : "text-cream"
-  );
-  if (href) {
-    return external ? (
-      <a href={href} target="_blank" rel="noopener noreferrer" className={className}>
-        {icon} {label}
-      </a>
-    ) : (
-      <Link href={href} className={className}>
-        {icon} {label}
-      </Link>
-    );
-  }
-  return (
-    <button type="button" onClick={onClick} className={className}>
-      {icon} {label}
-    </button>
-  );
-}
