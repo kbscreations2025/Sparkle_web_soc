@@ -1,7 +1,7 @@
 "use client";
 
 import type { AffinityPiece } from "./affinity";
-import { imageElement, shapeElement, textElement, uid, type DeckDesign, type DesignElement, type DesignSlide } from "./deckDesign";
+import { imageElement, type PageSize, shapeElement, textElement, uid, type DeckDesign, type DesignElement, type DesignSlide } from "./deckDesign";
 
 /**
  * Line Sheet: an Excel price list with photos in its rows, turned into a
@@ -626,8 +626,6 @@ export async function parseLineSheet(file: File): Promise<ParsedLineSheet> {
 // even grid: the same GAP around the page and between the cards, and the
 // same PAD inside every card on all four sides.
 
-const SLIDE_W = 1280;
-const SLIDE_H = 720;
 const GAP = 24;
 const PAD = 12;
 /** 10pt, 9pt and 8pt in the editor's px (the PPTX export turns px back into points at ×0.75). */
@@ -639,6 +637,10 @@ const CELL_PAD_Y = 8;
 const MAX_LINES = 5;
 /** The least of a card's height the photo keeps — below this, the cards go two to a slide. */
 const MIN_PHOTO_SHARE = 0.42;
+
+/** Cards per slide: 0 lets the sheet's columns decide. */
+export type PerPage = 0 | 1 | 2 | 3 | 4 | 6 | 8 | 9 | 12;
+export type LayoutOptions = { perPage: PerPage; /** The page, where it is not 16:9. */ page?: PageSize; /** Share of the room above the table the photo fills, 0.5–1. */ photoScale: number };
 
 type Layout = {
   card: { w: number; h: number };
@@ -711,26 +713,24 @@ function columnNeed(heading: string, values: string[], font: number) {
  * One layout for the whole deck — every card the same shape, so a page of
  * them lines up — sized to the longest value in each column.
  */
-function planLayout(headings: string[], rows: string[][]): Layout {
-  const twoBy = { w: (SLIDE_W - 3 * GAP) / 2, h: (SLIDE_H - 3 * GAP) / 2 };
-  const options = [
-    {
-      card: twoBy,
-      slots: [
-        { x: GAP, y: GAP },
-        { x: 2 * GAP + twoBy.w, y: GAP },
-        { x: GAP, y: 2 * GAP + twoBy.h },
-        { x: 2 * GAP + twoBy.w, y: 2 * GAP + twoBy.h },
-      ],
-    },
-    {
-      card: { w: twoBy.w, h: SLIDE_H - 2 * GAP },
-      slots: [
-        { x: GAP, y: GAP },
-        { x: 2 * GAP + twoBy.w, y: GAP },
-      ],
-    },
-  ];
+function planLayout(headings: string[], rows: string[][], perPage: PerPage = 0, page: PageSize = { w: 1280, h: 720 }): Layout {
+  const { w: SLIDE_W, h: SLIDE_H } = page;
+  const portrait = SLIDE_H > SLIDE_W;
+  /** Cards on an even grid: the same GAP round the page and between them. */
+  const grid = (cols: number, rowCount: number) => {
+    const card = { w: (SLIDE_W - (cols + 1) * GAP) / cols, h: (SLIDE_H - (rowCount + 1) * GAP) / rowCount };
+    const slots = Array.from({ length: cols * rowCount }, (_, i) => ({
+      x: GAP + (i % cols) * (card.w + GAP),
+      y: GAP + Math.floor(i / cols) * (card.h + GAP),
+    }));
+    return { card, slots };
+  };
+  // Auto: four a slide while the photo keeps room, else two. A chosen count is used as is.
+  // A tall page is the wide one turned: columns and rows swap.
+  const g = (cols: number, rowCount: number) => (portrait ? grid(rowCount, cols) : grid(cols, rowCount));
+  const options = perPage
+    ? [{ 1: g(1, 1), 2: g(2, 1), 3: g(3, 1), 4: g(2, 2), 6: g(3, 2), 8: g(4, 2), 9: g(3, 3), 12: g(4, 3) }[perPage]]
+    : [g(2, 2), g(2, 1)];
 
   const columns = [...headings.keys()];
   /** Columns split into `count` runs of near-equal size, in order. */
@@ -809,11 +809,14 @@ export function lineSheetPieces(rows: LineSheetRow[]): AffinityPiece[] {
  * One photo sits centred in its box; two or three share it side by side.
  * Each is the workbook's own picture, untouched — only fitted to its space.
  */
-export function buildLineSheetDesign(sheet: Pick<ParsedLineSheet, "rows" | "idHeading" | "fields">): DeckDesign {
+export function buildLineSheetDesign(
+  sheet: Pick<ParsedLineSheet, "rows" | "idHeading" | "fields">,
+  { perPage, photoScale, page }: LayoutOptions = { perPage: 0, photoScale: 1 }
+): DeckDesign {
   const { rows } = sheet;
   const headings = [sheet.idHeading, ...sheet.fields];
   const cells = rows.map((row) => [row.id, ...row.values]);
-  const layout = planLayout(headings, cells);
+  const layout = planLayout(headings, cells, perPage, page);
   const { card, slots, font, bands, widths, rowHeights, photoH } = layout;
   const indexes = photoIndexes(rows);
 
@@ -847,10 +850,10 @@ export function buildLineSheetDesign(sheet: Pick<ParsedLineSheet, "rows" | "idHe
       photos.forEach((pieceIndex, i) => {
         elements.push(
           imageElement({
-            x: px(slot.x + PAD + i * (eachW + PAD)),
-            y: px(slot.y + PAD),
-            w: px(eachW),
-            h: px(photoH),
+            x: px(slot.x + PAD + i * (eachW + PAD) + (eachW * (1 - photoScale)) / 2),
+            y: px(slot.y + PAD + (photoH * (1 - photoScale)) / 2),
+            w: px(eachW * photoScale),
+            h: px(photoH * photoScale),
             pieceIndex,
             fit: "contain",
             groupId,
@@ -911,7 +914,7 @@ export function buildLineSheetDesign(sheet: Pick<ParsedLineSheet, "rows" | "idHe
     slides.push({ id: uid(), background: "#FFFFFF", elements });
   }
 
-  return { version: 1, slides };
+  return { version: 1, slides, ...(page && { page }) };
 }
 
 const px = (value: number) => Math.round(value * 100) / 100;

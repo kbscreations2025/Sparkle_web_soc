@@ -4,9 +4,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Mutable
 import { ChevronLeft, ChevronRight, Minus, Plus } from "lucide-react";
 import type { AffinityPiece } from "@/lib/affinity";
 import {
-  SLIDE_H,
-  SLIDE_W,
   blankSlide,
+  slideSize,
   boundsOf,
   cloneElements,
   cloneSlide,
@@ -79,6 +78,7 @@ export function DeckEditor({
 }) {
   const api = useEditorApi(initial);
   const { design, active, slide, selected, setSelected, selectedElements, editingId, setEditingId } = api;
+  const { w: SLIDE_W, h: SLIDE_H } = slideSize(design);
 
   const [tab, setTab] = useState<PanelTab>("pages");
   /** Whether the panel sheet is showing below desktop width, where it slides up over the page; desktop always shows it. */
@@ -114,7 +114,7 @@ export function DeckEditor({
     const observer = new ResizeObserver(measure);
     observer.observe(stage);
     return () => observer.disconnect();
-  }, [panelOpen]);
+  }, [panelOpen, SLIDE_W, SLIDE_H]);
 
   /*
    * The mouse wheel turns pages, as in PowerPoint's normal view — unless the
@@ -530,7 +530,7 @@ export function DeckEditor({
             )}
           >
             <div ref={slideRef} className="shadow-[0_6px_30px_rgba(60,40,10,0.18)]">
-              <SlideView slide={slide} pieces={pieces} scale={scale} renderElement={renderElement}>
+              <SlideView slide={slide} pieces={pieces} scale={scale} renderElement={renderElement} page={design.page}>
                 {/* Selection frame */}
                 {single && !editingId && (
                   <div
@@ -825,6 +825,7 @@ function withRememberedBrand(design: DeckDesign): DeckDesign {
 
 function useEditorApi(initial: DeckDesign) {
   const [design, setDesign] = useState(() => withRememberedBrand(initial));
+  const { w: SLIDE_W, h: SLIDE_H } = slideSize(design);
   const designRef = useRef(design);
   const past = useRef<DeckDesign[]>([]);
   const future = useRef<DeckDesign[]>([]);

@@ -7,6 +7,7 @@ import { DECK, type AffinityPiece } from "@/lib/affinity";
 import {
   SLIDE_H,
   SLIDE_W,
+  slideSize,
   describe,
   freeCardSlot,
   imageElement,
@@ -141,7 +142,8 @@ function PagesPanel({ api, pieces, open }: { api: EditorApi; pieces: AffinityPie
     query.addEventListener("change", sync);
     return () => query.removeEventListener("change", sync);
   }, []);
-  const thumbScale = (narrow ? 120 : 168) / SLIDE_W;
+  const { w: SIZE_W, h: SIZE_H } = slideSize(api.design);
+  const thumbScale = (narrow ? 120 : 168) / SIZE_W;
 
   /*
    * Reordering by pointer rather than HTML drag-and-drop, which touch screens
@@ -330,8 +332,8 @@ function PagesPanel({ api, pieces, open }: { api: EditorApi; pieces: AffinityPie
                 )}
                 title="Open this page — drag to reorder"
               >
-                <div className="pointer-events-none" style={{ width: SLIDE_W * thumbScale, height: SLIDE_H * thumbScale }}>
-                  <SlideView slide={slide} pieces={pieces} scale={thumbScale} className="border border-black/5" />
+                <div className="pointer-events-none" style={{ width: SIZE_W * thumbScale, height: SIZE_H * thumbScale }}>
+                  <SlideView slide={slide} pieces={pieces} scale={thumbScale} className="border border-black/5" page={api.design.page} />
                 </div>
               </button>
               <div className="mt-0.5 flex items-start gap-1">
@@ -376,7 +378,7 @@ function PagesPanel({ api, pieces, open }: { api: EditorApi; pieces: AffinityPie
             // Held just above the finger, so the finger never hides it.
             style={{ left: drag.x - 50, top: drag.y - 72 }}
           >
-            <SlideView slide={api.design.slides[drag.from]} pieces={pieces} scale={100 / SLIDE_W} />
+            <SlideView slide={api.design.slides[drag.from]} pieces={pieces} scale={100 / SIZE_W} page={api.design.page} />
           </div>,
           document.body
         )}
@@ -1053,6 +1055,7 @@ function TemplatesPanel({ api, onTab }: { api: EditorApi; onTab: (tab: PanelTab)
 function ImagesPanel({ api, pieces }: { api: EditorApi; pieces: AffinityPiece[] }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
+  const { w: SLIDE_W, h: SLIDE_H } = slideSize(api.design);
   const selectedImage = api.selectedElements.length === 1 && api.selectedElements[0].type === "image" ? api.selectedElements[0] : null;
 
   // Pictures the person has added this deck, so one can be placed again.

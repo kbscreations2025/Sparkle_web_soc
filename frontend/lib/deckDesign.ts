@@ -26,6 +26,11 @@ import {
 export const SLIDE_W = 1280;
 export const SLIDE_H = 720;
 
+/** A page's size in px, at 96 to the inch. */
+export type PageSize = { w: number; h: number };
+/** The page's size: 16:9 (1280×720) unless the design sets its own. */
+export const slideSize = (design?: { page?: PageSize }): PageSize => design?.page ?? { w: SLIDE_W, h: SLIDE_H };
+
 export type ShapeKind =
   | "rect"
   | "ellipse"
@@ -150,6 +155,8 @@ export type DeckDesign = {
   brand?: DeckBrand;
   /** A redesigned PowerPoint's: the arrangement plan it was laid out from (lib/pptxRedesign.ts). */
   planId?: string;
+  /** A page other than 16:9 — 4:3, A4, Letter, 9:16 or square. */
+  page?: PageSize;
 };
 
 /** Where the brand is remembered between decks, in this browser. */

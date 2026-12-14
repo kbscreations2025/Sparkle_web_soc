@@ -74,7 +74,10 @@ export async function exportDesignPptx({
   // should never download it.
   const PptxGenJS = (await import("pptxgenjs")).default;
   const deck = new PptxGenJS();
-  deck.layout = "LAYOUT_WIDE";
+  if (design.page) {
+    deck.defineLayout({ name: "CUSTOM", width: design.page.w / 96, height: design.page.h / 96 });
+    deck.layout = "CUSTOM";
+  } else deck.layout = "LAYOUT_WIDE";
 
   const inch = (px: number) => px / 96;
   const hex = (color: string) => color.replace("#", "").slice(0, 6).toUpperCase();

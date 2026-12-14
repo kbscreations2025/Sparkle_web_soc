@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import type { AffinityPiece } from "@/lib/affinity";
-import type { DeckDesign } from "@/lib/deckDesign";
+import { slideSize, type DeckDesign } from "@/lib/deckDesign";
 import { SlideView } from "./SlideView";
 
 /**
@@ -18,6 +18,7 @@ import { SlideView } from "./SlideView";
  */
 export function PrintDeck({ design, pieces, onDone }: { design: DeckDesign; pieces: AffinityPiece[]; onDone: () => void }) {
   const root = useRef<HTMLDivElement>(null);
+  const page = slideSize(design);
 
   useEffect(() => {
     let cancelled = false;
@@ -43,10 +44,14 @@ export function PrintDeck({ design, pieces, onDone }: { design: DeckDesign; piec
 
   return createPortal(
     <div id="deck-print-root" ref={root}>
-      <style>{"@page { size: 13.333in 7.5in; margin: 0; }"}</style>
+      <style>{`@page { size: ${page.w / 96}in ${page.h / 96}in; margin: 0; }`}</style>
       {design.slides.map((slide) => (
-        <div key={slide.id} className="deck-print-page">
-          <SlideView slide={slide} pieces={pieces} scale={1} />
+        <div
+          key={slide.id}
+          className="deck-print-page"
+          style={{ width: `${page.w / 96}in`, height: `${page.h / 96}in` }}
+        >
+          <SlideView slide={slide} pieces={pieces} scale={1} page={design.page} />
         </div>
       ))}
     </div>,

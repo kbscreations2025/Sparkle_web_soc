@@ -4,12 +4,12 @@ import type { CSSProperties, ReactNode } from "react";
 import { ImageIcon } from "lucide-react";
 import type { AffinityPiece } from "@/lib/affinity";
 import {
-  SLIDE_H,
-  SLIDE_W,
   backgroundBox,
   backgroundSource,
   fontStack,
   imageSource,
+  slideSize,
+  type PageSize,
   type DesignElement,
   type DesignSlide,
   type ShapeElement,
@@ -29,6 +29,7 @@ export function SlideView({
   renderElement,
   children,
   className,
+  page,
 }: {
   slide: DesignSlide;
   pieces: AffinityPiece[];
@@ -38,7 +39,10 @@ export function SlideView({
   /** Overlays in slide coordinates — selection, guides, marquee. */
   children?: ReactNode;
   className?: string;
+  /** The page's size, where it is not 16:9. */
+  page?: PageSize;
 }) {
+  const { w: SLIDE_W, h: SLIDE_H } = slideSize({ page });
   return (
     <div className={className} style={{ width: SLIDE_W * scale, height: SLIDE_H * scale, position: "relative", overflow: "hidden" }}>
       <div

@@ -5,9 +5,8 @@ import { Plus, Trash2, Upload, X } from "lucide-react";
 import {
   BRAND_LOGO_NAME,
   FONTS,
-  SLIDE_H,
-  SLIDE_W,
   aspectOf,
+  slideSize,
   fontStack,
   imageElement,
   type DeckBrand,
@@ -75,6 +74,7 @@ export function BrandPanel({ api }: { api: EditorApi }) {
   const aspectFor = (src: string) => aspects.current.get(src) ?? 1;
 
   const slides = api.design.slides;
+  const { w: SLIDE_W, h: SLIDE_H } = slideSize(api.design);
   const scopePages = api.pagesFor(effective);
   const placedInScope = scopePages.filter((i) => slides[i]?.elements.some((element) => element.name === BRAND_LOGO_NAME)).length;
   const placed = placedInScope > 0;
