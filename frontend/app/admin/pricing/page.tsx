@@ -243,12 +243,13 @@ export default function PricingPage() {
             </label>
           </TableFilterBar>
           <div className={cn(TABLE_FRAME, "rounded-t-none")}>
-            <table className="w-full min-w-[860px] border-collapse">
+            <table className="w-full min-w-[980px] border-collapse">
               <thead>
                 <tr className={HEAD_ROW}>
                   <th className={T_HEAD}>Rule</th>
                   <th className={T_HEAD}>Organization</th>
-                  <th className={T_HEAD}>Model</th>
+                  <th className={T_HEAD}>Sparkle name</th>
+                  <th className={T_HEAD}>Real model</th>
                   <th className={T_HEAD}>Tool</th>
                   <th className={T_HEAD}>Quality</th>
                   <th className={cn(T_HEAD, "text-right")}>Provider rate</th>
@@ -259,7 +260,7 @@ export default function PricingPage() {
               <tbody>
                 {visibleRules.length === 0 && (
                   <tr>
-                    <td colSpan={8} className={cn(T_CELL, "py-4 text-center text-faint")}>
+                    <td colSpan={9} className={cn(T_CELL, "py-4 text-center text-faint")}>
                       No rules match that search.
                     </td>
                   </tr>
@@ -276,7 +277,7 @@ export default function PricingPage() {
                       onClick={() => toggleProvider(provider)}
                       aria-expanded={!isCollapsed(provider)}
                     >
-                      <td colSpan={8} className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-gold">
+                      <td colSpan={9} className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-gold">
                         <span className="flex items-center gap-1.5">
                           <ChevronRight
                             size={13}
@@ -292,7 +293,7 @@ export default function PricingPage() {
                     <Fragment key={type}>
                     {type && (
                       <tr className="border-t border-white/5 bg-gold/[0.03]">
-                        <td colSpan={8} className="py-1 pl-6 pr-3 text-[10px] font-semibold uppercase tracking-wider text-muted">
+                        <td colSpan={9} className="py-1 pl-6 pr-3 text-[10px] font-semibold uppercase tracking-wider text-muted">
                           {type}
                           <span className="ml-1.5 font-medium text-faint">{inGroup.length}</span>
                         </td>
@@ -331,6 +332,7 @@ export default function PricingPage() {
                           <td className={cn(T_CELL, "whitespace-nowrap text-muted")}>
                             {rule.modelId ? (modelLabels.get(rule.modelId) ?? rule.modelId) : <Any />}
                           </td>
+                          <td className={cn(T_CELL, "whitespace-nowrap font-mono text-[11px] text-muted")}>{rule.modelId ?? <Any />}</td>
                           <td className={cn(T_CELL, "text-muted")}>{rule.tool ?? <Any />}</td>
                           <td className={cn(T_CELL, "text-muted")}>{rule.quality ?? <Any />}</td>
                           <td className={cn(T_CELL, "whitespace-nowrap text-right tabular-nums text-muted")}>

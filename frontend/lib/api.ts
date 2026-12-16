@@ -725,7 +725,7 @@ const EDIT_TIERS = ["2K", "1K"] as const;
 const EDIT_4K_TIERS = ["4K", "2K", "1K"] as const;
 const GPT_TIERS = ["high", "medium", "low"] as const;
 export const TESTING_CLEANING_MODELS = [
-  { id: "google/gemini-nano-banana-2.1", label: "Nano Banana 2.1", provider: "Google", quality: "4K", qualities: EDIT_4K_TIERS, description: "Most faithful retouch · most consistent gold · 4K", badge: "Recommended" },
+  { id: "google/gemini-nano-banana-2.1", label: "Sparkle Nano Image 2.1", provider: "Google", quality: "4K", qualities: EDIT_4K_TIERS, description: "Most faithful retouch · most consistent gold · 4K", badge: "Recommended" },
   { id: "openai/gpt-image-2.5-sunburst", label: "GPT Image 2.5 Sunburst", provider: "OpenAI", quality: "high", qualities: GPT_TIERS, description: "Precision tier of GPT Image 2.5" },
   { id: "openai/gpt-image-2.5-flare", label: "GPT Image 2.5 Flare", provider: "OpenAI", quality: "high", qualities: GPT_TIERS, description: "Brightest gold · may redraw small details · up to 1.2K", badge: "Backup" },
   { id: "black-forest-labs/flux-3-image", label: "FLUX 3 Image", provider: "Black Forest Labs", quality: "2K", qualities: EDIT_TIERS, description: "Flagship editor · multi-reference" },
@@ -910,7 +910,7 @@ export const DEFAULT_IMAGE_EDIT_MODEL: ImageEditModelId = DEFAULT_CLEANING_MODEL
 export const CHAT_TO_EDIT_MODELS = [
   {
     id: "google/gemini-nano-banana-2.1",
-    label: "Nano Banana 2.1",
+    label: "Sparkle Nano Image 2.1",
     provider: "Google",
     quality: "4K",
     qualities: EDIT_4K_TIERS,
@@ -946,7 +946,7 @@ export const SKETCH_TO_IMAGE_MODELS = [
   },
   {
     id: "google/gemini-nano-banana-2.1",
-    label: "Nano Banana 2.1",
+    label: "Sparkle Nano Image 2.1",
     provider: "Google",
     quality: "4K",
     qualities: EDIT_4K_TIERS,

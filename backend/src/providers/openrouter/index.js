@@ -59,7 +59,7 @@ const OPENROUTER_MODEL_LABELS = {
   // On trial — Cleaning in Testing.
   "openai/gpt-image-2.5-sunburst": "GPT Image 2.5 Sunburst",
   "openai/gpt-image-2.5-flare": "GPT Image 2.5 Flare",
-  "google/gemini-nano-banana-2.1": "Nano Banana 2.1",
+  "google/gemini-nano-banana-2.1": "Sparkle Nano Image 2.1",
   "black-forest-labs/flux-3-image": "FLUX 3 Image",
   "black-forest-labs/flux.2-max": "FLUX.2 Max",
   "bytedance-seed/seedream-5-0-pro": "Seedream 5.0 Pro",

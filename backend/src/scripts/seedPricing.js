@@ -78,6 +78,12 @@ const IMAGE_RULES = [
   { model: "openai/gpt-image-2", quality: "high", rate: 0.167, label: "Sparkle GPT Image 2 — high" },
   { model: "openai/gpt-image-2", quality: "medium", rate: 0.042, label: "Sparkle GPT Image 2 — medium" },
   { model: "openai/gpt-image-2", quality: "low", rate: 0.011, label: "Sparkle GPT Image 2 — low" },
+
+  // Nano Banana 2.1 over OpenRouter. No published per-image price to quote, so
+  // it starts at Gemini 3.1 Flash Image's rates — revise from the first invoice.
+  { model: "google/gemini-nano-banana-2.1", quality: "4K", rate: 0.151, label: "Sparkle Nano Image 2.1 — 4K" },
+  { model: "google/gemini-nano-banana-2.1", quality: "2K", rate: 0.101, label: "Sparkle Nano Image 2.1 — 2K" },
+  { model: "google/gemini-nano-banana-2.1", quality: "1K", rate: 0.067, label: "Sparkle Nano Image 2.1 — 1K" },
 ];
 
 /**
