@@ -6,6 +6,7 @@ import { checkCurrentUser, logout as apiLogout, clearLocalSession, type ApiUser 
 import { acquireSocket, releaseSocket } from "./socket";
 import { LOGIN_PATH, isPublicPath } from "./shell";
 import { clearPageCache } from "./pageCache";
+import { releasePush, syncPush } from "./push";
 
 type AuthContextValue = {
   user: ApiUser | null;
@@ -128,6 +129,11 @@ export function AuthProvider({
   // depending on it would drop and re-dial the socket for the same person.
   const userId = user?.user_id;
 
+  // System notifications belong to a person, not to the browser they were turned on in.
+  useEffect(() => {
+    if (userId) syncPush(userId).catch(() => {});
+  }, [userId]);
+
   // Lets the backend end this session in real time — an admin revoking access,
   // or a sign-out elsewhere — without waiting for the next page load.
   useEffect(() => {
@@ -175,6 +181,8 @@ export function AuthProvider({
 
   async function logout() {
     setLoggingOut(true);
+    // Not waited for: a slow push service mustn't hold up signing out.
+    releasePush().catch(() => {});
     try {
       await apiLogout();
     } finally {

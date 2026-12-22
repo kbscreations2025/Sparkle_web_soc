@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { LogOut, Loader2, ScrollText, Sun, Moon, Users } from "lucide-react";
+import { PushSwitch } from "@/components/nav/PushSwitch";
 import { useAuth } from "@/lib/auth-context";
 import { useTheme } from "@/lib/theme-context";
 import { can } from "@/lib/permissions";
@@ -131,6 +132,9 @@ export function AccountMenu({ avatarClassName }: { avatarClassName?: string } = 
                 Users
               </Link>
             )}
+
+            {/* Updates go to organization members; a super admin sends them. */}
+            {user && !user.isSuperAdmin && <PushSwitch userId={user.user_id} />}
 
             {/* Status and both actions share one row — icons carry the labels. */}
             <div className="flex items-center gap-0.5 px-1.5 py-1 border-t border-white/5">

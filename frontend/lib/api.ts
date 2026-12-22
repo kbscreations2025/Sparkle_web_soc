@@ -2981,17 +2981,17 @@ export type UpdateAudience =
   | { kind: "users"; userIds: string[] };
 
 export function getAnnouncementStatus() {
-  return apiRequest<{ emailConfigured?: boolean }>("/api/admin/announcements/status");
+  return apiRequest<{ emailConfigured?: boolean; systemConfigured?: boolean }>("/api/admin/announcements/status");
 }
 
-export function sendAnnouncement(body: { title: string; message: string; pages: string[]; images: string[]; audience: UpdateAudience; inApp: boolean; email: boolean }) {
-  return apiRequest<{ recipients?: number; inApp?: boolean; emailed?: number; failed?: string[] }>("/api/admin/announcements", {
+export function sendAnnouncement(body: { title: string; message: string; /** `message` with its formatting (lib/richText.ts). */ html: string; pages: string[]; images: string[]; audience: UpdateAudience; inApp: boolean; email: boolean; system: boolean }) {
+  return apiRequest<{ recipients?: number; inApp?: boolean; /** People who got a system notification. */ notified?: number; emailed?: number; failed?: string[] }>("/api/admin/announcements", {
     method: "POST",
     body: JSON.stringify(body),
   });
 }
 
-export type AppNotification = { id: string; title: string; body: string; /** Paths of the pages it is about. */ pages?: string[]; /** Marked-up screenshots. */ images?: string[]; createdAt: string; read: boolean };
+export type AppNotification = { id: string; title: string; body: string; /** `body` with its formatting; none on older updates. */ html?: string; /** Paths of the pages it is about. */ pages?: string[]; /** Marked-up screenshots. */ images?: string[]; createdAt: string; read: boolean };
 
 export function listMyNotifications() {
   return apiRequest<{ notifications?: AppNotification[]; unread?: number }>("/api/notifications");
@@ -2999,4 +2999,17 @@ export function listMyNotifications() {
 
 export function markNotificationsRead() {
   return apiRequest<Record<string, never>>("/api/notifications/read", { method: "POST" });
+}
+
+/** The server's public key for system notifications, null while they aren't set up there. */
+export function getPushKey() {
+  return apiRequest<{ publicKey?: string | null }>("/api/notifications/push");
+}
+
+export function savePushSubscription(subscription: PushSubscriptionJSON) {
+  return apiRequest("/api/notifications/push", { method: "POST", body: JSON.stringify(subscription) });
+}
+
+export function removePushSubscription(endpoint: string) {
+  return apiRequest("/api/notifications/push/remove", { method: "POST", body: JSON.stringify({ endpoint }) });
 }

@@ -10,6 +10,8 @@ const Tenant = require("../models/tenant");
 const User = require("../models/user");
 const credit = require("../services/credits");
 const mailer = require("../services/mailer");
+const push = require("../services/push");
+const { cleanUpdateHtml } = require("../services/updateHtml");
 const Notification = require("../models/notification");
 const { parseDataUri } = require("../generationService");
 const { uploadLibraryImage } = require("../storage/libraryImage");
@@ -704,21 +706,23 @@ router.delete(
 
 // ── updates to users ────────────────────────────────────────────────────────
 // What changed on the site, sent to everyone, one organization, or picked
-// people — as a notification on their screen, an email, or both.
-router.get("/announcements/status", (req, res) => res.json({ status: "success", emailConfigured: mailer.configured() }));
+// people: on their screen, as a system notification, by email, or any mix.
+router.get("/announcements/status", (req, res) => res.json({ status: "success", emailConfigured: mailer.configured(), systemConfigured: push.configured() }));
 
 router.post(
   "/announcements",
   handle(async (req, res) => {
-    const { title, message, audience, pages = [], images = [], inApp = true, email = false } = req.body || {};
+    const { title, message, html, audience, pages = [], images = [], inApp = true, email = false, system = false } = req.body || {};
     if (!title?.trim() || !message?.trim()) return bad(res, "a title and a message are required");
+    if (html != null && (typeof html !== "string" || html.length > 20000)) return bad(res, "that message has too much formatting: shorten it or clear some");
     // Only paths on this site: people are sent wherever these point.
     if (!Array.isArray(pages) || pages.length > 4 || !pages.every((page) => typeof page === "string" && /^\/[a-z0-9-]+(\/[a-z0-9-]+)*$/.test(page)))
       return bad(res, "choose up to 4 pages of the site");
     const pictures = Array.isArray(images) ? images.map((image) => parseDataUri(typeof image === "string" ? image : "")) : [null];
     if (pictures.length > 4 || !pictures.every((picture) => ["image/jpeg", "image/png", "image/webp"].includes(picture?.mimeType)))
       return bad(res, "add up to 4 screenshots (JPEG, PNG or WebP)");
-    if (!inApp && !email) return bad(res, "choose notification, email or both");
+    if (!inApp && !email && !system) return bad(res, "choose at least one way to send it");
+    if (system && !push.configured()) return bad(res, "system notifications aren't set up on the server yet (VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT)");
     if (email && !mailer.configured()) return bad(res, "email isn't set up on the server yet (SMTP_HOST, SMTP_USER, SMTP_PASS, MAIL_FROM)");
 
     const filter = { deletedAt: null, status: { $in: ["active", "invited"] } };
@@ -739,20 +743,33 @@ router.post(
 
     const cleanTitle = title.trim().slice(0, 140);
     const cleanMessage = message.trim().slice(0, 4000);
+    const cleanHtml = html ? cleanUpdateHtml(html) : null;
 
-    if (inApp) {
+    let imageUrls = [];
+    if (inApp || system) {
       // Stored once and shared by every recipient's row, before anyone is told: a failed upload sends nothing.
       const stored = await Promise.all(
         pictures.map((image) =>
           uploadLibraryImage({ tenantId: "sparkle", userId: "super-admin", collection: "updates", id: new mongoose.Types.ObjectId(), image, logTag: "updates" })
         )
       );
-      const imageUrls = stored.map((picture) => picture.url);
-      const rows = await Notification.insertMany(
-        people.map((person) => ({ userId: person._id, tenantId: person.tenantId, title: cleanTitle, body: cleanMessage, pages, images: imageUrls, sentBy: req.appUser?.email ?? null }))
-      );
-      rows.forEach((row) => emitToUser(String(row.userId), "notification:new", { id: row._id, title: row.title, body: row.body, pages: row.pages, images: row.images, createdAt: row.createdAt, read: false }));
+      imageUrls = stored.map((picture) => picture.url);
     }
+
+    if (inApp) {
+      const rows = await Notification.insertMany(
+        people.map((person) => ({ userId: person._id, tenantId: person.tenantId, title: cleanTitle, body: cleanMessage, html: cleanHtml, pages, images: imageUrls, sentBy: req.appUser?.email ?? null }))
+      );
+      rows.forEach((row) => emitToUser(String(row.userId), "notification:new", { id: row._id, title: row.title, body: row.body, html: row.html ?? undefined, pages: row.pages, images: row.images, createdAt: row.createdAt, read: false }));
+    }
+
+    // Cut short: a push service refuses more than 4 KB, and the pop-up shows a few lines anyway.
+    const notified = system
+      ? await push.sendPush(
+          people.map((person) => person._id),
+          { title: cleanTitle, body: cleanMessage.slice(0, 200), url: pages[0] ?? "/", image: imageUrls[0] }
+        )
+      : 0;
 
     // A few at a time: a mail server throttles a burst, and one bad address must not stop the rest.
     const failed = [];
@@ -761,7 +778,7 @@ router.post(
       for (let i = 0; i < people.length; i += 5) {
         await Promise.all(
           people.slice(i, i + 5).map((person) =>
-            mailer.sendMail({ to: person.email, subject: cleanTitle, text: cleanMessage }).then(
+            mailer.sendMail({ to: person.email, subject: cleanTitle, text: cleanMessage, html: cleanHtml }).then(
               () => void (emailed += 1),
               () => void failed.push(person.email)
             )
@@ -772,12 +789,12 @@ router.post(
 
     logRequestAudit(req, {
       action: "announcement.sent",
-      status: failed.length === people.length && email && !inApp ? "failure" : "success",
+      status: failed.length === people.length && email && !inApp && !notified ? "failure" : "success",
       message: `sent "${cleanTitle}" to ${people.length} member(s)`,
-      metadata: { audience: audience.kind, recipients: people.length, inApp: Boolean(inApp), emailed, failed: failed.length },
+      metadata: { audience: audience.kind, recipients: people.length, inApp: Boolean(inApp), notified, emailed, failed: failed.length },
     });
 
-    res.json({ status: "success", recipients: people.length, inApp: Boolean(inApp), emailed, failed });
+    res.json({ status: "success", recipients: people.length, inApp: Boolean(inApp), notified, emailed, failed });
   })
 );
 

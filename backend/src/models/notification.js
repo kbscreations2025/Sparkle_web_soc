@@ -11,6 +11,8 @@ const notificationSchema = new mongoose.Schema(
     tenantId: { type: mongoose.Schema.Types.ObjectId, ref: "Tenant", default: null },
     title: { type: String, required: true, trim: true, maxlength: 140 },
     body: { type: String, required: true, trim: true, maxlength: 4000 },
+    /** The same text with its formatting, cleaned by services/updateHtml.js. None on older updates. */
+    html: { type: String, default: null, maxlength: 20000 },
     /** Paths of the pages the update is about, e.g. "/cleaning/studio". */
     pages: { type: [String], default: [] },
     /** Screenshots of the change, marks already drawn in. Public URLs. */

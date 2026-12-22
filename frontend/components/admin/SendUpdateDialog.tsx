@@ -5,17 +5,20 @@ import { Building2, CheckCircle2, ImagePlus, Loader2, Pencil, Send, Undo2, UserC
 import { MultiSelect, Select } from "@/components/ui/Select";
 import { ChipPicker } from "@/components/admin/ChipPicker";
 import { Modal } from "@/components/admin/Modal";
+import { RichTextEditor } from "@/components/admin/RichTextEditor";
 import { AnnotationOverlay } from "@/components/studio/AnnotationOverlay";
 import { uploadFrame } from "@/components/studio/UploadPrompt";
 import { compressGraphic } from "@/lib/image";
 import { UpdateCard, UpdateDetail } from "@/components/nav/UpdateCard";
 import { getAnnouncementStatus, listMembers, sendAnnouncement, type Member, type Organization, type UpdateAudience } from "@/lib/api";
+import { htmlToText, textToHtml } from "@/lib/richText";
 import { UPDATE_PAGES } from "@/lib/updatePages";
 import { UPDATE_TEMPLATES } from "@/lib/updateTemplates";
 import { cn } from "@/lib/utils";
 
 /** Matches the backend's limit. */
 const MAX_SHOTS = 4;
+const MAX_MESSAGE = 4000;
 /** A screenshot as it will be sent, and as it was before any marks. */
 type Shot = { id: string; src: string; original: string };
 type Kind = UpdateAudience["kind"];
@@ -28,7 +31,7 @@ const AUDIENCES = [
 
 /**
  * Send an update — what changed on the site — to everyone, one organization or
- * picked people, as a notification on their screen, an email, or both.
+ * picked people: on their screen in Sparkle, as a system notification, by email, or any mix.
  * `person` pre-picks one member (the mail icon on a member row).
  */
 export function SendUpdateDialog({
@@ -48,7 +51,9 @@ export function SendUpdateDialog({
   const [membersByOrg, setMembersByOrg] = useState<Record<string, Member[]>>({});
   const [picked, setPicked] = useState<string[]>(person ? [person.member.id] : []);
   const [title, setTitle] = useState("");
-  const [message, setMessage] = useState("");
+  /** The message with its formatting; `message` is the same words without it. */
+  const [html, setHtml] = useState("");
+  const message = html && htmlToText(html);
   const [shots, setShots] = useState<Shot[]>([]);
   /** The screenshot being drawn on. */
   const [marking, setMarking] = useState<Shot | null>(null);
@@ -57,6 +62,9 @@ export function SendUpdateDialog({
   const [inApp, setInApp] = useState(true);
   const [email, setEmail] = useState(false);
   const [emailConfigured, setEmailConfigured] = useState<boolean | null>(null);
+  /** The pop-up from Windows, Android and so on, for whoever turned it on. */
+  const [system, setSystem] = useState(false);
+  const [systemConfigured, setSystemConfigured] = useState<boolean | null>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState("");
@@ -64,7 +72,10 @@ export function SendUpdateDialog({
   const [previewing, setPreviewing] = useState(false);
 
   useEffect(() => {
-    getAnnouncementStatus().then((res) => setEmailConfigured(Boolean(res.emailConfigured)));
+    getAnnouncementStatus().then((res) => {
+      setEmailConfigured(Boolean(res.emailConfigured));
+      setSystemConfigured(Boolean(res.systemConfigured));
+    });
   }, []);
 
   const addShots = useCallback(async (files: File[]) => {
@@ -114,17 +125,18 @@ export function SendUpdateDialog({
 
   const audience: UpdateAudience =
     kind === "org" ? { kind, tenantIds: orgIds } : kind === "users" ? { kind, userIds: pickedNow } : { kind: "all" };
-  const canSend = title.trim() && message.trim() && (inApp || email) && (kind !== "users" || pickedNow.length > 0) && (kind !== "org" || orgIds.length > 0);
+  const canSend = title.trim() && message && message.length <= MAX_MESSAGE && (inApp || email || system) && (kind !== "users" || pickedNow.length > 0) && (kind !== "org" || orgIds.length > 0);
 
   async function send() {
     setSending(true);
     setError("");
-    const res = await sendAnnouncement({ title, message, pages, images: shots.map((shot) => shot.src), audience, inApp, email });
+    const res = await sendAnnouncement({ title, message, html, pages, images: shots.map((shot) => shot.src), audience, inApp, email, system });
     setSending(false);
     if (res.status !== "success") return setError(res.message || "Couldn't send that.");
     const failed = res.failed?.length ?? 0;
     setResult(
       `Sent to ${res.recipients} ${res.recipients === 1 ? "person" : "people"}` +
+        (system ? ` · system notification to ${res.notified}` : "") +
         (email ? ` · ${res.emailed} emailed${failed ? `, ${failed} failed (${res.failed?.join(", ")})` : ""}` : "")
     );
   }
@@ -139,7 +151,7 @@ export function SendUpdateDialog({
           ? `Goes to ${chosen.map((org) => org.name).join(", ")} · ${reach} member${reach === 1 ? "" : "s"}`
           : "Tick the organizations that should get it"
         : `${pickedNow.length} ${pickedNow.length === 1 ? "person" : "people"} picked`;
-  const preview = { title: title.trim() || "Title", body: message.trim() || "What changed?", pages, images: shots.map((shot) => shot.src), createdAt: openedAt };
+  const preview = { title: title.trim() || "Title", body: message || "What changed?", html: html || undefined, pages, images: shots.map((shot) => shot.src), createdAt: openedAt };
   return (
     <Modal onClose={onClose} className={result ? "max-w-lg" : kind === "all" ? "max-w-2xl" : "max-w-4xl"}>
       <div className="space-y-2 border-b border-white/10 px-4 py-2.5">
@@ -150,6 +162,19 @@ export function SendUpdateDialog({
             <label className="flex cursor-pointer items-center gap-1.5 text-xs text-cream">
               <input type="checkbox" checked={inApp} onChange={(event) => setInApp(event.target.checked)} className="accent-[#a07828]" />
               On screen
+            </label>
+            <label
+              title={systemConfigured === false ? "System notifications aren't set up on the server yet" : "A pop-up even when Sparkle is closed, for people who turned notifications on"}
+              className={cn("flex items-center gap-1.5 text-xs", systemConfigured === false ? "cursor-not-allowed text-faint" : "cursor-pointer text-cream")}
+            >
+              <input
+                type="checkbox"
+                checked={system}
+                disabled={systemConfigured === false}
+                onChange={(event) => setSystem(event.target.checked)}
+                className="accent-[#a07828]"
+              />
+              System{systemConfigured === false && " (not set up)"}
             </label>
             <label
               title={emailConfigured === false ? "Email isn't set up on the server yet" : undefined}
@@ -245,7 +270,7 @@ export function SendUpdateDialog({
                   const template = UPDATE_TEMPLATES[Number(value)];
                   if (!template) return;
                   setTitle(template.title);
-                  setMessage(template.message);
+                  setHtml(textToHtml(template.message));
                   setPages([...template.pages]);
                 }}
                 options={[
@@ -272,16 +297,9 @@ export function SendUpdateDialog({
                 ariaLabel="Pages that changed"
                 className={FIELD}
               />
-              <textarea
-                value={message}
-                onChange={(event) => setMessage(event.target.value)}
-                maxLength={4000}
-                placeholder="What changed?"
-                aria-label="Message"
-                className={cn(FIELD, "min-h-24 flex-1 resize-none leading-relaxed")}
-              />
-              {message.length > 3500 && <p className="text-right text-[10px] text-faint">{message.length} / 4000</p>}
-              {inApp && (
+              <RichTextEditor value={html} onChange={setHtml} label="Message" placeholder="What changed?" className="min-h-40 flex-1" />
+              {message.length > 3500 && <p className={cn("text-right text-[10px]", message.length > MAX_MESSAGE ? "text-error" : "text-faint")}>{message.length} / {MAX_MESSAGE}</p>}
+              {(inApp || system) && (
                 <div className="flex shrink-0 flex-wrap gap-2">
                   {shots.map((shot, index) => (
                     <div key={shot.id} className="w-32 overflow-hidden rounded-lg border border-white/10 bg-surface">
@@ -323,7 +341,7 @@ export function SendUpdateDialog({
               {inApp && (
                 <div className="shrink-0 space-y-1">
                   <p className="text-[10px] text-muted">What people will see. Click it to open the full update.</p>
-                  <UpdateCard update={preview} onOpen={() => setPreviewing(true)} disabled={!title.trim() && !message.trim()} />
+                  <UpdateCard update={preview} onOpen={() => setPreviewing(true)} disabled={!title.trim() && !message} />
                 </div>
               )}
             </section>

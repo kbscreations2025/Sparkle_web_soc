@@ -12,9 +12,10 @@ import { can } from "@/lib/permissions";
 import { UPDATE_PAGES, type UpdatePage } from "@/lib/updatePages";
 import { UPDATE_TEMPLATES } from "@/lib/updateTemplates";
 import { useEscapeKey } from "@/lib/useEscapeKey";
+import { RICH_TEXT_CLASS, cleanHtml } from "@/lib/richText";
 import { cn } from "@/lib/utils";
 
-type Update = Pick<AppNotification, "title" | "body" | "pages" | "images" | "createdAt">;
+type Update = Pick<AppNotification, "title" | "body" | "html" | "pages" | "images" | "createdAt">;
 
 /** The pages an update is about. One sent before updates carried pages gets them from the template it was made from. */
 function pagesOf(update: Update) {
@@ -148,7 +149,11 @@ export function UpdateDetail({ update, onClose }: { update: Update; onClose: () 
               </div>
             )}
             <h3 className="text-[11px] font-semibold uppercase tracking-wider text-gold">What&apos;s new</h3>
-            <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-relaxed text-cream">{update.body}</p>
+            {update.html ? (
+              <div className={cn("mt-1.5", RICH_TEXT_CLASS)} dangerouslySetInnerHTML={{ __html: cleanHtml(update.html) }} />
+            ) : (
+              <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-relaxed text-cream">{update.body}</p>
+            )}
           </section>
         </div>
       </div>
