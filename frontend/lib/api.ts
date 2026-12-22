@@ -2973,3 +2973,30 @@ export function uploadLookbookMedia(id: string, file: File, onProgress?: (fracti
     xhr.send(form);
   });
 }
+
+// ── updates sent by a super admin ───────────────────────────────────────────
+export type UpdateAudience =
+  | { kind: "all" }
+  | { kind: "org"; tenantIds: string[] }
+  | { kind: "users"; userIds: string[] };
+
+export function getAnnouncementStatus() {
+  return apiRequest<{ emailConfigured?: boolean }>("/api/admin/announcements/status");
+}
+
+export function sendAnnouncement(body: { title: string; message: string; pages: string[]; images: string[]; audience: UpdateAudience; inApp: boolean; email: boolean }) {
+  return apiRequest<{ recipients?: number; inApp?: boolean; emailed?: number; failed?: string[] }>("/api/admin/announcements", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export type AppNotification = { id: string; title: string; body: string; /** Paths of the pages it is about. */ pages?: string[]; /** Marked-up screenshots. */ images?: string[]; createdAt: string; read: boolean };
+
+export function listMyNotifications() {
+  return apiRequest<{ notifications?: AppNotification[]; unread?: number }>("/api/notifications");
+}
+
+export function markNotificationsRead() {
+  return apiRequest<Record<string, never>>("/api/notifications/read", { method: "POST" });
+}

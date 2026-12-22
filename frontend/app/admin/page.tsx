@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useState, type FormEvent } from "react";
-import { Activity, ChevronDown, ChevronRight, Loader2, Plus, Trash2, UserPlus } from "lucide-react";
+import { Activity, Check, ChevronDown, ChevronRight, Copy, Download, FileDown, Loader2, Mail, Plus, Trash2, UserPlus } from "lucide-react";
 import {
   listOrganizations,
   createOrganization,
@@ -22,6 +22,7 @@ import {
 import { MemberRows } from "@/components/admin/MemberRows";
 import { AddMemberPanel } from "@/components/admin/AddMemberPanel";
 import { Modal } from "@/components/admin/Modal";
+import { SendUpdateDialog } from "@/components/admin/SendUpdateDialog";
 import { Select, type SelectOption } from "@/components/ui/Select";
 import { FilterChecklist, TableFilterBar } from "@/components/admin/TableFilterBar";
 import { useMemberFilter } from "@/components/admin/MemberFilterBar";
@@ -71,6 +72,32 @@ function timezoneOptions(current: string) {
   return !current || all.some((option) => option.value === current) ? all : [{ value: current, label: current }, ...all];
 }
 
+const EXPORT_OPTIONS: SelectOption[] = [
+  {
+    value: "copy",
+    label: (
+      <span className="flex items-center gap-2">
+        <Copy size={12} /> Copy email addresses
+      </span>
+    ),
+  },
+  {
+    value: "excel",
+    label: (
+      <span className="flex items-center gap-2">
+        <Download size={12} /> Download Excel
+      </span>
+    ),
+  },
+];
+
+/** An organization's current people, read fresh for copying or saving their emails. */
+async function fetchPeople(orgId: string) {
+  const result = await listMembers(orgId);
+  if (result.status !== "success") throw new Error(result.message || "Could not load members");
+  return (result.members ?? []).filter((member) => member.status !== "removed");
+}
+
 const loadOrgsAndCatalogue = () => Promise.all([listOrganizations(), getGrantCatalogue()]);
 
 export default function ConsolePage() {
@@ -110,8 +137,12 @@ export default function ConsolePage() {
   const memberFilter = useMemberFilter();
   /** The organization whose grant history is open. */
   const [historyFor, setHistoryFor] = useState<Organization | null>(null);
+  /** "Send an update" open — for everyone, or pre-picked to one member. */
+  const [sendingUpdate, setSendingUpdate] = useState<{ orgId: string; member: Member } | "open" | null>(null);
   const [creating, setCreating] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  /** The organization whose emails were just copied, to tick its button. */
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   // Folds an organization list into state, returning the error to show if it
   // failed. Only ever called from a promise callback or an event handler —
@@ -318,6 +349,39 @@ export default function ConsolePage() {
     await reloadOrgs();
   }
 
+  async function copyEmails(org: Organization) {
+    setError("");
+    try {
+      const text = fetchPeople(org.id).then(
+        (people) => new Blob([people.map((member) => member.email).join(", ")], { type: "text/plain" })
+      );
+      // The promise goes inside ClipboardItem so the click still counts once the list arrives (Safari needs this).
+      await navigator.clipboard.write([new ClipboardItem({ "text/plain": text })]);
+      setCopiedId(org.id);
+      setTimeout(() => setCopiedId(null), 1500);
+    } catch {
+      setError("Couldn't copy the emails");
+    }
+  }
+
+  async function downloadMembers(org: Organization) {
+    setError("");
+    try {
+      const people = await fetchPeople(org.id);
+      const XLSX = await import("xlsx");
+      const sheet = XLSX.utils.aoa_to_sheet([
+        ["Name", "Email", "Role", "Status"],
+        ...people.map((member) => [member.name ?? "", member.email, member.role, member.status]),
+      ]);
+      sheet["!cols"] = [{ wch: 28 }, { wch: 40 }, { wch: 10 }, { wch: 10 }];
+      const book = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(book, sheet, "Members");
+      XLSX.writeFile(book, `${org.slug}-members.xlsx`);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Couldn't download the list");
+    }
+  }
+
   const orgNeedle = orgQuery.trim().toLowerCase();
   const orgFiltering = Boolean(orgNeedle || orgStatuses.length);
   const visibleOrgs = organizations.filter(
@@ -382,12 +446,20 @@ export default function ConsolePage() {
             canReset={orgFiltering}
             count={`${orgFiltering ? `${visibleOrgs.length}/` : ""}${organizations.length} orgs`}
             trailing={
+              <>
+              <button
+                onClick={() => setSendingUpdate("open")}
+                className="flex h-[30px] shrink-0 items-center gap-1.5 rounded-lg border border-gold/30 bg-gold/15 px-3 text-[11px] font-semibold text-gold transition-colors hover:bg-gold/25"
+              >
+                <Mail size={13} /> <span className="hidden sm:inline">Send update</span>
+              </button>
               <button
                 onClick={() => setShowNew((value) => !value)}
                 className="flex h-[30px] shrink-0 items-center gap-1.5 rounded-lg border border-gold/30 bg-gold/15 px-3 text-[11px] font-semibold text-gold transition-colors hover:bg-gold/25"
               >
                 <Plus size={13} /> <span className="hidden sm:inline">New organization</span>
               </button>
+              </>
             }
           >
             <FilterChecklist
@@ -518,6 +590,19 @@ export default function ConsolePage() {
                               <UserPlus size={13} />
                             </button>
 
+                            {/* A menu of actions on the house dropdown: nothing stays selected. */}
+                            <Select
+                              value=""
+                              options={EXPORT_OPTIONS}
+                              onChange={(action) => (action === "copy" ? copyEmails(org) : downloadMembers(org))}
+                              disabled={org.memberCount === 0}
+                              title="Export member emails"
+                              ariaLabel={`Export ${org.name} member emails`}
+                              icon={copiedId === org.id ? <Check size={13} className="text-success" /> : <FileDown size={14} />}
+                              // An icon button like its neighbours: the dropdown's arrow and icon fade are turned off.
+                              className="gap-0 rounded border border-white/10 p-1.5 text-muted transition-colors hover:bg-white/[0.07] hover:text-cream disabled:opacity-40 [&>span]:opacity-100 [&>svg]:hidden"
+                            />
+
                             <button
                               onClick={() => toggleStatus(org)}
                               className="rounded border border-white/10 px-2 py-1 text-[10px] text-muted transition-colors hover:bg-white/[0.07] hover:text-cream"
@@ -580,6 +665,7 @@ export default function ConsolePage() {
                                       holder: member.name || member.email,
                                     })
                                   }
+                                  onSendUpdate={(member) => setSendingUpdate({ orgId: org.id, member })}
                                   dailyAllowance={{ tenantId: org.id, onSaved: () => loadMembers(org.id) }}
                                 />
                                 </div>
@@ -614,6 +700,14 @@ export default function ConsolePage() {
           </Modal>
         );
       })()}
+
+      {sendingUpdate && (
+        <SendUpdateDialog
+          organizations={organizations}
+          person={sendingUpdate === "open" ? undefined : sendingUpdate}
+          onClose={() => setSendingUpdate(null)}
+        />
+      )}
 
       {historyFor && (
         <GrantHistory

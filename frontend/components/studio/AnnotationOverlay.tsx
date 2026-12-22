@@ -77,6 +77,8 @@ export function AnnotationOverlay({
   fullscreen,
   attachLabel = "Attach",
   defaultColor = "#F43F5E",
+  defaultTool = "pen",
+  defaultWidth = 3,
 }: {
   src: string;
   /** The image with its annotations burned in, as a data URI. */
@@ -91,6 +93,9 @@ export function AnnotationOverlay({
    * for part of it; a drawing on a blank sheet wants graphite instead.
    */
   defaultColor?: string;
+  defaultTool?: Tool;
+  /** Starting stroke, in the image's own pixels; also sets the text size. */
+  defaultWidth?: number;
 }) {
   /** Freehand strokes, the eraser and text. Painted, and painted over. */
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -98,11 +103,11 @@ export function AnnotationOverlay({
   const shapeCanvasRef = useRef<HTMLCanvasElement>(null);
   const imageRef = useRef<HTMLImageElement | null>(null);
 
-  const [tool, setTool] = useState<Tool>("pen");
+  const [tool, setTool] = useState<Tool>(defaultTool);
   /** Open when the overlay opens; folds away on the first stroke — see the shape canvas. */
   const [toolbarOpen, setToolbarOpen] = useState(true);
   const [color, setColor] = useState(defaultColor);
-  const [strokeWidth, setStrokeWidth] = useState(3);
+  const [strokeWidth, setStrokeWidth] = useState(defaultWidth);
 
   /**
    * Shapes stay as objects so they can be picked up and resized later; only
@@ -433,6 +438,8 @@ export function AnnotationOverlay({
     if (!point) return;
 
     if (tool === "text") {
+      // A note still being typed is kept, not replaced by the new one.
+      if (textAt) commitText();
       setTextAt(point);
       setTextValue("");
       return;
@@ -545,7 +552,8 @@ export function AnnotationOverlay({
     pushHistory();
     ctx.globalCompositeOperation = "source-over";
     ctx.fillStyle = color;
-    ctx.font = `600 ${Math.max(strokeWidth * 4, 20)}px var(--font-sans, sans-serif)`;
+    // A canvas can't read CSS variables: given one it keeps its 10px default, whatever the size asked for.
+    ctx.font = `600 ${Math.max(strokeWidth * 4, 20)}px ${getComputedStyle(ctx.canvas).fontFamily}`;
     ctx.textBaseline = "top";
     ctx.fillText(textValue, textAt.x, textAt.y);
     setTextAt(null);
@@ -617,6 +625,8 @@ export function AnnotationOverlay({
               setNothingDrawn(false);
               handlePointerDown(event);
             }}
+            // Otherwise the press that opens the text box also takes focus off it, which closes it.
+            onMouseDown={(event) => event.preventDefault()}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
             onPointerLeave={handlePointerUp}

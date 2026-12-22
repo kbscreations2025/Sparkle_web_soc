@@ -22,12 +22,14 @@ export function Modal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 px-4 py-10 sm:items-center"
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 px-4 py-10"
       onClick={onClose}
     >
-      {/* Clicks inside the panel must not reach the backdrop's close handler. */}
+      {/* Clicks inside the panel must not reach the backdrop's close handler.
+          Centred by margin, not items-center: that pushes the top of a panel
+          taller than the screen out of reach of the scroll. */}
       <div
-        className={`w-full rounded-xl bg-surface-deep shadow-2xl ${className}`}
+        className={`w-full rounded-xl bg-surface-deep shadow-2xl sm:my-auto ${className}`}
         onClick={(event) => event.stopPropagation()}
       >
         {children}

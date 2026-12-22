@@ -9,6 +9,7 @@ const { connectDb } = require("./db");
 const authRoutes = require("./routes/auth");
 const adminRoutes = require("./routes/admin");
 const adminPricingRoutes = require("./routes/adminPricing");
+const notificationRoutes = require("./routes/notifications");
 const cleaningRoutes = require("./routes/cleaning");
 const chatToEditRoutes = require("./routes/chatToEdit");
 const textToImageRoutes = require("./routes/textToImage");
@@ -73,6 +74,7 @@ app.use("/api/auth", authRoutes);
 // router owns the /pricing subtree entirely.
 app.use("/api/admin/pricing", adminPricingRoutes);
 app.use("/api/admin", adminRoutes);
+app.use("/api/notifications", notificationRoutes);
 app.use("/api/cleaning", cleaningRoutes);
 app.use("/api/chat-to-edit", chatToEditRoutes);
 app.use("/api/text-to-image", textToImageRoutes);

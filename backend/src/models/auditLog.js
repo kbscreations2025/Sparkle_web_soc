@@ -53,6 +53,8 @@ const AUDIT_ACTIONS = [
   "credits.revoked",
   "credits.distributed",
   "credits.reclaimed",
+  // ── updates sent to users ──
+  "announcement.sent",
   // ── pricing ──
   // What routes/adminPricing.js writes. Missing from this list, every one of
   // them failed validation and was dropped — the console's price changes went

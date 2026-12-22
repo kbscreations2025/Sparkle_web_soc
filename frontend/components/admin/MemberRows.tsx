@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { Minus, Monitor, Plus, Shield, SlidersHorizontal, Trash2, Loader2 } from "lucide-react";
+import { Mail, Minus, Monitor, Plus, Shield, SlidersHorizontal, Trash2, Loader2 } from "lucide-react";
 import type { GrantGroup, Member, DataScope, updateMember } from "@/lib/api";
 import { Modal } from "@/components/admin/Modal";
 import { DailyAllowanceControl } from "@/components/admin/DailyAllowanceControl";
@@ -53,6 +53,7 @@ export function MemberRows({
   onPatch,
   onRemove,
   onGrantCredits,
+  onSendUpdate,
   onReclaimCredits,
   assignableGrants,
   selfId,
@@ -66,6 +67,8 @@ export function MemberRows({
   onRemove: (member: Member) => Promise<void>;
   /** Opens the grant dialog for this person. Optional so other callers need not offer it. */
   onGrantCredits?: (member: Member) => void;
+  /** Opens "Send an update" for this one person. */
+  onSendUpdate?: (member: Member) => void;
   /** Takes credits back off this person. Omitted where the caller cannot. */
   onReclaimCredits?: (member: Member) => void;
   /**
@@ -144,6 +147,7 @@ export function MemberRows({
               onPatch={(patch) => onPatch(member.id, patch)}
               onRemove={() => onRemove(member)}
               onGrantCredits={onGrantCredits}
+              onSendUpdate={onSendUpdate}
               onReclaimCredits={onReclaimCredits}
               dailyAllowance={dailyAllowance}
               assignableGrants={assignableGrants}
@@ -167,6 +171,7 @@ function MemberRow({
   onPatch,
   onRemove,
   onGrantCredits,
+  onSendUpdate,
   onReclaimCredits,
   dailyAllowance,
   assignableGrants,
@@ -182,6 +187,7 @@ function MemberRow({
   onPatch: (patch: Parameters<typeof updateMember>[1]) => Promise<void>;
   onRemove: () => Promise<void>;
   onGrantCredits?: (member: Member) => void;
+  onSendUpdate?: (member: Member) => void;
   onReclaimCredits?: (member: Member) => void;
   dailyAllowance?: { tenantId?: string; onSaved: () => void };
   assignableGrants?: string[];
@@ -453,6 +459,15 @@ function MemberRow({
 
         <td className={cn(CELL, "text-right")}>
           <div className="inline-flex items-center gap-1">
+            {onSendUpdate && (
+              <button
+                onClick={() => onSendUpdate(member)}
+                title={`Send ${member.name || member.email} an update`}
+                className="rounded border border-white/10 p-1 text-muted transition-colors hover:bg-white/[0.07] hover:text-cream"
+              >
+                <Mail size={12} />
+              </button>
+            )}
             <button
               onClick={onToggle}
               aria-expanded={open}

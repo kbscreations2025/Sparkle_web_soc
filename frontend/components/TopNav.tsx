@@ -11,6 +11,7 @@ import { usePageActionsValue, usePageToolbarValue } from "@/lib/page-toolbar-con
 import { NavBar } from "@/components/nav/NavBar";
 import { Breadcrumbs } from "@/components/nav/Breadcrumbs";
 import { AccountMenu } from "@/components/nav/AccountMenu";
+import { NotificationBell } from "@/components/nav/NotificationBell";
 import { QueueIndicator } from "@/components/studio/QueueIndicator";
 import { useCredits } from "@/lib/useCredits";
 import { useDismissable } from "@/lib/useEscapeKey";
@@ -159,6 +160,8 @@ export function TopNav() {
             Beside the credits rather than in the toolbar slot above, so it
             doesn't cost the page its breadcrumb trail. */}
         {actions}
+
+        <NotificationBell />
 
         {/* Small screens only: from md up the queue lives in the right rail,
             which is always visible and doesn't have to be opened. Renders

@@ -1,13 +1,18 @@
 const express = require("express");
+const mongoose = require("mongoose");
 const loginApi = require("../loginApi");
 const { requireAuth, requireSuperAdmin } = require("../middleware/auth");
-const { liveSessionCounts, forceLogout } = require("../socket");
+const { liveSessionCounts, forceLogout, emitToUser } = require("../socket");
 const { GRANT_GROUPS, DEFAULT_MEMBER_GRANTS, unknownGrants } = require("../grants");
 const { logRequestAudit } = require("../auditLog");
 const { handle, bad, notFound, isId, toMember, validateScope } = require("./_shared");
 const Tenant = require("../models/tenant");
 const User = require("../models/user");
 const credit = require("../services/credits");
+const mailer = require("../services/mailer");
+const Notification = require("../models/notification");
+const { parseDataUri } = require("../generationService");
+const { uploadLibraryImage } = require("../storage/libraryImage");
 
 /** Credits a day every newly added member is topped up to, from their organization's pool. */
 const DEFAULT_DAILY_ALLOWANCE = 2500;
@@ -694,6 +699,85 @@ router.delete(
     });
 
     res.json({ status: "success" });
+  })
+);
+
+// ── updates to users ────────────────────────────────────────────────────────
+// What changed on the site, sent to everyone, one organization, or picked
+// people — as a notification on their screen, an email, or both.
+router.get("/announcements/status", (req, res) => res.json({ status: "success", emailConfigured: mailer.configured() }));
+
+router.post(
+  "/announcements",
+  handle(async (req, res) => {
+    const { title, message, audience, pages = [], images = [], inApp = true, email = false } = req.body || {};
+    if (!title?.trim() || !message?.trim()) return bad(res, "a title and a message are required");
+    // Only paths on this site: people are sent wherever these point.
+    if (!Array.isArray(pages) || pages.length > 4 || !pages.every((page) => typeof page === "string" && /^\/[a-z0-9-]+(\/[a-z0-9-]+)*$/.test(page)))
+      return bad(res, "choose up to 4 pages of the site");
+    const pictures = Array.isArray(images) ? images.map((image) => parseDataUri(typeof image === "string" ? image : "")) : [null];
+    if (pictures.length > 4 || !pictures.every((picture) => ["image/jpeg", "image/png", "image/webp"].includes(picture?.mimeType)))
+      return bad(res, "add up to 4 screenshots (JPEG, PNG or WebP)");
+    if (!inApp && !email) return bad(res, "choose notification, email or both");
+    if (email && !mailer.configured()) return bad(res, "email isn't set up on the server yet (SMTP_HOST, SMTP_USER, SMTP_PASS, MAIL_FROM)");
+
+    const filter = { deletedAt: null, status: { $in: ["active", "invited"] } };
+    if (audience?.kind === "org") {
+      const ids = (audience.tenantIds || []).filter(isId);
+      if (!ids.length) return bad(res, "choose at least one organization");
+      filter.tenantId = { $in: ids };
+    } else if (audience?.kind === "users") {
+      const ids = (audience.userIds || []).filter(isId);
+      if (!ids.length) return bad(res, "choose at least one person");
+      filter._id = { $in: ids };
+    } else if (audience?.kind !== "all") {
+      return bad(res, "audience must be all, org or users");
+    }
+
+    const people = await User.find(filter).select("email tenantId").lean();
+    if (!people.length) return bad(res, "no members match that audience");
+
+    const cleanTitle = title.trim().slice(0, 140);
+    const cleanMessage = message.trim().slice(0, 4000);
+
+    if (inApp) {
+      // Stored once and shared by every recipient's row, before anyone is told: a failed upload sends nothing.
+      const stored = await Promise.all(
+        pictures.map((image) =>
+          uploadLibraryImage({ tenantId: "sparkle", userId: "super-admin", collection: "updates", id: new mongoose.Types.ObjectId(), image, logTag: "updates" })
+        )
+      );
+      const imageUrls = stored.map((picture) => picture.url);
+      const rows = await Notification.insertMany(
+        people.map((person) => ({ userId: person._id, tenantId: person.tenantId, title: cleanTitle, body: cleanMessage, pages, images: imageUrls, sentBy: req.appUser?.email ?? null }))
+      );
+      rows.forEach((row) => emitToUser(String(row.userId), "notification:new", { id: row._id, title: row.title, body: row.body, pages: row.pages, images: row.images, createdAt: row.createdAt, read: false }));
+    }
+
+    // A few at a time: a mail server throttles a burst, and one bad address must not stop the rest.
+    const failed = [];
+    let emailed = 0;
+    if (email) {
+      for (let i = 0; i < people.length; i += 5) {
+        await Promise.all(
+          people.slice(i, i + 5).map((person) =>
+            mailer.sendMail({ to: person.email, subject: cleanTitle, text: cleanMessage }).then(
+              () => void (emailed += 1),
+              () => void failed.push(person.email)
+            )
+          )
+        );
+      }
+    }
+
+    logRequestAudit(req, {
+      action: "announcement.sent",
+      status: failed.length === people.length && email && !inApp ? "failure" : "success",
+      message: `sent "${cleanTitle}" to ${people.length} member(s)`,
+      metadata: { audience: audience.kind, recipients: people.length, inApp: Boolean(inApp), emailed, failed: failed.length },
+    });
+
+    res.json({ status: "success", recipients: people.length, inApp: Boolean(inApp), emailed, failed });
   })
 );
 
