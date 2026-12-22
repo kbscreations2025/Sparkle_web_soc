@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useRef } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { LogOut, Loader2, ScrollText, Sun, Moon, Users } from "lucide-react";
@@ -9,7 +9,7 @@ import { useAuth } from "@/lib/auth-context";
 import { useTheme } from "@/lib/theme-context";
 import { can } from "@/lib/permissions";
 import { useDismissable } from "@/lib/useEscapeKey";
-import { useCanHover } from "@/lib/useCanHover";
+import { useHoverMenu } from "@/lib/useHoverMenu";
 import { cn } from "@/lib/utils";
 
 /**
@@ -20,46 +20,14 @@ import { cn } from "@/lib/utils";
 export function AccountMenu({ avatarClassName }: { avatarClassName?: string } = {}) {
   const { user, logout, loggingOut, liveConnected } = useAuth();
   const { theme, toggle: toggleTheme } = useTheme();
-  const [open, setOpen] = useState(false);
+  const { open, close: closeNow, hover, onClick } = useHoverMenu();
   const menuRef = useRef<HTMLDivElement>(null);
-  const canHover = useCanHover();
-
-  // Closing is delayed so the cursor can cross the gap between the avatar and
-  // the panel without the menu vanishing underneath it.
-  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  function cancelClose() {
-    if (closeTimer.current) clearTimeout(closeTimer.current);
-    closeTimer.current = null;
-  }
-
-  function openMenu() {
-    cancelClose();
-    setOpen(true);
-  }
-
-  function closeSoon() {
-    cancelClose();
-    closeTimer.current = setTimeout(() => setOpen(false), 180);
-  }
-
-  useEffect(() => cancelClose, []);
-
-  const closeNow = useCallback(() => setOpen(false), []);
   useDismissable(menuRef, open, closeNow);
 
   return (
-    <div
-      className="relative"
-      ref={menuRef}
-      // Hover only where there is a real pointer; touch devices tap to toggle.
-      onMouseEnter={canHover ? openMenu : undefined}
-      onMouseLeave={canHover ? closeSoon : undefined}
-    >
-      {/* With hover, a click only opens: the hover already did, and a toggle
-          would close it. Without hover the tap is the whole interaction. */}
+    <div className="relative" ref={menuRef} {...hover}>
       <button
-        onClick={canHover ? openMenu : () => setOpen((value) => !value)}
+        onClick={onClick}
         aria-haspopup="menu"
         aria-expanded={open}
         title={user?.name ?? "Account"}
