@@ -89,16 +89,16 @@ export default function MarketingKitPage() {
       <div className="space-y-8">
         {GROUPS.map((group) => (
           <section key={group.title} className="space-y-3">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">{group.title}</h2>
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-cream">{group.title}</h2>
             {/* The full width: each group of four on one row from a laptop up. */}
-            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {SURFACES.filter((surface) => group.ids.includes(surface.id)).map(({ id, label, tagline, href, Icon }) => (
                 <li key={id}>
                   <Link
                     href={href}
-                    className="group flex h-full flex-col gap-3 rounded-xl border border-gold/[0.15] bg-surface-raised p-5 transition-colors hover:border-gold/[0.30]"
+                    className="group flex h-full flex-col gap-3 rounded-xl border border-black/[0.06] bg-surface-raised p-4 transition-all duration-300 hover:border-gold/[0.35] hover:shadow-[0_8px_30px_rgba(0,0,0,0.06)]"
                   >
-                    <Icon size={18} className="text-gold/70" />
+                    <Icon size={22} strokeWidth={1.5} className="text-cream" />
                     <div className="space-y-1">
                       <p className="text-sm font-semibold text-cream">{label}</p>
                       <p className="text-[11px] leading-relaxed text-faint">{tagline}</p>

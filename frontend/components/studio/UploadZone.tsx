@@ -204,7 +204,7 @@ export function UploadZone({
         {...dropTarget}
         aria-label={one ? "Upload a jewellery photo" : "Upload jewellery photos"}
         className={cn(
-          "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl px-6 py-10 text-center",
+          "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl px-6 py-10 text-center",
           dropTargetClass,
         )}
       >

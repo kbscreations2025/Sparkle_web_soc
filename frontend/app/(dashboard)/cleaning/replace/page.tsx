@@ -239,13 +239,13 @@ export default function ReplacementPage() {
           {picker.inputs}
 
           <section className="space-y-2">
-            <h2 className="text-[10px] font-semibold uppercase tracking-wider text-faint">Jewellery</h2>
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-cream">Jewellery</h2>
             <OptionChips options={CATEGORIES} value={category} onChange={(id) => !locked && setCategory(id)} />
           </section>
 
           <section className="space-y-2">
             <div className="flex items-baseline justify-between gap-2">
-              <h2 className="text-[10px] font-semibold uppercase tracking-wider text-faint">Photos</h2>
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-cream">Photos</h2>
               <span className="text-[10px] text-faint">Only the jewellery changes — the hand, skin and background stay as photographed</span>
             </div>
 
@@ -267,7 +267,7 @@ export default function ReplacementPage() {
                     }}
                     className={cn(
                       "flex min-w-0 flex-col gap-2 rounded-xl border p-2.5 transition-colors",
-                      dropTarget === slot.id ? "border-gold/50 bg-gold/[0.08]" : "border-white/[0.08] bg-white/[0.02]"
+                      dropTarget === slot.id ? "border-gold/50 bg-gold/[0.08]" : "border-white/[0.08] bg-surface-raised"
                     )}
                   >
                     <div className={cn("relative aspect-[4/3] w-full overflow-hidden rounded-lg", slot.image ? "border border-white/[0.06] bg-white" : uploadFrame({ dragging: dropTarget === slot.id }))}>
@@ -309,7 +309,7 @@ export default function ReplacementPage() {
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-[10px] font-semibold uppercase tracking-wider text-faint">Size of the new piece</h2>
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-cream">Size of the new piece</h2>
             <OptionChips options={SIZES} value={size} onChange={(id) => !locked && setSize(id)} />
             <p className="text-[10px] text-faint">
               {size === "described"

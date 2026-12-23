@@ -708,7 +708,7 @@ export function CleaningWorkspace<TModel extends string>({
   // prompt modes. Sits at the right end of the changes box's heading row.
   const designNoField = (
     <label className="flex flex-wrap items-center gap-2">
-      <span className="text-[10px] font-semibold uppercase tracking-wider text-faint">
+      <span className="text-[10px] font-medium uppercase tracking-widest text-faint">
         Design no. <span className="font-normal normal-case tracking-normal">(optional)</span>
       </span>
       <input
@@ -766,7 +766,7 @@ export function CleaningWorkspace<TModel extends string>({
               <PromptCard
                 label={
                   <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                    {useCustomPrompt ? "Your prompt" : "Changes (optional)"}
+                    {useCustomPrompt ? "Your prompt" : <span>Changes <span className="font-normal normal-case text-faint">(optional)</span></span>}
                     <span className="flex items-center gap-1.5 font-normal normal-case tracking-normal">
                       <PromptModeButton active={!useCustomPrompt} onClick={() => setUseCustomPrompt(false)} icon={Sparkles}>
                         Default
@@ -1054,8 +1054,8 @@ function PromptModeButton({
       className={cn(
         "flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] transition-colors",
         active
-          ? "border-gold/40 bg-gold/15 text-gold"
-          : "border-white/10 text-muted hover:bg-white/[0.07] hover:text-cream"
+          ? "border-gold/30 bg-gold/10 text-gold"
+          : "border-white/[0.07] bg-white/[0.03] text-muted hover:border-white/[0.14] hover:text-cream"
       )}
     >
       <Icon size={11} />

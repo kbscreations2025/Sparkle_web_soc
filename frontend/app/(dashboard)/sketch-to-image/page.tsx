@@ -249,7 +249,7 @@ export default function SketchToImagePage() {
 
           <section className="space-y-2">
             <div className="flex items-center justify-between">
-              <h2 className="text-[10px] font-semibold uppercase tracking-wider text-faint">Sketches</h2>
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-cream">Sketches</h2>
               <span className="text-[10px] text-faint">
                 {sketches.length}/{MAX_SKETCHES}
               </span>
@@ -266,7 +266,7 @@ export default function SketchToImagePage() {
                 setDragging(false);
                 accept([...event.dataTransfer.files]);
               }}
-              className={cn("rounded-2xl p-3", uploadFrame({ dragging, filled: sketches.length > 0 }))}
+              className={cn("rounded-xl p-3", uploadFrame({ dragging, filled: sketches.length > 0 }))}
             >
               {sketches.length === 0 ? (
                 <div className="flex w-full flex-col items-center justify-center gap-3 py-6">

@@ -1384,7 +1384,7 @@ export default function HistoryPage() {
 
   if (!hasAccess) {
     return (
-      <div className="flex-1 overflow-y-auto px-8 py-8">
+      <div className="flex-1 overflow-y-auto px-4 py-6 md:px-8 md:py-8">
         <p className="text-sm text-muted">History isn&apos;t enabled for your account. Ask an admin to grant you access.</p>
       </div>
     );
@@ -1408,7 +1408,7 @@ export default function HistoryPage() {
             the header's filter row. */}
         {phoneSearch && (
           // `md:hidden` too: the server's first paint takes the phone layout on every screen.
-          <div className="pointer-events-none absolute inset-x-0 top-0 z-20 px-3 pt-2 md:hidden">
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-20 px-4 pt-2 md:hidden">
             <div className="pointer-events-auto">{renderSearch(false, true)}</div>
           </div>
         )}
@@ -1433,7 +1433,7 @@ export default function HistoryPage() {
           // Room for the floating search bar above the first row; the grid
           // still scrolls up underneath it. From `md`, room below the last
           // row too, so it can scroll clear of the size slider.
-          className={cn("thin-scrollbar min-h-0 flex-1 overflow-y-auto p-3 pb-14 lg:p-4 lg:pb-14", phoneSearch && "max-md:pt-14")}
+          className={cn("thin-scrollbar min-h-0 flex-1 overflow-y-auto p-3 pb-14 max-md:px-4 lg:p-4 lg:pb-14", phoneSearch && "max-md:pt-14")}
         >
           {/* A misspelt word was searched as the word the library uses — said
               plainly, with a way back to exactly what was typed. */}

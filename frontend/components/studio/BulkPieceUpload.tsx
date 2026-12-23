@@ -596,7 +596,7 @@ export function BulkPieceUpload({
             accept(await droppedFiles(event.dataTransfer));
           }}
           className={cn(
-            "flex flex-col items-center gap-3 rounded-2xl px-4 py-6 text-center",
+            "flex flex-col items-center gap-3 rounded-xl px-4 py-6 text-center",
             uploadFrame({ dragging }),
           )}
         >
@@ -815,7 +815,7 @@ export function BulkPieceUpload({
             </div>
           </div>
 
-          <div className="space-y-4 rounded-2xl border border-gold/20 bg-surface-raised/60 p-4">
+          <div className="space-y-4 rounded-xl border border-gold/20 bg-surface-raised p-4">
             {/* The pieces: compact cards, filling the width. Click a card to select it. */}
             <ul className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
               {orderedRows.map((row) => {

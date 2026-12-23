@@ -55,7 +55,7 @@ export default function CreditsPage() {
   if (can(user, "org.credits.read")) return <MyOrgCredits />;
 
   return (
-    <div className="flex-1 overflow-y-auto px-8 py-8">
+    <div className="flex-1 overflow-y-auto px-4 py-6 md:px-8 md:py-8">
       <p className="text-sm text-muted">
         Your organization&apos;s credits are managed by its admins. Ask one of them for more.
       </p>
@@ -249,7 +249,7 @@ function MyOrgCredits() {
 
   if (!data || data.status !== "success") {
     return (
-      <div className="flex-1 overflow-y-auto px-8 py-8">
+      <div className="flex-1 overflow-y-auto px-4 py-6 md:px-8 md:py-8">
         <p className="text-sm text-faint">{error || "Loading…"}</p>
       </div>
     );
@@ -397,7 +397,7 @@ function TenantCredits({ tenantId, onBack }: { tenantId: string; onBack: () => v
 
   if (!data || data.status !== "success") {
     return (
-      <div className="flex-1 overflow-y-auto px-8 py-8">
+      <div className="flex-1 overflow-y-auto px-4 py-6 md:px-8 md:py-8">
         <p className="text-sm text-faint">{error || "Loading…"}</p>
       </div>
     );

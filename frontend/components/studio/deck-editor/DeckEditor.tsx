@@ -535,7 +535,9 @@ export function DeckEditor({
           <div
             className={cn(
               "flex min-h-full min-w-fit flex-col items-center gap-3 px-4 py-8 lg:justify-center lg:p-8",
-              panelOpen ? "justify-start pt-[6vh]" : "justify-center"
+              panelOpen ? "justify-start pt-[6vh]" : "justify-center",
+              // Zoomed in, the page's top can still be scrolled clear of a toolbar three rows high.
+              zoom !== "fit" && "md:pt-20 lg:pt-20"
             )}
           >
             <div ref={slideRef} className="shadow-[0_6px_30px_rgba(60,40,10,0.18)]">

@@ -52,7 +52,7 @@ export function AffinityPieceCards({
         <button
           type="button"
           onClick={() => onChange([...pieces, newPiece()])}
-          className="flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-white/[0.12] text-xs font-medium text-muted transition-colors hover:border-gold/30 hover:text-cream"
+          className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-white/[0.12] text-xs font-medium text-muted transition-colors hover:border-gold/30 hover:text-cream"
         >
           <Plus size={13} /> Add a piece
           <span className="text-faint">
@@ -103,7 +103,7 @@ function PieceCard({
   }
 
   return (
-    <div className="rounded-2xl border border-white/[0.08] bg-surface-raised/40 p-4 md:p-5">
+    <div className="rounded-xl border border-white/[0.08] bg-surface-raised p-4 md:p-5">
       <div className="mb-4 flex items-center justify-between gap-2">
         <p className="text-xs font-semibold uppercase tracking-wider text-cream">Piece {index + 1}</p>
         <div className="flex items-center gap-2">

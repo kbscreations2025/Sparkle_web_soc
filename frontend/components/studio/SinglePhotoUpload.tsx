@@ -75,7 +75,7 @@ export function SinglePhotoUpload({
           setDragging(false);
           onFile(event.dataTransfer.files?.[0]);
         }}
-        className={cn("flex w-full flex-col items-center justify-center gap-2 rounded-2xl px-6 py-10 text-center", uploadFrame({ dragging }))}
+        className={cn("flex w-full flex-col items-center justify-center gap-2 rounded-xl px-6 py-10 text-center", uploadFrame({ dragging }))}
       >
         <UploadPrompt title={`Upload ${subject}`} library={picker.available} hint={hint} dragging={dragging} />
       </button>

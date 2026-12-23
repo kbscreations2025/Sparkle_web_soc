@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowUp, CalendarClock, Download, FileDown, FileSpreadsheet, FileText, ImageIcon, LayoutTemplate, Loader2, MessageSquare, PenLine, Presentation as PresentationIcon, RotateCcw, Sparkles, Upload, X } from "lucide-react";
 import { ErrorBanner, OpeningRun, RunButton } from "@/components/studio/ToolChrome";
 import { Chip } from "@/components/studio/OptionChips";
+import { UploadPrompt, uploadFrame } from "@/components/studio/UploadPrompt";
 import { DeckEditor } from "@/components/studio/deck-editor/DeckEditor";
 import { PrintDeck } from "@/components/studio/deck-editor/PrintDeck";
 import { JobProgressBar } from "@/components/studio/JobProgressBar";
@@ -862,8 +863,8 @@ export function PresentationWorkspace() {
           <>
             <section className="space-y-3">
               <div>
-                <h1 className="text-lg font-semibold text-cream">Make a presentation</h1>
-                <p className="mt-1 text-[12px] leading-relaxed text-muted">
+                <h1 className="sr-only">Make a presentation</h1>
+                <p className="text-[12px] leading-relaxed text-muted">
                   Drop in whatever you have — a price list, last season&apos;s deck, a brochure, notes, photos. You&apos;ll get a clean,
                   internationally presentable deck, then you can change anything by chatting with it. Upload a PowerPoint and its own
                   slides can be redesigned instead, with every word kept exactly.
@@ -882,13 +883,24 @@ export function PresentationWorkspace() {
                 onDragLeave={() => setDragging(false)}
                 onDrop={onDrop}
                 className={cn(
-                  "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed px-6 py-9 text-center transition-colors",
-                  dragging ? "border-gold/60 bg-gold/[0.06]" : "border-white/15 bg-surface-raised/50 hover:border-gold/40"
+                  "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl px-6 py-10 text-center",
+                  uploadFrame({ dragging })
                 )}
               >
-                {reading ? <Loader2 size={22} className="animate-spin text-gold" /> : <Upload size={22} className="text-faint" />}
-                <p className="text-[13px] text-cream">{reading ? "Reading your files…" : "Drop files here, or tap to choose"}</p>
-                <p className="text-[11px] text-faint">Excel · CSV · PowerPoint · PDF · Word · text · photos — any mix, up to {MAX_IMAGES} pictures</p>
+                {reading ? (
+                  <>
+                    <Loader2 size={24} className="animate-spin text-gold" />
+                    <p className="text-[15px] font-semibold text-cream">Reading your files…</p>
+                  </>
+                ) : (
+                  <UploadPrompt
+                    title="Upload your files"
+                    action="Choose files"
+                    icon={Upload}
+                    hint={`Excel · CSV · PowerPoint · PDF · Word · text · photos — any mix, up to ${MAX_IMAGES} pictures`}
+                    dragging={dragging}
+                  />
+                )}
               </div>
               <input ref={fileInput} type="file" multiple accept={PRESENTATION_FILE_ACCEPT} onChange={onPick} className="hidden" />
               {shownNotice && <p className="text-[11px] text-faint">{shownNotice}</p>}
@@ -965,8 +977,8 @@ export function PresentationWorkspace() {
 
             {deckFile && (
               <section className="space-y-2">
-                <p className="text-[12px] font-semibold text-cream">
-                  What should happen to <span className="text-gold">{deckFile.name}</span>?
+                <p className="text-xs font-semibold uppercase tracking-wider text-cream">
+                  What should happen to <span className="normal-case text-gold">{deckFile.name}</span>?
                 </p>
                 <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="What to do with the PowerPoint">
                   <ModeOption
@@ -994,8 +1006,8 @@ export function PresentationWorkspace() {
 
             {redesignMode && (
               <section className="space-y-2">
-                <label htmlFor="redesign-brief" className="text-[12px] font-semibold text-cream">
-                  How should it be redesigned? <span className="font-normal text-faint">(optional)</span>
+                <label htmlFor="redesign-brief" className="text-xs font-semibold uppercase tracking-wider text-cream">
+                  How should it be redesigned? <span className="font-normal normal-case text-faint">(optional)</span>
                 </label>
                 <textarea
                   id="redesign-brief"
@@ -1003,7 +1015,7 @@ export function PresentationWorkspace() {
                   onChange={(event) => setBrief(event.target.value)}
                   rows={5}
                   placeholder={REDESIGN_PLACEHOLDER}
-                  className="w-full resize-y rounded-xl border border-white/10 bg-surface-raised px-3 py-2.5 text-base leading-relaxed text-cream outline-none placeholder:text-faint focus:border-gold/40 md:text-[13px]"
+                  className="w-full resize-y rounded-xl border border-white/[0.08] bg-surface-raised px-3 py-2.5 text-base leading-relaxed text-cream outline-none placeholder:text-faint focus:border-gold/30 md:text-[13px]"
                 />
                 <p className="text-[11px] leading-relaxed text-faint">
                   Say which slides are concept slides, what the pictures are for, the colours or the mood. This only decides the arrangement:
@@ -1015,8 +1027,8 @@ export function PresentationWorkspace() {
             {!redesignMode && (
               <>
                 <section className="space-y-2">
-                  <label htmlFor="presentation-brief" className="text-[12px] font-semibold text-cream">
-                    What should it say? <span className="font-normal text-faint">(optional)</span>
+                  <label htmlFor="presentation-brief" className="text-xs font-semibold uppercase tracking-wider text-cream">
+                    What should it say? <span className="font-normal normal-case text-faint">(optional)</span>
                   </label>
                   <textarea
                     id="presentation-brief"
@@ -1024,24 +1036,24 @@ export function PresentationWorkspace() {
                     onChange={(event) => setBrief(event.target.value)}
                     rows={4}
                     placeholder="e.g. A 10-slide pitch of our bridal collection for a buyer in Dubai — lead with the best sellers, show prices in USD, end with ordering terms. Leave empty and AI will decide."
-                    className="w-full resize-y rounded-xl border border-white/10 bg-surface-raised px-3 py-2.5 text-base leading-relaxed text-cream outline-none placeholder:text-faint focus:border-gold/40 md:text-[13px]"
+                    className="w-full resize-y rounded-xl border border-white/[0.08] bg-surface-raised px-3 py-2.5 text-base leading-relaxed text-cream outline-none placeholder:text-faint focus:border-gold/30 md:text-[13px]"
                   />
                 </section>
 
                 <section className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-2">
-                    <p className="text-[12px] font-semibold text-cream">Style</p>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-cream">Style</p>
                     <div className="flex flex-wrap gap-1.5">
                       {STYLE_OPTIONS.map((option) => (
-                        <Chip key={option.id} label={option.label} active={style === option.id} onClick={() => setStyle(option.id)} size="sm" />
+                        <Chip key={option.id} label={option.label} active={style === option.id} onClick={() => setStyle(option.id)} />
                       ))}
                     </div>
                   </div>
                   <div className="space-y-2">
-                    <p className="text-[12px] font-semibold text-cream">Length</p>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-cream">Length</p>
                     <div className="flex flex-wrap gap-1.5">
                       {LENGTH_OPTIONS.map((option) => (
-                        <Chip key={option.id} label={option.label} active={length === option.id} onClick={() => setLength(option.id)} size="sm" />
+                        <Chip key={option.id} label={option.label} active={length === option.id} onClick={() => setLength(option.id)} />
                       ))}
                     </div>
                   </div>
@@ -1185,8 +1197,8 @@ function BuildingView({
         </div>
 
         {hasSummary && (
-          <section className="space-y-2 rounded-xl border border-white/10 bg-surface-raised/50 p-4">
-            <p className="text-[12px] font-semibold text-cream">What you asked for</p>
+          <section className="space-y-2 rounded-xl border border-white/[0.08] bg-surface-raised p-4">
+            <p className="text-xs font-semibold uppercase tracking-wider text-cream">What you asked for</p>
             {brief.trim() && <p className="whitespace-pre-wrap text-[12px] leading-relaxed text-muted">{brief.trim()}</p>}
             {asked.length > 0 && <p className="text-[11px] text-faint">{asked.join(" · ")}</p>}
             {pictures.length > 0 && (
@@ -1279,12 +1291,12 @@ function ModeOption({
       onClick={onClick}
       className={cn(
         "flex items-start gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-colors",
-        active ? "border-gold/50 bg-gold/[0.07]" : "border-white/10 bg-surface-raised/50 hover:border-white/20"
+        active ? "border-gold/50 bg-gold/[0.08]" : "border-white/[0.08] bg-surface-raised hover:border-white/20"
       )}
     >
       <Icon size={15} className={cn("mt-0.5 shrink-0", active ? "text-gold" : "text-faint")} />
       <span className="min-w-0">
-        <span className="block text-[12.5px] font-semibold text-cream">{title}</span>
+        <span className="block text-[12px] font-semibold text-cream">{title}</span>
         <span className="mt-0.5 block text-[11px] leading-relaxed text-muted">{text}</span>
       </span>
     </button>

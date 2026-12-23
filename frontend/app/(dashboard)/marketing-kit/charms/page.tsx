@@ -208,7 +208,7 @@ function CharmShotsWorkspace() {
           <div className="space-y-5 lg:sticky lg:top-0">
             <div className="space-y-2">
               <PromptCard
-                label="Describe the scene (optional)"
+                label={<>Describe the scene <span className="font-normal normal-case text-faint">(optional)</span></>}
                 value={description}
                 onChange={setDescription}
                 placeholder="e.g. on a sunlit beach towel with seashells, soft peach light — leave empty for our curated scenes"

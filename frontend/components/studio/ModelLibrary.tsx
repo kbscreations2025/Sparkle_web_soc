@@ -1182,8 +1182,8 @@ function toggleNote(notes: string, text: string) {
 /** A soft card with an icon-and-heading strip on top. */
 function BuilderSection({ title, icon: Icon, aside, children }: { title: string; icon: LucideIcon; aside?: ReactNode; children: ReactNode }) {
   return (
-    <section className="overflow-hidden rounded-2xl border border-white/[0.07] bg-surface-raised/60 shadow-[0_1px_2px_rgba(0,0,0,0.06)]">
-      <h4 className="flex items-center gap-2.5 border-b border-white/[0.06] bg-gold/[0.06] px-4 py-2.5 text-[13px] font-semibold uppercase tracking-[0.18em] text-cream sm:px-5">
+    <section className="overflow-hidden rounded-xl border border-white/[0.08] bg-surface-raised shadow-[0_1px_2px_rgba(0,0,0,0.06)]">
+      <h4 className="flex items-center gap-2.5 border-b border-white/[0.06] bg-gold/[0.06] px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-cream sm:px-5">
         <Icon size={17} strokeWidth={1.5} className="shrink-0 text-gold" />
         {title}
         {aside && <span className="text-[11px] font-normal normal-case tracking-normal text-faint">{aside}</span>}

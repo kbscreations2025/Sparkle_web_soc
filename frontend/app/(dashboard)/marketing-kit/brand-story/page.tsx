@@ -9,6 +9,7 @@ import { ToolHeader } from "@/components/studio/ToolHeader";
 import { BrandStoryResult } from "@/components/studio/BrandStoryResult";
 import { Chip } from "@/components/studio/OptionChips";
 import type { UploadItem } from "@/components/studio/UploadZone";
+import { UploadBadge, uploadFrame } from "@/components/studio/UploadPrompt";
 import {
   brandStory,
   fetchMarketingKit,
@@ -448,12 +449,8 @@ function UploadSquare({
       }}
       onDragLeave={() => setDragging(false)}
       className={cn(
-        "relative flex h-40 w-40 shrink-0 flex-col overflow-hidden rounded-xl border transition-colors",
-        dragging
-          ? "border-gold/50 bg-gold/[0.06]"
-          : filled
-            ? "border-white/[0.1] bg-surface-raised"
-            : "border-dashed border-white/15 hover:border-gold/30 hover:bg-white/[0.03]"
+        "relative flex h-40 w-40 shrink-0 flex-col overflow-hidden rounded-xl",
+        filled && !dragging ? "border border-white/[0.08] bg-surface-raised" : uploadFrame({ dragging })
       )}
     >
       <input
@@ -531,9 +528,7 @@ function UploadSquare({
           onClick={() => inputRef.current?.click()}
           className="flex flex-1 flex-col items-center justify-center gap-1.5 p-3 text-center"
         >
-          <span className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/[0.04]">
-            <Icon size={15} className="text-gold/80" />
-          </span>
+          <UploadBadge icon={Icon} />
           <span className="text-[12px] font-medium leading-tight text-cream">
             {title}
             {optional && <span className="block text-[10px] font-normal text-faint">optional</span>}

@@ -80,7 +80,7 @@ export function ChatInputBar<TModel extends string>({
   const canSend = (value.trim() !== "" || attachments.length > 0) && !busy;
 
   return (
-    <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] transition-colors focus-within:border-gold/30">
+    <div className="rounded-xl border border-white/[0.08] bg-surface-raised transition-colors focus-within:border-gold/30">
       <AttachmentChips
         attachments={attachments}
         onOpen={onOpenAttachment}
@@ -103,7 +103,8 @@ export function ChatInputBar<TModel extends string>({
         autoGrowMaxHeight={160}
         placeholder={placeholder}
         disabled={busy}
-        textClassName="w-full px-3 pb-1 pt-2.5 text-xs leading-relaxed whitespace-pre-wrap break-words"
+        // On phones it stops at six and a half lines (plus pb-1): the half line at the top shows there is more above.
+        textClassName="w-full px-3 pb-1 pt-2.5 text-xs leading-relaxed whitespace-pre-wrap break-words max-md:max-h-[calc(6.5lh+4px)]"
       />
 
       <div className="flex items-end justify-between gap-1.5 px-2 pb-2 pt-1">

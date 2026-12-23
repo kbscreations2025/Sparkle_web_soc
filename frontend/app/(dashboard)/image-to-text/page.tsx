@@ -212,7 +212,7 @@ export default function ImageToTextPage() {
 
           <div className="flex min-h-64 flex-col rounded-xl border border-white/[0.08] bg-surface-raised">
             <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.06] px-3 py-2">
-              <p className="text-[10px] font-medium uppercase tracking-widest text-faint">Generation prompt</p>
+              <p className="text-xs font-semibold uppercase tracking-wider text-cream">Generation prompt</p>
               {prompt && (
                 <button
                   type="button"

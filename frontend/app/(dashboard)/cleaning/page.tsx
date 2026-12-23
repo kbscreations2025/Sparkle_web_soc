@@ -103,7 +103,7 @@ export default function CleaningPage() {
       <div className="mx-auto max-w-6xl space-y-6">
         {SECTIONS.map((section) => (
           <section key={section.title} className="space-y-3">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-faint">{section.title}</h2>
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-cream">{section.title}</h2>
             <motion.div
               variants={containerVariants}
               initial="hidden"

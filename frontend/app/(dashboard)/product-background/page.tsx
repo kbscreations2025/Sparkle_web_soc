@@ -2,13 +2,14 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import Image from "next/image";
-import { Eraser, ImagePlus, Maximize2, Palette, Sparkles, X } from "lucide-react";
+import { Eraser, Maximize2, Palette, Sparkles, X } from "lucide-react";
 import { ErrorBanner, RunButton } from "@/components/studio/ToolChrome";
 import { GenerationResults } from "@/components/studio/GenerationResults";
 import { ImageCountSelector } from "@/components/studio/ImageCountSelector";
 import { InlineModelSelect } from "@/components/studio/InlineModelSelect";
 import { ImagePreviewLayer, type PreviewImage } from "@/components/studio/ImagePreviewLayer";
 import { SinglePhotoUpload, usePhotoPicker } from "@/components/studio/SinglePhotoUpload";
+import { UploadBadge, uploadFrame } from "@/components/studio/UploadPrompt";
 import { ToolAccessNotice } from "@/components/studio/ToolAccessNotice";
 import {
   CLEANING_MODELS,
@@ -384,7 +385,7 @@ export default function ProductBackgroundPage() {
                 </div>
               </Section>
 
-              <Section label={customScene ? "Describe the scene" : "Add details (optional)"}>
+              <Section label={customScene ? "Describe the scene" : <>Add details <span className="font-normal normal-case text-faint">(optional)</span></>}>
                 <textarea
                   value={sceneNotes}
                   onChange={(event) => setSceneNotes(event.target.value.slice(0, 600))}
@@ -394,11 +395,11 @@ export default function ProductBackgroundPage() {
                       ? "e.g. on a rose-gold tray beside a cup of chai, morning light"
                       : "e.g. warmer light, a few pearls scattered nearby"
                   }
-                  className="w-full resize-none rounded-xl border border-white/[0.08] bg-surface-raised px-3 py-2 text-[12px] text-cream placeholder:text-faint focus:border-gold/30 focus:outline-none"
+                  className="w-full resize-none rounded-xl border border-white/[0.08] bg-surface-raised px-3 py-2 text-[13px] leading-relaxed text-cream placeholder:text-faint focus:border-gold/30 focus:outline-none"
                 />
               </Section>
 
-              <Section label="Your own background photo (optional)">
+              <Section label={<>Your own background photo <span className="font-normal normal-case text-faint">(optional)</span></>}>
                 {backdrop ? (
                   <div className="flex items-center gap-3 rounded-xl border border-white/[0.08] bg-surface-raised p-2">
                     <span className="relative h-14 w-20 shrink-0 overflow-hidden rounded-lg border border-white/10">
@@ -418,9 +419,11 @@ export default function ProductBackgroundPage() {
                   <button
                     type="button"
                     onClick={backdropPicker.show}
-                    className="flex w-full items-center gap-2 rounded-xl border border-dashed border-white/[0.12] px-3 py-2.5 text-[12px] text-faint transition-colors hover:border-white/25 hover:text-cream"
+                    className={cn("flex w-full items-center gap-2.5 rounded-xl py-2 pl-2 pr-4 text-left", uploadFrame())}
                   >
-                    <ImagePlus size={15} /> Add a photo of a setting — a shelf, a tray, a shop window…
+                    <UploadBadge size="sm" />
+                    <span className="shrink-0 text-[12px] font-medium text-cream">Add a photo of a setting</span>
+                    <span className="min-w-0 text-[11px] text-faint">a shelf, a tray, a shop window…</span>
                   </button>
                 )}
               </Section>
@@ -453,10 +456,10 @@ export default function ProductBackgroundPage() {
   );
 }
 
-function Section({ label, children }: { label: string; children: ReactNode }) {
+function Section({ label, children }: { label: ReactNode; children: ReactNode }) {
   return (
     <div className="space-y-2">
-      <p className="text-[10px] font-medium uppercase tracking-widest text-faint">{label}</p>
+      <p className="text-xs font-semibold uppercase tracking-wider text-cream">{label}</p>
       {children}
     </div>
   );

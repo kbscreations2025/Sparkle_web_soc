@@ -3,6 +3,9 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ArrowLeft, Download, FileDown, FileSpreadsheet, Loader2, Presentation, Upload } from "lucide-react";
 import { HeaderAction } from "@/components/studio/AffinityWorkspace";
+import { Chip } from "@/components/studio/OptionChips";
+import { RunButton } from "@/components/studio/ToolChrome";
+import { UploadPrompt, uploadFrame } from "@/components/studio/UploadPrompt";
 import { DeckEditor } from "@/components/studio/deck-editor/DeckEditor";
 import { PrintDeck } from "@/components/studio/deck-editor/PrintDeck";
 import { useAuth } from "@/lib/auth-context";
@@ -198,7 +201,7 @@ export default function LineSheetPage() {
       {error}
     </p>
   );
-  const heading = "text-[11px] font-semibold uppercase tracking-wide text-muted";
+  const heading = "text-xs font-semibold uppercase tracking-wider text-cream";
 
   // Step 2: the workbook is read — set the layout on the left, see a slide of it on the right.
   if (sheet && kept && built) {
@@ -229,21 +232,16 @@ export default function LineSheetPage() {
               <h2 className={heading}>Page shape</h2>
               <div className="flex flex-wrap gap-1.5">
                 {PAGE_SIZES.map((option, index) => (
-                  <button
+                  <Chip
                     key={option.label}
-                    type="button"
+                    label={option.label}
+                    active={pageIdx === index}
                     onClick={() => {
                       setPageIdx(index);
                       setPreviewSlide(0);
                       reset();
                     }}
-                    className={cn(
-                      "rounded-lg border px-3 py-1.5 text-xs transition-colors",
-                      pageIdx === index ? "border-gold/40 bg-gold/15 font-semibold text-gold" : "border-white/15 text-muted hover:border-gold/30"
-                    )}
-                  >
-                    {option.label}
-                  </button>
+                  />
                 ))}
               </div>
             </section>
@@ -252,21 +250,17 @@ export default function LineSheetPage() {
               <h2 className={heading}>Items on one page</h2>
               <div className="flex flex-wrap gap-1.5">
                 {([0, 1, 2, 3, 4, 6, 8, 9, 12] as PerPage[]).map((n) => (
-                  <button
+                  <Chip
                     key={n}
-                    type="button"
+                    label={n ? String(n) : "Auto"}
+                    active={perPage === n}
                     onClick={() => {
                       setPerPage(n);
                       setPreviewSlide(0);
                       reset();
                     }}
-                    className={cn(
-                      "min-w-11 rounded-lg border px-3 py-1.5 text-xs transition-colors",
-                      perPage === n ? "border-gold/40 bg-gold/15 font-semibold text-gold" : "border-white/15 text-muted hover:border-gold/30"
-                    )}
-                  >
-                    {n || "Auto"}
-                  </button>
+                    className="min-w-11"
+                  />
                 ))}
               </div>
             </section>
@@ -389,19 +383,14 @@ export default function LineSheetPage() {
               {kept.rows.length} products · {slides} page{slides === 1 ? "" : "s"} · {kept.fields.length + 1} columns. Everything can still be moved
               in the editor.
             </p>
-            <button
-              type="button"
-              onClick={() => setGenerated(true)}
-              className="flex items-center gap-1.5 rounded-xl border border-gold/30 bg-gold/15 px-5 py-2.5 text-xs font-semibold text-gold transition-colors hover:bg-gold/25"
-            >
-              <Presentation size={14} />
+            <RunButton onClick={() => setGenerated(true)} icon={<Presentation size={14} />}>
               Generate
-            </button>
+            </RunButton>
           </div>
         </div>
 
         {/* The workbook as it was read — what the cards will carry. */}
-        <div className="thin-scrollbar mx-auto mt-6 max-w-6xl overflow-x-auto rounded-lg border border-white/[0.08] bg-surface-raised">
+        <div className="thin-scrollbar mx-auto mt-6 max-w-6xl overflow-x-auto rounded-xl border border-white/[0.08] bg-surface-raised">
           <table className="w-full min-w-[760px] border-collapse text-[11px] text-cream">
             <thead>
               <tr className="bg-white/[0.04] text-left text-[10px] font-semibold uppercase tracking-wide text-muted">
@@ -467,17 +456,16 @@ export default function LineSheetPage() {
             read(event.dataTransfer.files?.[0]);
           }}
           title="Any Excel .xlsx with photos in its rows — the columns are worked out for you"
-          className={cn(
-            "flex min-h-11 w-full items-center gap-2.5 rounded-xl border border-dashed px-3.5 text-left transition-colors",
-            dragging ? "border-gold/60 bg-gold/[0.08]" : "border-white/15 hover:border-gold/30 hover:bg-white/[0.03]"
-          )}
+          className={cn("flex w-full flex-col items-center justify-center gap-2 rounded-xl px-6 py-10 text-center", uploadFrame({ dragging }))}
         >
           {status === "reading" ? (
-            <Loader2 size={16} className="shrink-0 animate-spin text-faint" />
+            <>
+              <Loader2 size={24} className="animate-spin text-gold" />
+              <span className="text-[15px] font-semibold text-cream">Reading…</span>
+            </>
           ) : (
-            <FileSpreadsheet size={16} className="shrink-0 text-faint" />
+            <UploadPrompt title="Upload your Excel sheet" action="Choose Excel" icon={FileSpreadsheet} dragging={dragging} />
           )}
-          <span className="min-w-0 flex-1 truncate text-[13px] text-muted">{status === "reading" ? "Reading…" : "Upload Excel"}</span>
         </button>
         <p className="px-1 text-[11px] text-faint">
           Only the <span className="font-medium text-cream">Style No.</span> and <span className="font-medium text-cream">Image</span> columns need

@@ -192,7 +192,7 @@ function FestivePosterWorkspace() {
           <div className="space-y-5">
             {/* Optional: a second click clears the pick, back to a plain collection poster. */}
             <OptionChips
-              label="Event (optional)"
+              label={<>Event <span className="font-normal normal-case text-faint">(optional)</span></>}
               options={FESTIVE_EVENT_OPTIONS}
               value={event}
               onChange={(id) => setEvent(id === event ? "" : id)}

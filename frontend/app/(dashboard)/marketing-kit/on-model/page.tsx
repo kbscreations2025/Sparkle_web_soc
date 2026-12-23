@@ -276,7 +276,7 @@ function StyledOnModelWorkspace() {
 
             <div className="space-y-2">
               <PromptCard
-                label="Describe the model or scene (optional)"
+                label={<>Describe the model or scene <span className="font-normal normal-case text-faint">(optional)</span></>}
                 value={description}
                 onChange={setDescription}
                 placeholder="e.g. South Asian model with long dark hair, black silk top, a Paris balcony at dusk — leave empty for our styling"

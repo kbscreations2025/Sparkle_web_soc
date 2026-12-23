@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { ErrorBanner, OpeningRun } from "@/components/studio/ToolChrome";
 import { useSearchParams } from "next/navigation";
-import { ImagePlus, Upload } from "lucide-react";
+import { Upload } from "lucide-react";
+import { UploadBadge } from "@/components/studio/UploadPrompt";
 import { ChatMessages } from "@/components/studio/ChatMessages";
 import { GenerationStage } from "@/components/studio/GenerationStage";
 import { ChatInputBar } from "@/components/studio/ChatInputBar";
@@ -424,11 +425,9 @@ export default function ChatToEditPage() {
               />
             ) : (
               <div className="flex h-full w-full flex-col items-center justify-center gap-3 px-6 text-center">
-                <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/[0.08] bg-white/[0.04]">
-                  <ImagePlus size={20} className="text-faint" />
-                </div>
+                <UploadBadge size="lg" />
                 <div>
-                  <p className="text-sm font-medium text-cream">Attach an image to begin</p>
+                  <p className="text-[15px] font-semibold text-cream">Attach an image to begin</p>
                   <p className="mt-1 max-w-xs text-xs text-faint">
                     Upload a jewellery photo to start — no original image exists yet for this chat — then
                     describe your first edit.
@@ -437,7 +436,7 @@ export default function ChatToEditPage() {
                 <button
                   type="button"
                   onClick={startPicker.show}
-                  className="mt-1 flex items-center gap-2 rounded-xl border border-gold/25 bg-gold/10 px-4 py-2 text-xs font-medium text-gold transition-colors hover:border-gold/35 hover:bg-gold/15"
+                  className="mt-1 flex items-center gap-1.5 rounded-full bg-cream px-4 py-1.5 text-[12px] font-semibold text-surface-raised shadow-sm transition-opacity hover:opacity-90"
                 >
                   <Upload size={13} /> {startPicker.available ? "Choose image" : "Upload image"}
                 </button>

@@ -117,7 +117,7 @@ export function ConfirmDialog({
         aria-modal="true"
         aria-label={title}
         onClick={(event) => event.stopPropagation()}
-        className="w-full max-w-sm space-y-3 rounded-xl border border-white/[0.08] bg-surface-deep p-4 shadow-2xl"
+        className="w-full max-w-sm space-y-3 rounded-2xl border border-white/[0.08] bg-surface-deep p-5 shadow-2xl"
       >
         <p className="text-sm font-semibold text-cream">{title}</p>
         <p className="text-[12px] leading-relaxed text-faint">{body}</p>

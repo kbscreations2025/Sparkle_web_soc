@@ -284,7 +284,7 @@ export default function ProductViewsPage() {
 
           {/* What kind of piece — each is showcased from its own angles. */}
           <section className="space-y-2">
-            <h2 className="text-[10px] font-semibold uppercase tracking-wider text-faint">Piece</h2>
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-cream">Piece</h2>
             <div className="grid grid-cols-3 gap-2">
               {CATEGORIES.map((entry) => {
                 const active = entry.id === category;
@@ -299,7 +299,7 @@ export default function ProductViewsPage() {
                       "flex flex-col items-center gap-1.5 rounded-xl border p-2 text-center transition-colors disabled:opacity-50 sm:flex-row sm:gap-2.5 sm:text-left",
                       active
                         ? "border-gold/50 bg-gold/[0.08]"
-                        : "border-black/[0.06] bg-surface-raised hover:border-gold/30"
+                        : "border-white/[0.08] bg-surface-raised hover:border-gold/30"
                     )}
                   >
                     <span className="relative h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-black/[0.06] bg-white">
@@ -319,7 +319,7 @@ export default function ProductViewsPage() {
 
           <section className="space-y-2">
             <div className="flex items-baseline justify-between gap-2">
-              <h2 className="text-[10px] font-semibold uppercase tracking-wider text-faint">Views</h2>
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-cream">Views</h2>
               <span className="text-[10px] text-faint">Add a {keyNames} photo — the empty views are generated from it</span>
             </div>
 
@@ -366,7 +366,7 @@ export default function ProductViewsPage() {
                           ? "border-black/[0.08] bg-black/[0.03]"
                           : result
                             ? "border-gold/40 bg-gold/[0.06]"
-                            : "border-white/[0.08] bg-white/[0.02]"
+                            : "border-white/[0.08] bg-surface-raised"
                     )}
                   >
                     <div

@@ -167,7 +167,7 @@ export default function LiveLookbookPage() {
 
   return (
     // Laid out like History: the full width, two / four / six to a row, so a page shows many at once.
-    <div className="flex-1 overflow-y-auto p-3 lg:p-4">
+    <div className="flex-1 overflow-y-auto p-3 max-md:px-4 lg:p-4">
       <div className="space-y-6">
         <section className="space-y-3">
           <h1 className="sr-only">{listName}</h1>
@@ -178,7 +178,7 @@ export default function LiveLookbookPage() {
                 type="button"
                 onClick={() => setCreating(BLANK_START)}
                 title="Start fresh with a clean page, and add the cards you want, your way."
-                className="group flex h-full min-h-[8rem] w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-gold/45 bg-surface-raised px-3 text-center transition-all duration-200 hover:-translate-y-0.5 hover:border-gold/70 hover:shadow-[0_14px_36px_-20px_rgba(60,40,10,0.45)]"
+                className="group flex h-full min-h-[8rem] w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-gold/45 bg-surface-raised px-3 text-center transition-all duration-200 hover:-translate-y-0.5 hover:border-gold/70 hover:shadow-[0_14px_36px_-20px_rgba(60,40,10,0.45)]"
               >
                 <span className="flex h-10 w-10 items-center justify-center rounded-full border border-gold/40 bg-gold/10 text-gold transition-transform group-hover:scale-105">
                   <Plus size={18} strokeWidth={1.6} />
@@ -206,7 +206,7 @@ export default function LiveLookbookPage() {
 
         {templates.length > 0 && (
           <section className="space-y-3">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Templates</h2>
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-cream">Templates</h2>
             <ul className={GRID}>
               {templates.map((template) => (
                 <TemplateTile
@@ -370,7 +370,7 @@ function LookbookTile({
 
   return (
     // The photo sits inset in the card, framed, and the card lifts a little under the pointer.
-    <li className="group relative rounded-2xl border border-white/[0.08] bg-surface-raised p-1.5 transition-all duration-200 [container-type:inline-size] hover:-translate-y-0.5 hover:border-gold/30 hover:shadow-[0_14px_36px_-20px_rgba(60,40,10,0.45)]">
+    <li className="group relative rounded-xl border border-white/[0.08] bg-surface-raised p-1.5 transition-all duration-200 [container-type:inline-size] hover:-translate-y-0.5 hover:border-gold/30 hover:shadow-[0_14px_36px_-20px_rgba(60,40,10,0.45)]">
       <Link
         href={mine ? `/live-lookbook/${lookbook.id}` : theirLive ? url : "#"}
         target={theirLive ? "_blank" : undefined}
@@ -386,7 +386,7 @@ function LookbookTile({
         title={mine || theirLive ? undefined : "Preview (read only)"}
         className="block"
       >
-        <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-[#F4F1EC]">
+        <div className="relative aspect-[4/3] overflow-hidden rounded-lg bg-[#F4F1EC]">
           {lookbook.coverUrl ? (
             // eslint-disable-next-line @next/next/no-img-element -- the cover's own thumbnail
             <img src={lookbook.coverUrl} alt="" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]" />
