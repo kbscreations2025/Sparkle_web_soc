@@ -17,5 +17,10 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
   // console off screen for anyone who doesn't belong in it.
   if (!user?.isSuperAdmin) return null;
 
-  return <AppShell nav={<AdminNav />}>{children}</AppShell>;
+  return (
+    <AppShell nav={<AdminNav />}>
+      <title>Admin · Sparkle</title>
+      {children}
+    </AppShell>
+  );
 }

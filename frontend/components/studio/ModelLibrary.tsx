@@ -160,11 +160,12 @@ export function ModelLibrary({
           jewellery upload), and people dropped their jewellery photos in there. */}
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         {heading}
-        <div className="ml-auto flex items-center gap-2">
-          <AddModelAction icon={UserRoundPlus} label="Add a person's photo" onClick={() => setUploadNotice(true)} />
+        <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
+          <AddModelAction icon={UserRoundPlus} label="Add a person's photo" shortLabel="Add person" onClick={() => setUploadNotice(true)} />
           <AddModelAction
             icon={Wand2}
             label={building ? "Close" : "Build a person"}
+            shortLabel={building ? "Close" : "Build"}
             expanded={building}
             onClick={() => setBuilding((open) => !open)}
           />
@@ -456,11 +457,14 @@ function ModelBuilderDrawer({
 function AddModelAction({
   icon: Icon,
   label,
+  shortLabel,
   expanded,
   onClick,
 }: {
   icon: LucideIcon;
   label: string;
+  /** Phones only, so both buttons fit on the heading's line. */
+  shortLabel: string;
   expanded?: boolean;
   onClick: () => void;
 }) {
@@ -469,10 +473,11 @@ function AddModelAction({
       type="button"
       onClick={onClick}
       aria-expanded={expanded}
-      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-surface-raised px-3 text-[11px] font-medium text-cream shadow-sm transition-colors hover:border-gold/40"
+      className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-white/10 bg-surface-raised px-2.5 text-[11px] sm:h-8 sm:gap-1.5 sm:px-3 font-medium text-cream shadow-sm transition-colors hover:border-gold/40"
     >
       <Icon size={13} className="text-faint" />
-      {label}
+      <span className="sm:hidden">{shortLabel}</span>
+      <span className="hidden sm:inline">{label}</span>
     </button>
   );
 }

@@ -23,6 +23,18 @@ function designNoKey(value) {
 }
 
 /**
+ * What a design-number search matches, as a pattern over the stored keys.
+ * From three characters on it matches anywhere in the key, because people
+ * remember the middle ("6782" or "FRE-6782" for "FV FRE-6782"). Shorter than
+ * that would match half the library, so it only matches the start.
+ */
+function designNoPattern(value) {
+  const key = designNoKey(value);
+  if (!key) return null;
+  return key.length >= 3 ? key : `^${key}`;
+}
+
+/**
  * The details a request sent, cleaned up for storing — or null when there is
  * nothing to store. A design number is kept as typed (trimmed and capped) for
  * display, beside its key for searching. One with no letters or digits in it
@@ -40,4 +52,4 @@ function publicDetails(details) {
   return { designNo: details?.designNo || null };
 }
 
-module.exports = { DETAIL_FIELDS, DESIGN_NO_MAX, designNoKey, readDetails, publicDetails };
+module.exports = { DETAIL_FIELDS, DESIGN_NO_MAX, designNoKey, designNoPattern, readDetails, publicDetails };

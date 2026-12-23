@@ -256,7 +256,8 @@ export function BrandPanel({ api }: { api: EditorApi }) {
         <section>
           <Heading>Brand colours</Heading>
           <div className="grid grid-cols-12 gap-1 lg:grid-cols-6">
-            {brand.colors.map((color) => (
+            {/* Decks saved before Dec 2026 can hold the same colour twice. */}
+            {[...new Set(brand.colors)].map((color) => (
               <button
                 key={color}
                 type="button"

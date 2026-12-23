@@ -1015,11 +1015,13 @@ function AuditRow({
         </td>
         <td className={cn(ROW_CELL, "text-muted")}>
           {entry.message || <span className="text-faint">—</span>}
+          {/* The no-break space keeps the arrow off a line of its own. */}
+          {hasDetail && "\u00A0"}
           {hasDetail && (
             <ChevronDown
               size={11}
               className={cn(
-                "ml-1 inline shrink-0 text-faint transition-transform",
+                "inline shrink-0 text-faint transition-transform",
                 expanded && "rotate-180"
               )}
             />

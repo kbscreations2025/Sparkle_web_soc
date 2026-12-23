@@ -320,10 +320,10 @@ export function buildJewelryConfigurator(sel: Record<string, string>): Configura
 
   const groups: ConfiguratorGroup[] = [
     { key: "audience", label: "For", options: AUDIENCE_OPTIONS },
-    { key: "jewelryType", label: "Jewelry Type", options: types },
+    { key: "jewelryType", label: "Jewellery Type", options: types },
     {
       key: "jewelryCategory",
-      label: "Jewelry Category",
+      label: "Jewellery Category",
       options: forType(CATEGORY_BY_TYPE, type, MEN_CATEGORY_BY_TYPE, men),
       subRows: [{ key: "rows", label: "Rows", options: ROW_COUNT_OPTIONS, when: "Multi-row Band" }],
     },

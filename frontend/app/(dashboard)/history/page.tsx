@@ -1439,7 +1439,7 @@ export default function HistoryPage() {
               plainly, with a way back to exactly what was typed. */}
           {view === "history" && search && correctedSearch && !loading && (
             <p className="mb-3 px-1 text-xs text-muted">
-              Showing results for <span className="font-semibold text-cream">{correctedSearch}</span>
+              {visibleItems.length > 0 ? "Showing results for" : "Searched for"} <span className="font-semibold text-cream">{correctedSearch}</span>
               <span className="mx-1.5 text-faint">·</span>
               <button
                 type="button"

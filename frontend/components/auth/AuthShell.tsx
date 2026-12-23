@@ -56,6 +56,7 @@ export function AuthShell({ eyebrow, children }: AuthShellProps) {
 
   return (
     <div className="relative min-h-dvh flex flex-col lg:flex-row overflow-hidden bg-black">
+      <title>Sparkle — Brilliance... Made effortless</title>
       {/* `src` on the element rather than a <source> child: a source added
           after mount isn't loaded until load() is called, but setting `src`
           starts it, and autoplay (muted) then plays it. */}

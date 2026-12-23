@@ -5,6 +5,7 @@ const Conversation = require("./models/conversation");
 const Generation = require("./models/generation");
 const Asset = require("./models/asset");
 const { uploadObject, buildAssetKey, variantKeyFor, publicUrlFor } = require("./storage/r2");
+const { isOwnPublicUrl } = require("./storage/ownUrl");
 const { createThumbnail, THUMB_EXTENSION } = require("./storage/thumbnail");
 const { makeLiteCopy } = require("./video/lite");
 const { purifyWhiteBackground } = require("./storage/whiteBackground");
@@ -446,12 +447,12 @@ async function fetchAsInlineImage(url) {
 /**
  * Whatever the client sent for one image — a data URI or the url of
  * something already stored — as `{ mimeType, base64 }`, or null if it is
- * neither.
+ * neither. Only this app's own bucket is ever fetched (see isOwnPublicUrl).
  */
 async function resolveInlineImage(value) {
   if (typeof value !== "string" || !value) return null;
   if (value.startsWith("data:")) return parseDataUri(value);
-  if (/^https?:\/\//.test(value)) return fetchAsInlineImage(value);
+  if (isOwnPublicUrl(value)) return fetchAsInlineImage(value);
   return null;
 }
 

@@ -20,7 +20,8 @@ const playfair = Playfair_Display({
 });
 
 export const metadata: Metadata = {
-  title: "Sparkle — Brilliance... Made effortless",
+  // No title here: each shell (TopNav, AuthShell, the admin layout) renders its own <title>,
+  // and one set here would be written over it.
   description: "Transform raw jewellery photos into ultra-premium AI visuals.",
 };
 

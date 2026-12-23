@@ -296,7 +296,7 @@ export default function ProductViewsPage() {
                     disabled={locked && !active}
                     aria-pressed={active}
                     className={cn(
-                      "flex items-center gap-2.5 rounded-xl border p-2 text-left transition-colors disabled:opacity-50",
+                      "flex flex-col items-center gap-1.5 rounded-xl border p-2 text-center transition-colors disabled:opacity-50 sm:flex-row sm:gap-2.5 sm:text-left",
                       active
                         ? "border-gold/50 bg-gold/[0.08]"
                         : "border-black/[0.06] bg-surface-raised hover:border-gold/30"
@@ -305,8 +305,8 @@ export default function ProductViewsPage() {
                     <span className="relative h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-black/[0.06] bg-white">
                       <Image src={entry.views[0].example!} alt="" fill sizes="40px" className="object-contain" />
                     </span>
-                    <span className="min-w-0">
-                      <span className={cn("block truncate text-[12px] font-medium", active ? "text-cream" : "text-muted")}>
+                    <span className="min-w-0 max-w-full">
+                      <span className={cn("block truncate text-[11px] sm:text-[12px] font-medium", active ? "text-cream" : "text-muted")}>
                         {entry.label}
                       </span>
                       <span className="block text-[10px] text-faint">{entry.views.length} views</span>
@@ -485,7 +485,7 @@ export default function ProductViewsPage() {
                         <button
                           type="button"
                           onClick={() => setSkipped((current) => ({ ...current, [view.id]: !current[view.id] }))}
-                          className="shrink-0 text-[10px] font-medium text-gold transition-colors hover:text-cream"
+                          className="relative shrink-0 text-[10px] font-medium text-gold transition-colors after:absolute after:-inset-2 hover:text-cream"
                         >
                           {off ? "Generate" : "Skip"}
                         </button>

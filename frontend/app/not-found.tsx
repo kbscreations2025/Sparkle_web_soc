@@ -18,6 +18,7 @@ import { Home } from "lucide-react";
 export default function NotFound() {
   return (
     <main className="flex min-h-screen flex-1 flex-col items-center justify-center gap-6 px-6 text-center">
+      <title>Page not found · Sparkle</title>
       <Image src="/logo/sparklelogo2.png" alt="Sparkle" width={56} height={56} priority className="h-14 w-14 object-contain" />
 
       <div className="space-y-2">

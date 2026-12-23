@@ -15,6 +15,7 @@ export function ReconnectingScreen() {
 
   return (
     <main className="flex min-h-screen flex-1 flex-col items-center justify-center gap-6 px-6 text-center">
+      <title>Reconnecting · Sparkle</title>
       <WifiOff size={28} className="text-gold/80" aria-hidden />
 
       <div className="space-y-2" role="status">

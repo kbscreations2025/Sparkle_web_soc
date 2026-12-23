@@ -699,7 +699,7 @@ export function rebuildDesign(
   return {
     version: 1,
     slides,
-    brand: { logos: [], colors: [theme.p.accent, theme.p.ink, theme.p.feature, theme.p.soft, theme.p.bg, "#FFFFFF"], headingFont: theme.heading, bodyFont: theme.body },
+    brand: { logos: [], colors: [...new Set([theme.p.accent, theme.p.ink, theme.p.feature, theme.p.soft, theme.p.bg, "#FFFFFF"])], headingFont: theme.heading, bodyFont: theme.body },
   };
 }
 

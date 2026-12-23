@@ -69,7 +69,9 @@ const COMMON_FACTOR = 10;
  *  - unchanged when words in the library start with it and are in real use —
  *    a half-typed "cent" is on its way to "center", and is left alone;
  *  - else the closest library word, within one edit for a short word and two
- *    for a longer one, the more common word winning a tie.
+ *    for a longer one, the more common word winning a tie. A word two edits
+ *    away must share the first letter: people rarely mistype that one, and
+ *    without it real words turn into others ("nothing" into "anything").
  * A word the library holds only once or twice ("stoen", typed by someone in a
  * hurry) is itself most likely a typo: it gives way to a near word used ten
  * times as often ("stone"). The page's "search for what I typed instead"
@@ -92,9 +94,11 @@ async function correctTerms(tenantId, terms) {
     let bestCount = 0;
     for (const word of known) {
       if (word.startsWith(term)) continue;
-      const d = distance(term, word, limit);
+      const allowed = word[0] === term[0] ? limit : 1;
+      const d = distance(term, word, allowed);
+      if (d > allowed) continue;
       const count = words.get(word);
-      if (d < bestDistance || (d === bestDistance && d <= limit && count > bestCount)) {
+      if (d < bestDistance || (d === bestDistance && count > bestCount)) {
         best = word;
         bestDistance = d;
         bestCount = count;

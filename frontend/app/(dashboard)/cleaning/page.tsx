@@ -45,7 +45,7 @@ const MODES: CleaningMode[] = [
   {
     id: "studio",
     label: "Cleaning",
-    description: "White background, polished metal, one consistent gold — Nano Banana 2.1 up to 4K",
+    description: "White background, polished metal, one consistent gold — Sparkle Nano Image 2.1, up to 4K",
     icon: FlaskConical,
     href: "/cleaning/studio",
   },

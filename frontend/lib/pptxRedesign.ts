@@ -1252,7 +1252,7 @@ export function layoutRedesign(source: RedesignSource, plan: RedesignPlan | null
     slides,
     brand: {
       logos: [],
-      colors: [theme.accent, theme.ink, theme.muted, theme.rule, theme.page, theme.concept.page, "#FFFFFF"],
+      colors: [...new Set([theme.accent, theme.ink, theme.muted, theme.rule, theme.page, theme.concept.page, "#FFFFFF"])],
       headingFont: theme.heading,
       bodyFont: theme.body,
     },

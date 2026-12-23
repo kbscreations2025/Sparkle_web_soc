@@ -430,7 +430,7 @@ function MemberRow({
               <button
                 onClick={() => onReclaimCredits(member)}
                 title={`Take credits back from ${member.name || member.email}`}
-                className="rounded-full border border-white/15 p-0.5 text-muted transition-colors hover:border-error/40 hover:text-error"
+                className="relative rounded-full border border-white/15 p-0.5 after:absolute after:-inset-1.5 text-muted transition-colors hover:border-error/40 hover:text-error"
               >
                 <Minus size={11} />
               </button>
@@ -448,7 +448,7 @@ function MemberRow({
               <button
                 onClick={() => onGrantCredits(member)}
                 title={`Give credits to ${member.name || member.email}`}
-                className="rounded-full border border-gold/30 p-0.5 text-gold/80 transition-colors hover:bg-gold/10 hover:text-gold"
+                className="relative rounded-full border border-gold/30 p-0.5 after:absolute after:-inset-1.5 text-gold/80 transition-colors hover:bg-gold/10 hover:text-gold"
               >
                 <Plus size={11} />
               </button>

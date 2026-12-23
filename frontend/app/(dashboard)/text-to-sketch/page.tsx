@@ -173,7 +173,7 @@ export default function TextToSketchPage() {
               value={prompt}
               onChange={setPrompt}
               rows={4}
-              placeholder="Pick options in the Jewelry Builder, or type freely…"
+              placeholder="Pick options in the Jewellery Builder, or type freely…"
               // A pasted photo is the reference photo, not text — same as
               // "Start from a photo", just without leaving the keyboard.
               onPasteImage={reference.pick}

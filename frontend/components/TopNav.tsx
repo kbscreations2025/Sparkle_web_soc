@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { House } from "lucide-react";
+import { getBreadcrumbs } from "@/lib/breadcrumbs";
 import { useNavItems } from "@/lib/nav";
 import { usePageActionsValue, usePageToolbarValue } from "@/lib/page-toolbar-context";
 import { NavBar } from "@/components/nav/NavBar";
@@ -74,6 +75,8 @@ export function TopNav() {
     // Unpinned: the sidebar owns the full height beside this, so a header
     // fixed across the viewport would lie over it.
     <NavBar floating={false}>
+      {/* Names the browser tab after the page, so several open tabs can be told apart. */}
+      <title>{`${getBreadcrumbs(pathname).at(-1)?.label ?? "Dashboard"} · Sparkle`}</title>
       {/* Phones only — from `md` up the mark lives at the top of the sidebar
           and the sidebar is the navigation. Here the mark *is* the menu:
           one tap opens the routes, a double tap goes to the dashboard. */}
@@ -166,13 +169,13 @@ export function TopNav() {
         {/* Small screens only: from md up the queue lives in the right rail,
             which is always visible and doesn't have to be opened. Renders
             nothing when there is nothing queued. */}
-        <span className="md:hidden">
+        <span className="empty:hidden md:hidden">
           <QueueIndicator />
         </span>
 
         {/* Credits and the account avatar as one pill, not two — a divider
             between them instead of a gap that reads as unrelated controls. */}
-        <div className="flex items-center gap-1.5 md:gap-2 pl-2.5 pr-1 py-0.5 md:px-1.5 md:py-px lg:py-1 rounded-full bg-surface-raised/80 backdrop-blur-md border border-gold/25">
+        <div className="flex items-center gap-1.5 md:gap-2 h-7 md:h-auto pl-2.5 pr-px md:px-1.5 md:py-px lg:py-1 rounded-full bg-surface-raised/80 backdrop-blur-md border border-gold/25">
           {/* No coin on phones — the bar needs the room for the route trail. */}
           <span
             aria-hidden

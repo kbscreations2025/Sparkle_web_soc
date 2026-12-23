@@ -26,7 +26,9 @@ export function Breadcrumbs({ extra = [] }: { extra?: Crumb[] }) {
       aria-label="Breadcrumb"
       // Smaller on phones — about the height of the home glyph — so more of
       // the page name fits beside the credits.
-      className="flex -translate-y-px items-center gap-1 min-w-0 text-[10.5px] md:text-xs ml-1 md:ml-3"
+      // A container, so the middle crumbs step aside when a page's own
+      // buttons leave too little room to read the page's name.
+      className="@container flex flex-1 -translate-y-px items-center gap-1 min-w-0 text-[10.5px] md:text-xs ml-1 md:ml-3"
     >
       {crumbs.map((crumb, index) => {
         const isHome = index === 0;
@@ -53,12 +55,12 @@ export function Breadcrumbs({ extra = [] }: { extra?: Crumb[] }) {
         );
 
         return (
-          <span key={index} className="flex items-center gap-1 min-w-0">
+          <span key={index} className={cn("flex items-center gap-1", isHome ? "shrink-0" : "min-w-0", isMiddle && "@max-[150px]:hidden")}>
             {index > 0 && <ChevronRight size={11} className="shrink-0 text-faint" />}
             {crumb.href ? (
               <Link
                 href={crumb.href}
-                className={cn("flex items-center truncate transition-colors", isCurrent ? "font-medium text-cream hover:text-gold" : "text-muted hover:text-cream")}
+                className={cn("flex items-center truncate transition-colors", isHome && "-m-2.5 p-2.5", isCurrent ? "font-medium text-cream hover:text-gold" : "text-muted hover:text-cream")}
               >
                 {content}
               </Link>

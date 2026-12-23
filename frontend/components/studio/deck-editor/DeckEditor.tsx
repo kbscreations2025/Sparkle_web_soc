@@ -508,10 +508,19 @@ export function DeckEditor({
       <EditorPanels api={api} pieces={pieces} tab={tab} onTab={setTab} open={panelOpen} onOpenChange={setPanelOpen} />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <EditorToolbar api={api} onOpenImages={() => {
-            setTab("images");
-            setPanelOpen(true);
-          }} />
+        {/* A slot one row high, whatever the toolbar holds: a second row lies over the
+            space above the page, so selecting something never moves or resizes the page. */}
+        <div className="relative z-30 h-11 shrink-0 md:h-12">
+          <div className="absolute inset-x-0 top-0">
+            <EditorToolbar
+              api={api}
+              onOpenImages={() => {
+                setTab("images");
+                setPanelOpen(true);
+              }}
+            />
+          </div>
+        </div>
 
         <div
           ref={stageRef}
@@ -525,7 +534,7 @@ export function DeckEditor({
           {/* Phones and tablets: centred while no panel is open; with one open, a fixed spot near the top, clear of the sheet. */}
           <div
             className={cn(
-              "flex min-h-full min-w-fit flex-col items-center gap-3 p-4 lg:justify-center lg:p-8",
+              "flex min-h-full min-w-fit flex-col items-center gap-3 px-4 py-8 lg:justify-center lg:p-8",
               panelOpen ? "justify-start pt-[6vh]" : "justify-center"
             )}
           >

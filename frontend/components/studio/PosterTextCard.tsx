@@ -17,13 +17,17 @@ const montserrat = Montserrat({ subsets: ["latin"], weight: ["300"], display: "s
 const poiret = Poiret_One({ subsets: ["latin"], weight: "400", display: "swap" });
 const dancing = Dancing_Script({ subsets: ["latin"], weight: ["500"], display: "swap" });
 
+const ONE_LINE = "block truncate text-[17px]";
+/** The spaced capitals run far wider, so they take two smaller lines. */
+const TWO_LINES = "line-clamp-2 shrink-0 text-[11px]";
+
 const PREVIEW_CLASS: Record<string, string> = {
-  classic_serif: playfair.className,
-  script: greatVibes.className,
-  engraved: `${cinzel.className} uppercase tracking-[0.12em]`,
-  modern_sans: `${montserrat.className} uppercase tracking-[0.2em]`,
-  art_deco: poiret.className,
-  handwritten: dancing.className,
+  classic_serif: `${playfair.className} ${ONE_LINE}`,
+  script: `${greatVibes.className} ${ONE_LINE}`,
+  engraved: `${cinzel.className} uppercase tracking-[0.12em] ${TWO_LINES}`,
+  modern_sans: `${montserrat.className} uppercase tracking-[0.2em] ${TWO_LINES}`,
+  art_deco: `${poiret.className} ${ONE_LINE}`,
+  handwritten: `${dancing.className} ${ONE_LINE}`,
 };
 
 export type PosterText = {
@@ -84,7 +88,7 @@ export function PosterTextCard({
                     value.font === font.id ? "border-gold/60 bg-gold/[0.08] ring-1 ring-gold/30" : "border-white/[0.08] hover:border-white/25"
                   )}
                 >
-                  <span className={cn("block truncate text-[19px] leading-tight text-[#8a5a2b]", PREVIEW_CLASS[font.id])}>{sample}</span>
+                  <span className={cn("leading-tight text-[#8a5a2b]", PREVIEW_CLASS[font.id])}>{sample}</span>
                   <span className={cn("text-[10px]", value.font === font.id ? "text-gold" : "text-faint")}>{font.label}</span>
                 </button>
               ))}

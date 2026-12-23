@@ -152,7 +152,7 @@ export default function TextToImagePage() {
               rows={4}
               // Phrased without a direction: the builder is to the left on a
               // desktop and above on a phone.
-              placeholder="Pick options in the Jewelry Builder, or type freely…"
+              placeholder="Pick options in the Jewellery Builder, or type freely…"
               // A pasted photo is the reference photo, not text — same as
               // "Start from a photo", just without leaving the keyboard.
               onPasteImage={reference.pick}

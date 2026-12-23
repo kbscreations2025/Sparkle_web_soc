@@ -28,6 +28,10 @@ const SUB_LABELS: Record<string, string> = {
   "/marketing-kit/charms": "Charm Shots",
   "/marketing-kit/on-model": "Styled on Model",
   "/marketing-kit/presentation": "Presentation",
+  "/marketing-kit/line-sheet": "Line Sheet",
+  // Opened from the account menu, and named as it names them.
+  "/credits": "Users",
+  "/audit-log": "Audit Log",
 };
 
 /** Dashboard → tool → sub-page, derived from the current route. */

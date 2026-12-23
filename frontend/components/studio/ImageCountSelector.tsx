@@ -31,7 +31,8 @@ export function ImageCountSelector({
               disabled={disabled}
               title={`Generate ${option} images`}
               className={cn(
-                "flex h-5 w-5 items-center justify-center rounded-md text-[10px] font-medium transition-colors disabled:opacity-40",
+                // The tap area reaches past the small square, for fingers.
+                "relative flex h-5 w-5 items-center justify-center rounded-md after:absolute after:-inset-x-0.5 after:-inset-y-2 text-[10px] font-medium transition-colors disabled:opacity-40",
                 active ? "bg-gold/15 text-gold" : "text-muted hover:bg-white/[0.06] hover:text-cream"
               )}
             >

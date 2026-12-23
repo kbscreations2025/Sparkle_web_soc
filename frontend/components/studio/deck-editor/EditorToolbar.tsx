@@ -13,6 +13,9 @@ import type { EditorApi } from "./DeckEditor";
  * The bar above the page. What it offers follows the selection — type
  * controls for text, fill and outline for shapes, fit and corners for
  * images — with arrange, group, lock and delete for anything.
+ *
+ * On phones it takes two rows: what every selection has on top, always in the
+ * same place, and what changes with the selection underneath.
  */
 export function EditorToolbar({ api, onOpenImages }: { api: EditorApi; onOpenImages: () => void }) {
   const elements = api.selectedElements;
@@ -44,136 +47,139 @@ export function EditorToolbar({ api, onOpenImages }: { api: EditorApi; onOpenIma
 
       {elements.length === 0 && <ColorButton brand={api.design.brand?.colors} label="Background" value={api.slide.background} onChange={(color) => api.setBackground(color)} />}
 
-      {allText && first?.type === "text" && (
-        <>
-          <select
-            value={first.fontFamily}
-            onChange={(event) => setText({ fontFamily: event.target.value })}
-            className="h-7 w-[100px] rounded-md border border-black/15 bg-white px-1.5 text-[12px] focus:outline-none md:h-8 md:w-[150px] md:px-2"
-            title="Font"
-          >
-            {[...new Set([first.fontFamily, ...FONTS])].map((font) => (
-              <option key={font} value={font} style={{ fontFamily: fontStack(font) }}>
-                {font}
-              </option>
-            ))}
-          </select>
-          <div className="flex h-7 items-center rounded-md border border-black/15 md:h-8">
-            <button type="button" className="px-1.5 text-black/60 hover:text-black" onClick={() => setText({ fontSize: Math.max(4, Math.round(first.fontSize) - 1) })} title="Smaller">
-              <Minus size={12} />
-            </button>
-            <input
-              value={Math.round(first.fontSize * 10) / 10}
-              onChange={(event) => {
-                const size = Number(event.target.value);
-                if (size > 0 && size <= 400) setText({ fontSize: size });
-              }}
-              className="w-8 bg-transparent text-center text-[12px] focus:outline-none md:w-10"
-              title="Font size"
-            />
-            <button type="button" className="px-1.5 text-black/60 hover:text-black" onClick={() => setText({ fontSize: Math.round(first.fontSize) + 1 })} title="Bigger">
-              <Plus size={12} />
-            </button>
-          </div>
-          <ColorButton brand={api.design.brand?.colors} value={first.color} onChange={(color) => setText({ color })} text />
-          <Tool title="Bold" active={first.bold} onClick={() => setText({ bold: !first.bold })}>
-            <Bold size={15} />
-          </Tool>
-          <Tool title="Italic" active={first.italic} onClick={() => setText({ italic: !first.italic })}>
-            <Italic size={15} />
-          </Tool>
-          <Tool title="Underline" active={first.underline} onClick={() => setText({ underline: !first.underline })}>
-            <Underline size={15} />
-          </Tool>
-          <Tool title="Upper case" active={first.uppercase} onClick={() => setText({ uppercase: !first.uppercase })}>
-            <span className="text-[12px] font-semibold">aA</span>
-          </Tool>
-          <Tool
-            title="Alignment"
-            onClick={() => setText({ align: first.align === "left" ? "center" : first.align === "center" ? "right" : "left" })}
-          >
-            {first.align === "left" ? <AlignLeft size={15} /> : first.align === "center" ? <AlignCenter size={15} /> : <AlignRight size={15} />}
-          </Tool>
-          <Popover label="Spacing" icon={<Baseline size={15} />}>
-            <Slider label="Letter spacing" value={first.letterSpacing} min={-2} max={20} step={0.5} onChange={(letterSpacing) => setText({ letterSpacing })} />
-            <Slider label="Line height" value={first.lineHeight} min={0.8} max={3} step={0.05} onChange={(lineHeight) => setText({ lineHeight })} />
-          </Popover>
-          <Divider />
-        </>
-      )}
-
-      {allShapes && first?.type === "shape" && (
-        <>
-          {first.shape !== "line" && <ColorButton brand={api.design.brand?.colors} label="Fill" value={first.fill} onChange={(fill) => setShape({ fill })} allowNone />}
-          <ColorButton
-            brand={api.design.brand?.colors}
-            label={first.shape === "line" ? "Colour" : "Outline"}
-            value={first.stroke}
-            onChange={(stroke) => setShape({ stroke, strokeWidth: first.strokeWidth || 2 })}
-            allowNone={first.shape !== "line"}
-          />
-          <Popover label="Outline & corners" icon={<Square size={15} />}>
-            <Slider label="Outline width" value={first.strokeWidth} min={0} max={24} step={0.5} onChange={(strokeWidth) => setShape({ strokeWidth })} />
-            <p className="mb-1 text-[11px] text-black/60">Style</p>
-            <div className="mb-2 grid grid-cols-3 gap-1">
-              {(["solid", "dash", "dot"] as const).map((dash) => (
-                <button
-                  key={dash}
-                  type="button"
-                  onClick={() => setShape({ dash, strokeWidth: first.strokeWidth || 2 })}
-                  className={cn(
-                    "flex h-7 items-center justify-center rounded-md border",
-                    (first.dash ?? "solid") === dash ? "border-[#8B5CF6] bg-[#8B5CF6]/10" : "border-black/10 hover:bg-black/5"
-                  )}
-                  title={dash === "solid" ? "Solid" : dash === "dash" ? "Dashed" : "Dotted"}
-                >
-                  <svg width="36" height="4">
-                    <line
-                      x1="2"
-                      y1="2"
-                      x2="34"
-                      y2="2"
-                      stroke="#2B2620"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeDasharray={dash === "dash" ? "7 4" : dash === "dot" ? "0 4" : undefined}
-                    />
-                  </svg>
-                </button>
+      {/* From `md` this wrapper disappears (`contents`) and everything shares one row. */}
+      <div className="order-last flex basis-full flex-wrap items-center gap-0.5 empty:hidden md:contents">
+        {allText && first?.type === "text" && (
+          <>
+            <select
+              value={first.fontFamily}
+              onChange={(event) => setText({ fontFamily: event.target.value })}
+              className="h-7 min-w-0 grow basis-[72px] rounded-md border border-black/15 bg-white px-1 text-[12px] focus:outline-none md:h-8 md:w-[150px] md:grow-0 md:basis-auto md:px-2"
+              title="Font"
+            >
+              {[...new Set([first.fontFamily, ...FONTS])].map((font) => (
+                <option key={font} value={font} style={{ fontFamily: fontStack(font) }}>
+                  {font}
+                </option>
               ))}
+            </select>
+            <div className="flex h-7 items-center rounded-md border border-black/15 md:h-8">
+              <button type="button" className="px-1 text-black/60 hover:text-black md:px-1.5" onClick={() => setText({ fontSize: Math.max(4, Math.round(first.fontSize) - 1) })} title="Smaller">
+                <Minus size={12} />
+              </button>
+              <input
+                value={Math.round(first.fontSize * 10) / 10}
+                onChange={(event) => {
+                  const size = Number(event.target.value);
+                  if (size > 0 && size <= 400) setText({ fontSize: size });
+                }}
+                className="w-6 bg-transparent text-center text-[12px] focus:outline-none md:w-10"
+                title="Font size"
+              />
+              <button type="button" className="px-1 text-black/60 hover:text-black md:px-1.5" onClick={() => setText({ fontSize: Math.round(first.fontSize) + 1 })} title="Bigger">
+                <Plus size={12} />
+              </button>
             </div>
-            {first.shape === "rect" && <Slider label="Corner rounding" value={first.radius} min={0} max={200} step={1} onChange={(radius) => setShape({ radius })} />}
-          </Popover>
-          <Divider />
-        </>
-      )}
+            <ColorButton brand={api.design.brand?.colors} value={first.color} onChange={(color) => setText({ color })} text />
+            <Tool title="Bold" active={first.bold} onClick={() => setText({ bold: !first.bold })}>
+              <Bold size={15} />
+            </Tool>
+            <Tool title="Italic" active={first.italic} onClick={() => setText({ italic: !first.italic })}>
+              <Italic size={15} />
+            </Tool>
+            <Tool title="Underline" active={first.underline} onClick={() => setText({ underline: !first.underline })}>
+              <Underline size={15} />
+            </Tool>
+            <Tool title="Upper case" active={first.uppercase} onClick={() => setText({ uppercase: !first.uppercase })}>
+              <span className="text-[12px] font-semibold">aA</span>
+            </Tool>
+            <Tool
+              title="Alignment"
+              onClick={() => setText({ align: first.align === "left" ? "center" : first.align === "center" ? "right" : "left" })}
+            >
+              {first.align === "left" ? <AlignLeft size={15} /> : first.align === "center" ? <AlignCenter size={15} /> : <AlignRight size={15} />}
+            </Tool>
+            <Popover label="Spacing" icon={<Baseline size={15} />}>
+              <Slider label="Letter spacing" value={first.letterSpacing} min={-2} max={20} step={0.5} onChange={(letterSpacing) => setText({ letterSpacing })} />
+              <Slider label="Line height" value={first.lineHeight} min={0.8} max={3} step={0.05} onChange={(lineHeight) => setText({ lineHeight })} />
+            </Popover>
+            <Divider />
+          </>
+        )}
 
-      {allImages && first?.type === "image" && (
-        <>
-          <Tool title="Swap the picture" onClick={onOpenImages}>
-            <Replace size={14} />
-            <span className="ml-1">Replace</span>
-          </Tool>
-          <Tool
-            title={first.fit === "cover" ? "Fill the frame (crops) — click to show the whole picture" : "Show the whole picture — click to fill the frame"}
-            active={first.fit === "cover"}
-            onClick={() => api.update(images.map((element) => element.id), { fit: first.fit === "cover" ? "contain" : "cover" } as Partial<DesignElement>)}
-          >
-            <span>{first.fit === "cover" ? "Fill" : "Fit"}</span>
-          </Tool>
-          <Popover label="Corners" icon={<Scan size={15} />}>
-            <Slider
-              label="Corner rounding"
-              value={first.radius}
-              min={0}
-              max={200}
-              step={1}
-              onChange={(radius) => api.update(images.map((element) => element.id), { radius } as Partial<DesignElement>)}
+        {allShapes && first?.type === "shape" && (
+          <>
+            {first.shape !== "line" && <ColorButton brand={api.design.brand?.colors} label="Fill" value={first.fill} onChange={(fill) => setShape({ fill })} allowNone />}
+            <ColorButton
+              brand={api.design.brand?.colors}
+              label={first.shape === "line" ? "Colour" : "Outline"}
+              value={first.stroke}
+              onChange={(stroke) => setShape({ stroke, strokeWidth: first.strokeWidth || 2 })}
+              allowNone={first.shape !== "line"}
             />
-          </Popover>
-          <Divider />
-        </>
-      )}
+            <Popover label="Outline & corners" icon={<Square size={15} />}>
+              <Slider label="Outline width" value={first.strokeWidth} min={0} max={24} step={0.5} onChange={(strokeWidth) => setShape({ strokeWidth })} />
+              <p className="mb-1 text-[11px] text-black/60">Style</p>
+              <div className="mb-2 grid grid-cols-3 gap-1">
+                {(["solid", "dash", "dot"] as const).map((dash) => (
+                  <button
+                    key={dash}
+                    type="button"
+                    onClick={() => setShape({ dash, strokeWidth: first.strokeWidth || 2 })}
+                    className={cn(
+                      "flex h-7 items-center justify-center rounded-md border",
+                      (first.dash ?? "solid") === dash ? "border-[#8B5CF6] bg-[#8B5CF6]/10" : "border-black/10 hover:bg-black/5"
+                    )}
+                    title={dash === "solid" ? "Solid" : dash === "dash" ? "Dashed" : "Dotted"}
+                  >
+                    <svg width="36" height="4">
+                      <line
+                        x1="2"
+                        y1="2"
+                        x2="34"
+                        y2="2"
+                        stroke="#2B2620"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeDasharray={dash === "dash" ? "7 4" : dash === "dot" ? "0 4" : undefined}
+                      />
+                    </svg>
+                  </button>
+                ))}
+              </div>
+              {first.shape === "rect" && <Slider label="Corner rounding" value={first.radius} min={0} max={200} step={1} onChange={(radius) => setShape({ radius })} />}
+            </Popover>
+            <Divider />
+          </>
+        )}
+
+        {allImages && first?.type === "image" && (
+          <>
+            <Tool title="Swap the picture" onClick={onOpenImages}>
+              <Replace size={14} />
+              <span className="ml-1">Replace</span>
+            </Tool>
+            <Tool
+              title={first.fit === "cover" ? "Fill the frame (crops) — click to show the whole picture" : "Show the whole picture — click to fill the frame"}
+              active={first.fit === "cover"}
+              onClick={() => api.update(images.map((element) => element.id), { fit: first.fit === "cover" ? "contain" : "cover" } as Partial<DesignElement>)}
+            >
+              <span>{first.fit === "cover" ? "Fill" : "Fit"}</span>
+            </Tool>
+            <Popover label="Corners" icon={<Scan size={15} />}>
+              <Slider
+                label="Corner rounding"
+                value={first.radius}
+                min={0}
+                max={200}
+                step={1}
+                onChange={(radius) => api.update(images.map((element) => element.id), { radius } as Partial<DesignElement>)}
+              />
+            </Popover>
+            <Divider />
+          </>
+        )}
+      </div>
 
       {elements.length > 0 && (
         <>

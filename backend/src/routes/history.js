@@ -6,7 +6,7 @@ const { hasPermission, reachFilter } = require("../permissions");
 const Generation = require("../models/generation");
 const Asset = require("../models/asset");
 const Conversation = require("../models/conversation");
-const { designNoKey, readDetails, publicDetails } = require("../details");
+const { designNoPattern, readDetails, publicDetails } = require("../details");
 const { correctTerms } = require("../services/promptVocabulary");
 const { GENERATION_TOOLS, CLEANING_SUBTOOLS, toPublicAsset } = require("../generations");
 const { deleteObject } = require("../storage/r2");
@@ -145,8 +145,9 @@ const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  * What the History search box matches, as a filter to add to the grid's own
  * query — so reach, filters and paging are unchanged. A result matches when
  * either:
- *  - its thread's design number starts with what was typed, compared in the
- *    stored stripped, upper-case form ("r-12" finds "R1203"); or
+ *  - its thread's design number contains what was typed, compared in the
+ *    stored stripped, upper-case form ("r-12" finds "R1203") — see
+ *    designNoPattern; or
  *  - what the person typed for the run (a Cleaning changes box, a Chat to
  *    Edit instruction, a Text to Image prompt…) contains every word, in any
  *    order. Each word matches the start of a word, so a half-typed "cent"
@@ -168,13 +169,13 @@ async function searchClause(raw, tenantId, { exact = false } = {}) {
   if (!text) return { filter: null, corrected: null };
   const branches = [];
 
-  const designKey = designNoKey(text);
-  if (designKey) {
+  const designPattern = designNoPattern(text);
+  if (designPattern) {
     // Letters and digits only, so safe inside the pattern as is.
     const matches = await Conversation.find({
       tenantId,
       deletedAt: null,
-      "details.designNoKey": { $regex: `^${designKey}` },
+      "details.designNoKey": { $regex: designPattern },
     })
       .select("_id")
       .limit(MAX_DESIGN_MATCHES)

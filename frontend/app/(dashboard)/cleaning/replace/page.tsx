@@ -298,7 +298,7 @@ export default function ReplacementPage() {
                     </div>
                     <div className="min-w-0">
                       <p className="text-[11px] font-medium text-cream">{slot.title}</p>
-                      <p className="truncate text-[10px] text-faint" title={slot.hint}>
+                      <p className="text-[10px] leading-snug text-faint">
                         {slot.hint}
                       </p>
                     </div>

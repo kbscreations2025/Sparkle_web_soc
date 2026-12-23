@@ -124,7 +124,7 @@ export function NotificationBell() {
         aria-expanded={open}
         aria-label={unread ? `${unread} new updates` : "Updates"}
         title="Updates"
-        className="relative flex h-8 w-8 items-center justify-center rounded-full border border-gold/25 bg-surface-raised/80 text-muted transition-colors hover:text-cream"
+        className="relative flex h-7 w-7 md:h-8 md:w-8 items-center justify-center rounded-full border border-gold/25 bg-surface-raised/80 text-muted transition-colors hover:text-cream"
       >
         <Bell size={14} />
         {unread > 0 && (

@@ -41,10 +41,11 @@ startMemoryLog("api");
 const app = express();
 
 // So `req.ip` is the real client address, not a reverse proxy's, for the
-// audit log (and anything else that ever wants it). `1` trusts exactly one
-// hop in front of this process — the typical single load balancer/reverse
-// proxy deployment — rather than blindly trusting an arbitrary chain.
-app.set("trust proxy", 1);
+// audit log (and anything else that ever wants it). Render puts two hops in
+// front of this process: Cloudflare, then its own load balancer. Trusting only
+// one recorded Cloudflare's address for everyone; trusting an arbitrary chain
+// would let a caller invent theirs.
+app.set("trust proxy", 2);
 
 // `maxAge` lets the browser remember a CORS preflight for two hours (Chrome's
 // ceiling) instead of its default five seconds. Every POST and DELETE from

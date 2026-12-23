@@ -1209,7 +1209,8 @@ function BuildingView({
 /**
  * A slim line above the deck: when it was made, and for a teammate's deck,
  * who made it and that it can only be looked at. In the viewer's own time
- * zone and language, e.g. "Made on 26 Nov 2026, 10:29 am".
+ * zone and language. Always one line: phones drop the time and the redesign
+ * note, and a long name is cut short before anything else is.
  */
 function DeckInfoBar({
   createdAt,
@@ -1223,32 +1224,33 @@ function DeckInfoBar({
   redesigned?: boolean;
 }) {
   const made = new Date(createdAt);
-  const when = Number.isNaN(made.getTime())
-    ? null
-    : made.toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
+  const known = !Number.isNaN(made.getTime());
   return (
-    <p className="flex shrink-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 border-b border-white/[0.06] px-4 py-1.5 text-[11px] text-faint sm:px-5">
+    <p className="flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b border-white/[0.06] px-4 py-1.5 text-[11px] text-faint sm:px-5">
       <CalendarClock size={12} className="shrink-0" aria-hidden />
-      {when && (
-        <span>
-          Made on <time dateTime={made.toISOString()} className="text-muted">{when}</time>
-        </span>
+      {known && (
+        <time dateTime={made.toISOString()} title={`Made on ${made.toLocaleString()}`} className="text-muted">
+          {made.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}
+          <span className="hidden sm:inline">, {made.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}</span>
+        </time>
       )}
       {redesigned && (
-        <>
-          <span aria-hidden>·</span>
-          <span>Redesigned from a PowerPoint, every word kept</span>
-        </>
+        <span className="hidden sm:inline" title="Redesigned from a PowerPoint, every word kept">
+          · Redesigned PowerPoint
+        </span>
       )}
       {!isOwn && (
         <>
           {userName && (
-            <span>
-              by <span className="text-muted">{userName}</span>
-            </span>
+            <>
+              <span aria-hidden>·</span>
+              <span className="min-w-0 truncate" title={userName}>
+                {userName}
+              </span>
+            </>
           )}
           <span aria-hidden>·</span>
-          <span className="text-gold">View only, changes here aren&apos;t saved</span>
+          <span className="text-gold" title="Changes here aren't saved">View only, not saved</span>
         </>
       )}
     </p>

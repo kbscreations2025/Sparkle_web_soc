@@ -451,7 +451,7 @@ export default function LineSheetPage() {
   return (
     <div className="flex-1 overflow-y-auto px-4 py-6 md:px-8 md:py-8">
       <div className="mx-auto max-w-4xl space-y-5">
-        <h1 className="text-base font-semibold text-cream">Line Sheet</h1>
+        <h1 className="sr-only">Line Sheet</h1>
         {picker}
         <button
           type="button"
