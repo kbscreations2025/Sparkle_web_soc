@@ -20,8 +20,10 @@ export function StudioSplitLayout({
     <div className="flex flex-1 flex-col overflow-hidden md:flex-row">
       {/* ── chat rail — left on desktop (unchanged); below the stage, always
           visible, on mobile — order-2 keeps DOM order (and the existing
-          border-r on desktop) while moving it below the stage visually. */}
-      <div className="order-2 flex min-h-0 flex-1 flex-col overflow-hidden md:order-1 md:w-[350px] md:flex-none md:border-r md:border-white/[0.06] xl:w-[340px]">
+          border-r on desktop) while moving it below the stage visually. Not
+          clipped on mobile: the composer's lists open upward, and on a short
+          screen they need to reach over the stage. */}
+      <div className="order-2 flex min-h-0 flex-1 flex-col md:overflow-hidden md:order-1 md:w-[350px] md:flex-none md:border-r md:border-white/[0.06] xl:w-[340px]">
         {chatRail}
       </div>
 

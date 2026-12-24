@@ -1,7 +1,8 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { SpellCheckedTextarea } from "./SpellCheckedTextarea";
+import { SuggestingTextarea } from "./SuggestingTextarea";
+import type { Ideas } from "@/lib/ideas";
 
 /**
  * The box a tool's prompt is written into: a heading, a spell-checked
@@ -26,6 +27,7 @@ export function PromptCard({
   onIssueCount,
   onPasteImage,
   topSlot,
+  ideas,
 }: {
   /** The heading above the box. A node, so a page can grey out "(optional)". */
   label: ReactNode;
@@ -58,6 +60,8 @@ export function PromptCard({
    * nothing captured, browser default.
    */
   onPasteImage?: (file: File) => void;
+  /** What to offer in plain words, listed above the box while the cursor is in it — see lib/ideas.ts. */
+  ideas?: Ideas;
 }) {
   return (
     <div className="space-y-1">
@@ -67,16 +71,17 @@ export function PromptCard({
         {aside}
       </div>
 
-      <div className="rounded-xl border border-white/[0.08] bg-surface-raised transition-colors focus-within:border-gold/30">
+      <div className="group/composer relative rounded-xl border border-white/[0.08] bg-surface-raised transition-colors focus-within:border-gold/30">
         {topSlot && <div className="border-b border-white/[0.06] px-3 py-2">{topSlot}</div>}
 
-        <SpellCheckedTextarea
+        <SuggestingTextarea
           value={value}
           onChange={onChange}
           rows={rows}
           placeholder={placeholder}
           onIssueCount={onIssueCount}
           onPasteImage={onPasteImage}
+          ideas={ideas}
         />
 
         {(footerStart || footerEnd) && (

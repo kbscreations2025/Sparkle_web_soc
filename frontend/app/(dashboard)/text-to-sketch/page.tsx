@@ -28,6 +28,7 @@ import {
   type AspectId,
   type SketchStyleId,
 } from "@/lib/jewelryConfigurator";
+import { descriptionIdeas } from "@/lib/ideas";
 import { useGenerationWorkspace } from "@/lib/useGenerationWorkspace";
 import { useAuth } from "@/lib/auth-context";
 import { useModelQuality } from "@/lib/useModelQuality";
@@ -50,6 +51,7 @@ const VIEW_OPTIONS = [
   { id: "front", label: "Front view" },
   { id: "side", label: "Side view" },
   { id: "top", label: "Top view" },
+  { id: "bottom", label: "Bottom view" },
   { id: "back", label: "Back view" },
   { id: "three-quarter", label: "3/4 perspective" },
   { id: "detail", label: "Close-up detail" },
@@ -60,6 +62,8 @@ type ViewId = (typeof VIEW_OPTIONS)[number]["id"];
 function viewsInstruction(views: ViewId[]) {
   if (views.length === 0) return "";
   const labels = VIEW_OPTIONS.filter((v) => views.includes(v.id)).map((v) => v.label.toLowerCase());
+  // Ends on "view", which is how the server knows it is the only one wanted (prompts/intent.js firstViewNote).
+  if (labels.length === 1) return `show the piece in this one view only: ${labels[0].replace(/ view$/, "")} view`;
   return `show the same piece in a single image as a multi-view design sheet with these views arranged neatly side by side: ${labels.join(", ")}`;
 }
 
@@ -89,6 +93,7 @@ export default function TextToSketchPage() {
   // The builder and the free text are independent: either can be used alone,
   // and typing never clobbers a selection or the other way round.
   const finalDescription = [builder.text, prompt.trim()].filter(Boolean).join(", ");
+  const promptWithViews = [finalDescription, viewsInstruction(views)].filter(Boolean).join(", ");
 
   if (!can(user, PERMISSION)) {
     return <ToolAccessNotice tool="Text to Sketch" />;
@@ -102,7 +107,6 @@ export default function TextToSketchPage() {
   function handleGenerate(variations = false) {
     const designVariations = variations && Boolean(reference.photo);
     setMakingVariations(designVariations);
-    const promptWithViews = [finalDescription, viewsInstruction(views)].filter(Boolean).join(", ");
     workspace.generate(
       () =>
         textToSketch({
@@ -173,7 +177,8 @@ export default function TextToSketchPage() {
               value={prompt}
               onChange={setPrompt}
               rows={4}
-              placeholder="Pick options in the Jewellery Builder, or type freely…"
+              placeholder="Tap for ideas, type freely, or pick options in the Jewellery Builder…"
+              ideas={descriptionIdeas(promptWithViews, Boolean(reference.photo))}
               // A pasted photo is the reference photo, not text — same as
               // "Start from a photo", just without leaving the keyboard.
               onPasteImage={reference.pick}

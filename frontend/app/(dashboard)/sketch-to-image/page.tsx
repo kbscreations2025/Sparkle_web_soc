@@ -26,6 +26,7 @@ import { PHOTO_COUNT_OPTIONS, DEFAULT_PHOTO_COUNT } from "@/lib/jewelryConfigura
 import { useStoredImageCount } from "@/lib/useStoredImageCount";
 import { compressImage, makeThumbnail } from "@/lib/image";
 import { useLibraryPicker } from "@/lib/library";
+import { SKETCH_NOTE_IDEAS } from "@/lib/ideas";
 import { useGenerationWorkspace } from "@/lib/useGenerationWorkspace";
 import { useAuth } from "@/lib/auth-context";
 import { useModelQuality } from "@/lib/useModelQuality";
@@ -373,7 +374,8 @@ export default function SketchToImagePage() {
               }
               value={notes}
               onChange={setNotes}
-              placeholder="Metal, stone types, finish — anything the sketch doesn't show…"
+              placeholder="Tap for ideas, or add what the sketch doesn't show: metal, stones, finish…"
+              ideas={SKETCH_NOTE_IDEAS}
               // A pasted photo is another sketch view, not text — same as
               // dropping it on the uploader, just without leaving the keyboard.
               onPasteImage={(file) => accept([file])}

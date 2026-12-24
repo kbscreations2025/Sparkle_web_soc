@@ -102,6 +102,22 @@ const THEMES = [
 
 const THEME_BY_ID = new Map(THEMES.map((theme) => [theme.id, theme]));
 
+/**
+ * A background asked for in words ("/background white" in Chat to Edit), as
+ * the picker would have sent it: white, transparent, a colour code or a
+ * preset by name. Anything else is a scene in the person's own words.
+ */
+function backgroundFromWords(text) {
+  const words = String(text ?? "").trim();
+  // "a plain white background" asks for no more than "white" does.
+  const name = words.toLowerCase().replace(/\b(?:an?|the|on|plain|pure|background|backdrop|bg|png)\b/g, " ").replace(/\s+/g, " ").trim();
+  if (name === "white") return { kind: "white" };
+  if (/^(?:transparent|none|no|removed?)$/.test(name)) return { kind: "transparent" };
+  if (/^#[0-9a-f]{6}$/.test(name)) return { kind: "color", hex: name };
+  const preset = THEMES.find((theme) => theme.id === name || theme.label.toLowerCase() === name);
+  return { kind: "theme", theme: preset?.id ?? "custom", prompt: preset ? "" : words };
+}
+
 /** What changes between versions of the same scene, so four aren't four copies. */
 const VARIATION_NOTES = [
   "Arrange the setting simply, with the piece centred.",
@@ -161,4 +177,4 @@ function buildRefinePrompt({ instruction }) {
   ].join("\n\n");
 }
 
-module.exports = { THEMES, THEME_BY_ID, buildScenePrompt, buildRefinePrompt, PLAIN_WHITE_PROMPT };
+module.exports = { THEMES, THEME_BY_ID, backgroundFromWords, buildScenePrompt, buildRefinePrompt, PLAIN_WHITE_PROMPT };

@@ -17,12 +17,12 @@ import { cn } from "@/lib/utils";
  * are Hunspell's, so "recieve" and "seperate" are caught exactly as they would
  * be anywhere else.
  *
- * The underlines are drawn by a mirror of the text sitting *behind* a
- * transparent textarea, not by an editor library. The mirror renders the same
- * string with the same typography and its text fully transparent, so all that
- * shows through is the underline decoration on the flagged ranges, while the
- * textarea on top stays an ordinary textarea — native caret, native undo,
- * native selection. Both layers must keep identical font, padding and width or
+ * The underlines are drawn by a mirror of the text lying *over* the textarea,
+ * not by an editor library. The mirror renders the same string with the same
+ * typography and its text fully transparent, so all that shows is the underline
+ * decoration on the flagged ranges. Clicks pass through it, and the textarea
+ * beneath stays an ordinary textarea — native caret, native undo, native
+ * selection. Both layers must keep identical font, padding and width or
  * the two copies drift apart, which is why the shared classes below are one
  * constant rather than two lists.
  */
@@ -57,6 +57,10 @@ export function SpellCheckedTextarea({
   onKeyDown,
   onPasteImage,
   onIssueCount,
+  command = "",
+  openList,
+  waiting = false,
+  onCorrecting,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -79,6 +83,14 @@ export function SpellCheckedTextarea({
   onPasteImage?: (file: File) => void;
   /** How many misspellings are currently showing — for a count beside the label. */
   onIssueCount?: (count: number) => void;
+  /** A command the text opens with, "/render-sketch": shown in its own colour, and not a word to correct. */
+  command?: string;
+  /** Set while the host has a list of its own open over the box: how to announce it. */
+  openList?: React.AriaAttributes;
+  /** Keeps the corrections closed while the host's list comes first, as both answer to the arrow keys. */
+  waiting?: boolean;
+  /** Whether the corrections are open, so the host can close its list for them. */
+  onCorrecting?: (open: boolean) => void;
 }) {
   const [rawIssues, setRawIssues] = useState<SpellIssue[]>([]);
   /** Words added or ignored this session — never underlined again. */
@@ -123,11 +135,18 @@ export function SpellCheckedTextarea({
   );
 
   // Offsets describe the text as it was when checked, so an issue whose word is
-  // no longer where it was said to be is dropped rather than drawn in the wrong
-  // place — which is what keeps the underlines honest while the text is edited.
+  // no longer where it was said to be, or has grown into a longer one, is
+  // dropped rather than drawn in the wrong place — which is what keeps the
+  // underlines honest while the text is edited.
   const visibleIssues = useMemo(
-    () => issues.filter((issue) => issue.to <= value.length && value.slice(issue.from, issue.to) === issue.word),
-    [issues, value]
+    () =>
+      issues.filter(
+        (issue) =>
+          issue.from >= command.length &&
+          value.slice(issue.from, issue.to) === issue.word &&
+          !/\w/.test(value.charAt(issue.to))
+      ),
+    [issues, value, command]
   );
 
   useEffect(() => {
@@ -136,11 +155,16 @@ export function SpellCheckedTextarea({
 
   /** The flagged word the caret is in — derived, so it follows the text as it changes. */
   const activeIssue = useMemo(() => {
-    if (caret == null) return null;
+    if (caret == null || waiting) return null;
     const hit = visibleIssues.find((issue) => caret >= issue.from && caret <= issue.to);
     if (!hit || hit.suggestions.length === 0) return null;
     return issueKey(hit) === dismissed ? null : hit;
-  }, [caret, visibleIssues, dismissed]);
+  }, [caret, visibleIssues, dismissed, waiting]);
+
+  const correcting = Boolean(activeIssue);
+  useEffect(() => {
+    onCorrecting?.(correcting);
+  }, [correcting, onCorrecting]);
 
   // A different word means a different list, so the highlight starts at the top.
   // Adjusted during render rather than in an effect: React re-runs this pass
@@ -276,10 +300,10 @@ export function SpellCheckedTextarea({
     };
   }, [activeIssue]);
 
-  /** The text split into plain runs and underlined ones, in document order. */
+  /** The text after the command split into plain runs and underlined ones, in document order. */
   const segments = useMemo(() => {
     const parts: { text: string; issue: SpellIssue | null }[] = [];
-    let cursor = 0;
+    let cursor = command.length;
     for (const issue of visibleIssues) {
       if (issue.from > cursor) parts.push({ text: value.slice(cursor, issue.from), issue: null });
       parts.push({ text: value.slice(issue.from, issue.to), issue });
@@ -287,36 +311,12 @@ export function SpellCheckedTextarea({
     }
     parts.push({ text: value.slice(cursor), issue: null });
     return parts;
-  }, [value, visibleIssues]);
+  }, [value, visibleIssues, command]);
 
   return (
     <div ref={containerRef} className={cn("relative", className)}>
-      {/* Underlines only — the text itself is transparent, since the textarea
-          above draws the visible copy. */}
-      <div
-        ref={mirrorRef}
-        aria-hidden
-        className={cn(textClassName, "pointer-events-none absolute inset-0 overflow-hidden text-transparent")}
-      >
-        {segments.map((segment, index) =>
-          segment.issue ? (
-            <mark
-              key={index}
-              data-issue={segment.issue.from}
-              className="bg-transparent text-transparent decoration-red-400 decoration-wavy underline underline-offset-[3px] [text-decoration-skip-ink:none]"
-            >
-              {segment.text}
-            </mark>
-          ) : (
-            <span key={index}>{segment.text}</span>
-          )
-        )}
-        {/* A trailing newline is not laid out without something after it, which
-            would shift every underline on the last line. */}
-        {"​"}
-      </div>
-
       <textarea
+        {...openList}
         ref={textareaRef}
         value={value}
         onChange={(event) => {
@@ -343,9 +343,45 @@ export function SpellCheckedTextarea({
         spellCheck={false}
         className={cn(
           textClassName,
-          "relative resize-none bg-transparent text-cream placeholder:text-faint outline-none disabled:opacity-50"
+          "relative resize-none bg-transparent text-cream placeholder:text-faint outline-none disabled:opacity-50",
+          // The site's pale selection colour would all but vanish under the command's tint.
+          command && "selection:text-cream!"
         )}
       />
+
+      {/* Underlines only — the text itself is transparent, since the textarea
+          beneath draws the visible copy. The bottom padding lets it scroll as
+          far as the textarea, which is a few pixels shorter than this box. */}
+      <div
+        ref={mirrorRef}
+        aria-hidden
+        className={cn(textClassName, "pointer-events-none absolute inset-0 overflow-hidden pb-4 text-transparent")}
+      >
+        {/* A textarea can't colour part of its text, so this tints the letters showing through: screen turns dark ones
+            blue and leaves a white box white, multiply does it for light on dark. The padding is for iOS, which sets
+            a textarea's text 3px further in. */}
+        {command && (
+          <span className="-mr-1 bg-skill pr-1 mix-blend-multiply in-data-[theme=light]:mix-blend-screen forced-colors:bg-transparent">
+            {command}
+          </span>
+        )}
+        {segments.map((segment, index) =>
+          segment.issue ? (
+            <mark
+              key={index}
+              data-issue={segment.issue.from}
+              className="bg-transparent text-transparent decoration-red-400 decoration-wavy underline underline-offset-[3px] [text-decoration-skip-ink:none]"
+            >
+              {segment.text}
+            </mark>
+          ) : (
+            <span key={index}>{segment.text}</span>
+          )
+        )}
+        {/* A trailing newline is not laid out without something after it, which
+            would shift every underline on the last line. */}
+        {"​"}
+      </div>
 
       {activeIssue && anchor && (
         <div
@@ -358,6 +394,11 @@ export function SpellCheckedTextarea({
         >
           <div className="flex items-center justify-between gap-2 px-2.5 py-1">
             <p className="text-[9px] uppercase tracking-widest text-faint">Did you mean</p>
+
+            {/* A touch screen has neither key. */}
+            <span className="ml-auto whitespace-nowrap text-[9px] text-faint touch:hidden">
+              <kbd className="font-sans font-medium text-muted">Tab</kbd> use · <kbd className="font-sans font-medium text-muted">Esc</kbd> close
+            </span>
 
             {/* The only action left on the card. Its label lives in a tooltip so
                 the list stays a list of corrections and nothing else. */}

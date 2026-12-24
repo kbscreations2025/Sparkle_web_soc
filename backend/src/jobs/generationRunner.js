@@ -2,7 +2,15 @@ const { resolveProviderModel, routeProviderCall } = require("../aiRouting");
 const { recordGeneration } = require("../generationService");
 const { createLivePreview } = require("../storage/thumbnail");
 const { buildReferenceNote } = require("../prompts/shared");
-const { detectIntent, intentForTool, refineCountFor, applyIntentToPrompt, describeIntent } = require("../prompts/intent");
+const {
+  detectIntent,
+  intentForTool,
+  refineCountFor,
+  applyIntentToPrompt,
+  describeIntent,
+  firstViewNote,
+  TOOL_PROFILES,
+} = require("../prompts/intent");
 const { loadJobActor } = require("./actor");
 
 /**
@@ -140,7 +148,7 @@ async function runGenerationJob({
     data.requestedQuality
   );
 
-  const common = { tenant, user: dbUser, tool, model, modelLabel, quality, provider, params };
+  const common = { tenant, user: dbUser, tool, model, modelLabel, quality, provider, params, chatTurn: data.chatTurn };
 
   if (data.isRefinement) {
     const { refineImage, references = [], instruction, displayPrompt } = data;
@@ -226,6 +234,8 @@ async function runGenerationJob({
    * "jewelry only" frame.
    */
   const trendCues = Array.isArray(data.trendCues) ? data.trendCues : [];
+  // "a gold ring, top view", on the tools that design a piece. On the others the words describe a scene or a photo.
+  const viewNote = TOOL_PROFILES[tool]?.designTool ? firstViewNote(data.prompt ?? data.description ?? data.notes) : "";
   const shots = (
     buildShots
       ? buildShots({ data, count: requestedCount })
@@ -236,7 +246,8 @@ async function runGenerationJob({
     // directions rather than the same one four times.
     .map((shot, index) =>
       trendCues.length ? { ...shot, prompt: `${shot.prompt}\n\n${trendDirection(trendCues[index % trendCues.length])}` } : shot
-    );
+    )
+    .map((shot) => ({ ...shot, prompt: shot.prompt + viewNote }));
   const count = shots.length;
   const prompt = historyPrompt(shots.map((shot) => shot.prompt));
 
@@ -348,6 +359,8 @@ function toResult(saved, fields) {
     conversationId: saved.conversationId,
     outputUrl: saved.outputs[0]?.url || null,
     outputUrls: saved.outputs.map((entry) => entry.url),
+    // A Chat to Edit turn's — the page sends it back with the next edit of this picture.
+    ...(saved.look ? { look: saved.look } : {}),
     ...fields,
   };
 }

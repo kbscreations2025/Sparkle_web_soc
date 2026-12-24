@@ -1,6 +1,6 @@
 const express = require("express");
 const { requireAuth, requirePermission } = require("../middleware/auth");
-const { resolveReferenceRoles, hasRoleTask, describeRoles } = require("../prompts/chatToEdit");
+const { resolveReferenceRoles, hasRoleTask, describeRoles, LOOKS, readView } = require("../prompts/chatToEdit");
 const { resolveIntent, intentForTool, refineCountFor, describeIntent } = require("../prompts/intent");
 const { resolveProviderModel, loadTenantOrThrow, sendGenerationError } = require("../aiRouting");
 const { parseDataUri } = require("../generationService");
@@ -52,6 +52,8 @@ router.post("/", async (req, res) => {
       quality: requestedQuality,
       conversationId: requestedConversationId,
       parentGenerationId,
+      // What a skill made of the picture being edited — see prompts/chatToEdit.js lookAfter.
+      look,
       // Small thumbnail for the queue rail — see queueGeneration's safePreview.
       preview,
     } = req.body || {};
@@ -84,15 +86,17 @@ router.post("/", async (req, res) => {
     /*
      * What the turn asks for, read now because it sets the price: "more
      * designs" makes several images. A turn whose attachments have a job is
-     * one precise edit, and its roles already say what it is. Failing to read
-     * it is never a reason to refuse the edit — it runs as a plain one.
+     * one precise edit, and its roles already say what it is; a /view is one
+     * picture, whatever its words say. Failing to read it is never a reason to
+     * refuse the edit — it runs as a plain one.
      */
+    const view = readView(req.body.view);
     let intent = null;
     let count = 1;
     let intentLabel = null;
     if (hasRoleTask(roles)) {
       intentLabel = describeRoles(roles);
-    } else {
+    } else if (!view) {
       try {
         const tenant = await loadTenantOrThrow(dbUser);
         intent = intentForTool(await resolveIntent(instruction.trim(), { tenant }), "chat_to_edit");
@@ -129,6 +133,8 @@ router.post("/", async (req, res) => {
         requestedQuality,
         conversationId: requestedConversationId || null,
         parentGenerationId: parentGenerationId || null,
+        look: LOOKS.includes(look) ? look : null,
+        view,
         intent,
         count,
         intentLabel,

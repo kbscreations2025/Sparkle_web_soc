@@ -140,6 +140,7 @@ async function runCutoutJob({ job, data, setProgress, withProgress }) {
     // prompt is what was done — plus, for a busy photo, what it was told.
     prompt: data.needsPlainBackdrop ? `${description}.\n\n${PLAIN_WHITE_PROMPT}` : `${description}.`,
     userPrompt: description,
+    chatTurn: data.chatTurn,
     inputImages: [{ image: photo, role: "uploaded" }],
     outputImages: [{ image: { mimeType: finished.mimeType, base64: finished.buffer.toString("base64") }, role: "generated" }],
     params: {

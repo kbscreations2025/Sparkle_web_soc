@@ -72,14 +72,23 @@ async function withPureWhiteBackground(entry) {
 async function recordGeneration({
   tenant,
   user,
-  tool,
+  /** The tool that did the work. Where the run is filed is `chatTurn`'s to change. */
+  tool: ranWith,
   conversationId: existingConversationId,
   parentGenerationId,
   model,
   modelLabel,
   quality,
   prompt,
-  userPrompt,
+  userPrompt: ownPrompt,
+  /**
+   * A turn of a Chat to Edit thread: `message` as the person typed it, and
+   * the `look` its picture must keep in later turns (prompts/chatToEdit.js
+   * lookAfter). Sent by Chat to Edit itself and by any tool run there as a
+   * skill (routes/queueGeneration.js readChatTurn), whose run is filed under
+   * the chat rather than under the tool, so one thread holds them all.
+   */
+  chatTurn = null,
   /**
    * `[{ image: { mimeType, base64 }, role, sourceChecksum? }]` — role from
    * ASSET_ROLES; `sourceChecksum` only where the page sent the original file's.
@@ -122,6 +131,9 @@ async function recordGeneration({
   details = null,
 }) {
   const userName = user.name || user.email;
+  const tool = chatTurn ? "chat_to_edit" : ranWith;
+  const userPrompt = chatTurn ? chatTurn.message : ownPrompt;
+  const look = chatTurn?.look ?? null;
 
   // By owner as well as tenant: a colleague may be able to *read* this thread
   // (org.conversations.read) but never add to it. The routes refuse that up
@@ -165,9 +177,11 @@ async function recordGeneration({
 
   // One at a time: each is a full-resolution decode, and a batch of four 4K
   // results in parallel is a lot of memory for a small instance.
+  // Never a chosen backdrop or a sketch's paper (`look`): pale marble is not a white background.
+  const whiten = WHITE_BACKGROUND_TOOLS.has(ranWith) && !look;
   const finishedOutputs = [];
   for (const entry of outputImages) {
-    finishedOutputs.push(WHITE_BACKGROUND_TOOLS.has(tool) ? await withPureWhiteBackground(entry) : entry);
+    finishedOutputs.push(whiten ? await withPureWhiteBackground(entry) : entry);
   }
 
   const outputAssets = await Promise.all(
@@ -192,7 +206,7 @@ async function recordGeneration({
     request: {
       userPrompt,
       finalPrompt: prompt,
-      params: { quality, ...params },
+      params: { quality, ...params, ...(look ? { look } : {}) },
       inputAssetIds: inputAssets.map((entry) => entry.asset._id),
       inputAssets: [...inputPointers, ...inputAssets.map((entry) => entry.snapshot)],
     },
@@ -262,6 +276,7 @@ async function recordGeneration({
   return {
     conversationId: String(conversation._id),
     generationId: String(generationId),
+    look,
     // The stored images, so a caller that isn't holding the bytes itself (the
     // queue worker, which must not ship base64 back through Redis) can hand
     // the client a url to render.

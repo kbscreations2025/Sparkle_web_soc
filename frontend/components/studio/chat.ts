@@ -1,3 +1,5 @@
+import type { ChatLook } from "@/lib/api";
+
 /**
  * One turn in a chat-style edit thread. Not text-only: a turn usually carries
  * the image it attached or produced, which is what `ChatMessages` renders
@@ -24,6 +26,8 @@ export type ChatMsg = {
    * their request was understood the way they meant it.
    */
   note?: string;
+  /** Chat to Edit: what a skill made of these images, for the next edit of one to keep. */
+  look?: ChatLook | null;
   /** Reference images attached alongside `image`, inspiration only. */
   refImages?: string[];
   /** Present only on a failed assistant turn — what to restore if the user retries. */

@@ -23,6 +23,7 @@
   --color-cream:  #EDE8DF;
   --color-muted:  #A09488;
   --color-faint:  #504840;
+  --color-skill:  #8DB8F2; /* a skill's name in the chat: /render-sketch */
 
   /* ---------- Semantic ---------- */
   --color-success: #4ADE80;
@@ -197,6 +198,7 @@ button, a { transition-property: color, background-color, border-color, opacity,
   --color-cream: #1C1006;
   --color-muted: #5A4428;
   --color-faint: #8C7050;
+  --color-skill: #2457A6;
 }
 
 [data-theme="light"] .glass {

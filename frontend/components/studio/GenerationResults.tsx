@@ -10,6 +10,7 @@ import { AnnotationOverlay } from "./AnnotationOverlay";
 import { AnnotationLayer } from "./AnnotationLayer";
 import { ToolHeader } from "./ToolHeader";
 import { ReadOnlyChatNotice } from "./ReadOnlyChatNotice";
+import { chatIdeas } from "@/lib/ideas";
 import type { useGenerationWorkspace } from "@/lib/useGenerationWorkspace";
 
 /**
@@ -47,7 +48,7 @@ export function GenerationResults<TModel extends string>({
   /** The output size for a refinement — see ChatInputBar. */
   qualityValue?: string;
   onQualityChange?: (quality: string) => void;
-  /** Suggestions offered until the first refinement comes back. */
+  /** The page's own quick changes, first in the composer's list of ideas. */
   hints?: string[];
   busyLabel: string;
   resetLabel?: string;
@@ -127,8 +128,6 @@ export function GenerationResults<TModel extends string>({
               onSelectResult={setSelectedView}
               // A colleague's thread is for reading: nothing here may send a turn.
               onRetry={readOnly ? undefined : retry}
-              hints={!readOnly && displayImg && !history.some((msg) => msg.role === "assistant") ? hints : undefined}
-              onHint={(hint) => refine(hint)}
             />
 
             <div className="shrink-0 border-t border-white/[0.06] p-3">
@@ -150,7 +149,8 @@ export function GenerationResults<TModel extends string>({
                 onModelChange={onModelChange}
                 qualityValue={qualityValue}
                 onQualityChange={onQualityChange}
-                placeholder={displayImg ? "Describe a change…" : "Waiting for the first result…"}
+                placeholder={displayImg ? "Tap for ideas, or describe a change…" : "Waiting for the first result…"}
+                ideas={chatIdeas(workspace.tool, hints)}
                 extraControls={composerControls}
               />
               )}

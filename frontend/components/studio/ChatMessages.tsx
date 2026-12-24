@@ -6,6 +6,7 @@ import { Download, RotateCcw } from "lucide-react";
 import type { ChatMsg } from "./chat";
 import { Lightbox } from "./Lightbox";
 import { ThumbImage } from "./ThumbImage";
+import { skillName } from "@/lib/chatSkills";
 import { doubleTap } from "@/lib/doubleTap";
 import { downloadAllImages, downloadImage } from "@/lib/image";
 import { cn } from "@/lib/utils";
@@ -31,9 +32,6 @@ export function ChatMessages({
   selectedSrc,
   onSelectResult,
   onRetry,
-  hints,
-  hintsLabel = "Refine the result",
-  onHint,
 }: {
   history: ChatMsg[];
   busy?: boolean;
@@ -47,10 +45,6 @@ export function ChatMessages({
   onSelectResult: (src: string) => void;
   /** Omitted on a read-only thread, which hides the retry button. */
   onRetry?: (msg: ChatMsg) => void;
-  /** Quick-start or refinement suggestions. Whether they still apply is the caller's call. */
-  hints?: string[];
-  hintsLabel?: string;
-  onHint?: (hint: string) => void;
 }) {
   // Double-click or double-tap a thumbnail to see it full size — a single
   // click still puts it on the stage.
@@ -74,25 +68,6 @@ export function ChatMessages({
       )}
 
       {busy && <SkeletonBubble count={busyCount} arrived={busyImages} onOpen={onSelectResult} onPreview={setPreviewSrc} />}
-
-      {/* After the thread, not before it: these are what to say next. Whether
-          they still apply is the caller's call — it passes none once they
-          don't — so there is no second condition on the same thing here. */}
-      {hints && hints.length > 0 && !busy && (
-        <div className="space-y-1">
-          <p className="mb-1 text-[9px] font-medium uppercase tracking-wide text-faint">{hintsLabel}</p>
-          {hints.map((hint) => (
-            <button
-              key={hint}
-              type="button"
-              onClick={() => onHint?.(hint)}
-              className="block w-full rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-left text-[11px] leading-snug text-gold transition-colors hover:bg-white/[0.07]"
-            >
-              {hint}
-            </button>
-          ))}
-        </div>
-      )}
     </div>
   );
 }
@@ -176,6 +151,7 @@ function UserBubble({
   onPreview: (src: string) => void;
 }) {
   const images = [...(msg.image ? [msg.image] : []), ...(msg.refImages ?? [])];
+  const skill = skillName(msg.content);
 
   return (
     <div className="flex justify-end">
@@ -193,7 +169,10 @@ function UserBubble({
             ))}
           </div>
         )}
-        <p className="whitespace-pre-wrap break-words text-left text-[11px] leading-snug text-cream">{msg.content}</p>
+        <p className="whitespace-pre-wrap break-words text-left text-[11px] leading-snug text-cream">
+          {skill && <span className="text-skill">{skill}</span>}
+          {msg.content.slice(skill.length)}
+        </p>
       </div>
     </div>
   );

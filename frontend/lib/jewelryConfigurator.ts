@@ -41,10 +41,10 @@ export type StyleId = (typeof STYLES)[number]["id"];
  * the order below — a page that wants its own order sorts it.
  */
 export const SKETCH_STYLES = [
-  { id: "pencil", label: "Pencil" },
-  { id: "ink", label: "Ink Line Art" },
-  { id: "charcoal", label: "Charcoal" },
-  { id: "gouache", label: "Gouache Render" },
+  { id: "pencil", label: "Pencil", hint: "Soft graphite shading" },
+  { id: "ink", label: "Ink Line Art", hint: "Clean pen line art" },
+  { id: "charcoal", label: "Charcoal", hint: "Rich blacks, smudged shadows" },
+  { id: "gouache", label: "Gouache Render", hint: "Painted in colour on a dark board" },
 ] as const;
 
 export type SketchStyleId = (typeof SKETCH_STYLES)[number]["id"];

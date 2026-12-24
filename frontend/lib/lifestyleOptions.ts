@@ -225,7 +225,7 @@ export function resolveScene(themeId: string): { label: string; value: string } 
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
-/** Suggested follow-ups, offered until the first refinement comes back. */
+/** Quick changes, first in the chat's list of ideas. */
 export const HINTS = [
   'Change background to outdoor garden',
   'Make lighting warmer, golden hour feel',

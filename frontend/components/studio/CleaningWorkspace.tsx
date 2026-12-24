@@ -40,6 +40,7 @@ import { useJobs } from "@/lib/jobs-context";
 import { failureMessage } from "@/lib/useSettledJob";
 import { useAuth } from "@/lib/auth-context";
 import { can } from "@/lib/permissions";
+import { chatIdeas } from "@/lib/ideas";
 import { ToolAccessNotice } from "./ToolAccessNotice";
 import { cn } from "@/lib/utils";
 
@@ -877,13 +878,6 @@ export function CleaningWorkspace<TModel extends string>({
                 busyImages={selected?.preview ? [selected.preview] : undefined}
                 onSelectResult={setSelectedView}
                 onRetry={selected?.readOnly ? undefined : retry}
-                hints={
-                  // Under the first clean, until the user sends a follow-up of their own.
-                  !selected?.readOnly && selected?.cleaned && selected.history.filter((msg) => msg.role === "user").length <= 1
-                    ? REFINE_SUGGESTIONS
-                    : undefined
-                }
-                onHint={(hint) => handleRefine(hint)}
               />
 
               <div className="shrink-0 border-t border-white/[0.06] p-3">
@@ -903,7 +897,8 @@ export function CleaningWorkspace<TModel extends string>({
                   modelOptions={modelOptionsForInput}
                   modelValue={model}
                   onModelChange={setModel}
-                  placeholder={selected?.cleaned ? "Describe a change…" : "Waiting for the first result…"}
+                  placeholder={selected?.cleaned ? "Tap for ideas, or describe a change…" : "Waiting for the first result…"}
+                  ideas={chatIdeas("cleaning", REFINE_SUGGESTIONS)}
                 />
                 )}
               </div>

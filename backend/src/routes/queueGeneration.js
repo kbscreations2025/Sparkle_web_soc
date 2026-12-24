@@ -4,6 +4,7 @@ const { logRequestAudit } = require("../auditLog");
 const credit = require("../services/credits");
 const { loadTenantOrThrow } = require("../aiRouting");
 const { resolveIntent, intentForTool, refineCountFor, describeIntent } = require("../prompts/intent");
+const { lookAfter } = require("../prompts/chatToEdit");
 
 /**
  * The half of an image-generating route that never varies: hand the work to
@@ -86,6 +87,18 @@ async function withRefineIntent({ dbUser, tool, request, payload }) {
 }
 
 /**
+ * A skill typed in Chat to Edit ("/sketch in ink") runs through that tool's
+ * own route — its prompt, its permission, its price — with the message sent
+ * alongside as `chatMessage`. The run is then a turn of that chat: queued,
+ * recorded and reopened there (see recordGeneration's `chatTurn`). Null for a
+ * run from the tool's own page.
+ */
+function readChatTurn(body, tool, request) {
+  const message = typeof body?.chatMessage === "string" ? body.chatMessage.trim().slice(0, 2000) : "";
+  return message ? { message, look: lookAfter(tool, request?.background) } : null;
+}
+
+/**
  * @param request A display/audit description of the run. No image bytes.
  * @param payload What the handler actually needs, images included — this goes
  *                to Redis rather than into the job document.
@@ -111,6 +124,13 @@ async function queueGeneration(req, res, { type, tool, request, payload, preview
     ({ request, payload } = await withRefineIntent({ dbUser, tool, request, payload }));
   }
   const message = request?.intentLabel ? `${baseMessage} (${request.intentLabel})` : baseMessage;
+
+  const chatTurn = readChatTurn(req.body, tool, request);
+  if (chatTurn) {
+    payload = { ...payload, chatTurn };
+    // So the queue rail can open the chat while the run is still going.
+    request = { ...request, conversationId };
+  }
 
   /*
    * Paid for before it is queued, never after. A job that reaches the queue
@@ -170,7 +190,8 @@ async function queueGeneration(req, res, { type, tool, request, payload, preview
       userId: dbUser._id,
       userName: dbUser.name || dbUser.email,
       type,
-      tool,
+      // Where the run is found again. What it cost, above, is the real tool's.
+      tool: chatTurn ? "chat_to_edit" : tool,
       preview: safePreview(preview),
       request,
       // The frozen quote rides with the job so the worker can settle it
@@ -227,4 +248,4 @@ async function queueGeneration(req, res, { type, tool, request, payload, preview
 /** Reference photos a text-to-image or text-to-sketch run takes — the pages offer the same. */
 const MAX_REFERENCE_PHOTOS = 4;
 
-module.exports = { queueGeneration, parseImages, refinementPayload, readRefinement, MAX_REFERENCE_PHOTOS };
+module.exports = { queueGeneration, parseImages, refinementPayload, readRefinement, readChatTurn, MAX_REFERENCE_PHOTOS };

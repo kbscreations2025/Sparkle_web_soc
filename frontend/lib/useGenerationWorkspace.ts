@@ -404,6 +404,7 @@ export function useGenerationWorkspace({
   const isGenerating = status === "generating";
 
   return {
+    tool,
     // state — "resuming" while a thread from the url loads (see `resumedId`)
     status: resuming ? ("resuming" as const) : status,
     isGenerating,

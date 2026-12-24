@@ -3,7 +3,7 @@ const { requireAuth, requirePermission } = require("../middleware/auth");
 const { resolveProviderModel } = require("../aiRouting");
 const { clampCount } = require("../jobs/generationRunner");
 const { PRODUCT_BACKGROUND_JOB } = require("../jobs/productBackground");
-const { THEMES, THEME_BY_ID } = require("../prompts/productBackground");
+const { THEMES, THEME_BY_ID, backgroundFromWords } = require("../prompts/productBackground");
 const { analyse, nearestAspectRatio } = require("../services/cutout");
 const { queueGeneration, parseImages, readRefinement } = require("./queueGeneration");
 
@@ -35,6 +35,7 @@ router.get("/themes", (req, res) => {
 /** The background asked for, normalised — or null when it isn't one this tool offers. */
 function readBackground(value) {
   const kind = value?.kind;
+  if (kind === "words") return readBackground(backgroundFromWords(value.text));
   if (kind === "transparent") return { kind };
   if (kind === "white") return { kind, hex: "#FFFFFF" };
   if (kind === "color") {

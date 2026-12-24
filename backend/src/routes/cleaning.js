@@ -2,7 +2,7 @@ const express = require("express");
 const { requireAuth, requirePermission } = require("../middleware/auth");
 const { resolveProviderModel } = require("../aiRouting");
 const { parseDataUri } = require("../generationService");
-const { queueGeneration, parseImages } = require("./queueGeneration");
+const { queueGeneration, parseImages, readChatTurn } = require("./queueGeneration");
 const { CLEANING_JOB } = require("../jobs/cleaning");
 const { hasPermission } = require("../permissions");
 const Asset = require("../models/asset");
@@ -196,10 +196,9 @@ router.post("/", async (req, res) => {
   // shouldn't sink an otherwise-good refinement.
   const parsedReferences = parseImages(referenceImages);
 
-  const runModel =
-    !isRefinement && STUDIO_FINISH_VARIANTS.includes(resolvedVariant) && !STUDIO_MODELS.includes(requestedModel)
-      ? STUDIO_MODELS[0]
-      : requestedModel;
+  // A skill typed in Chat to Edit runs on the model picked in that chat, as its typed edits do.
+  const studioOnly = !isRefinement && STUDIO_FINISH_VARIANTS.includes(resolvedVariant) && !readChatTurn(req.body, "cleaning");
+  const runModel = studioOnly && !STUDIO_MODELS.includes(requestedModel) ? STUDIO_MODELS[0] : requestedModel;
 
   // Resolved here as well as in the handler: the handler needs it to run, and
   // this copy is what the queue panel shows while the job is still waiting.

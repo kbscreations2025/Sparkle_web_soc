@@ -172,7 +172,7 @@ async function runCleaningJob({ job, data, setProgress, withProgress }) {
   // metal and nothing else. Cleaning works on the customer's real product, so
   // it never redesigns it: see TOOL_PROFILES in prompts/intent.js.
   const intent = isRefinement ? intentForTool(data.intent ?? detectIntent(instruction), "cleaning") : null;
-  const shaped = intent ? applyIntentToPrompt({ basePrompt, instruction, intent, tool: "cleaning" }) : basePrompt;
+  const shaped = intent ? applyIntentToPrompt({ basePrompt, instruction, intent, tool: "cleaning", referenceNote: buildReferenceNote(references.length).trim() }) : basePrompt;
   const prompt = data.annotated ? `${shaped}\n\n${ANNOTATION_NOTE}` : shaped;
 
   // Nearly all of a run's wall time is spent inside this one call, and the
@@ -224,6 +224,7 @@ async function runCleaningJob({ job, data, setProgress, withProgress }) {
     ...(shank ? { params: { mode: "shank" } } : {}),
     prompt,
     userPrompt: isRefinement ? instruction : customPrompt?.trim() || extraNotes?.trim() || null,
+    chatTurn: data.chatTurn,
     inputImages: [
       // The original file's fingerprint rides on the uploaded photo, so a later
       // upload of the same one can be recognised — see routes/cleaning.js.

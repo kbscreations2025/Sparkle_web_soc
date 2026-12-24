@@ -114,7 +114,7 @@ const FINISH_RE =
   /\b(?:matte|matt|brushed|satin|hammered|high[\s-]?polish(?:ed)?|mirror[\s-]?polish(?:ed)?|polished|textured|sandblasted|engrav\w*|milgrain|enamel(?:led)?|meenakari|filigree|diamond[\s-]?cut finish)\b/;
 
 const VIEW_RE =
-  /\b(?:(?:side|top|front|back|rear|profile|bird'?s[\s-]?eye|underside|gallery)\s+view|45\s*(?:°|deg(?:ree)?s?)|three[\s-]quarters?|3\/4\s*view|close[\s-]?up|zoom(?:ed)?\s+in|(?:different|another|other)\s+angles?|from\s+(?:the\s+)?(?:side|top|back|above|below)|rotate)\b/;
+  /\b(?:(?:side|top|bottom|front|back|rear|profile|perspective|bird'?s[\s-]?eye|underside|gallery)\s+views?|45\s*(?:°|deg(?:ree)?s?)|three[\s-]quarters?|3\/4\s*view|close[\s-]?up|zoom(?:ed)?\s+in|(?:different|another|other)\s+(?:angle|view)s?|from\s+(?:the\s+)?(?:side|top|bottom|front|back|above|below|behind)|rotate)\b/;
 
 const BACKGROUND_RE =
   /\b(?:background|backdrop|bg|velvet|jewel(?:le)?ry\s+box|display\s+stand|props?|shadows?|reflections?|lighting|exposure|brighter|darker)\b/;
@@ -154,6 +154,7 @@ function normalise(text) {
   return String(text || "")
     .toLowerCase()
     .replace(/[’`]/g, "'")
+    .replace(/veiw/g, "view")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -167,7 +168,80 @@ function typeFromWord(word) {
 }
 
 function emptyIntent() {
-  return { kinds: [], metals: [], gem: null, cut: null, carat: null, targetType: null, source: "keywords" };
+  return { kinds: [], metals: [], gem: null, cut: null, carat: null, targetType: null, views: [], source: "keywords" };
+}
+
+// ── Views asked for by name ─────────────────────────────────────────────────
+
+/** "from below", "below view", but not "the below image". */
+const seenFrom = (words) => String.raw`from (?:(?:the|straight|directly|right) )?(?:${words})|(?:${words})(?= view)`;
+
+/** How people say each of the VIEWS below. A "back side" is the back, so a plain "side" is looked for last. */
+const SIDE_WORDS = {
+  perspective: String.raw`perspective|isometric|three[\s-]?quarters?|45\s*(?:°|deg(?:ree)?s?)`,
+  bottom: `bottom|under(?=[\\s-]?side)|${seenFrom("below|beneath|under(?:neath)?")}`,
+  // Not "I want it back".
+  back: String.raw`(?<!\bit )back|rear|${seenFrom("behind")}`,
+  top: String.raw`top(?:[\s-]down)?|bird'?s?[\s-]?eye|${seenFrom("above")}`,
+  front: "front",
+  side: String.raw`(?:(?:left|right)[\s-])?(?:sides?|profile)|(?:left|right)(?= view)`,
+};
+
+/** "all views", "every angle", "360 view", "4 views", "more views". */
+const EVERY_SIDE =
+  String.raw`(?:all|every|each|multi|360)[\s-]*(?:(?:°|deg(?:ree)?s?)\s*)?(?:(?:the|its|other|different|possible|[2-6]|four|side|camera) )*(?:views?|angles?|sides?)` +
+  "|(?:[2-6]|two|three|four|five|six|more|other|different|various|multiple|several|some) (?:(?:different|side|camera) )*(?:views|angles)|different sides";
+
+/** One of those, unless it says which thing is meant: "the bottom one", "side design". */
+const SIDE_RES = Object.entries({ all: EVERY_SIDE, ...SIDE_WORDS }).map(([side, words]) => [
+  side,
+  new RegExp(String.raw`\b(?:${words})(?:[\s-]?side)?(?:(?=views?\b)|(?!\w)(?! (?:ones?|designs?|pieces?|items?|products?|${TYPE_ALTERNATION})\b))`, "g"),
+]);
+
+/** Words that only ask, or only name the piece: without them "please give top views of this ring" is "top". */
+const ASKING_RE = new RegExp(
+  String.raw`\b(?:please|pls|plz|kindly|ok|okay|yes|now|also|too|again|just|only|can|could|will|would(?: like)?|i'd(?: like)?|let(?:'?s)?|you|i|we|me|us|how|show(?:n|ing)?|give|need|want|see|looks?|looking|get|make|create|generate|draw|provide|share|render|do|have|an?|the|its?|this|that|these|my|one|single|of|for|from|at|in|to|clear(?:ly)?|proper(?:ly)?|correct(?:ly)?|exact|full|complete|views?|angles?|shots?|images?|pictures?|pics?|photos?|sketch(?:es)?|drawings?|same(?= (?:piece|design|product|item|${TYPE_ALTERNATION})\b)|piece|design|product|item|jewel\w*|${TYPE_ALTERNATION})\b`,
+  "g"
+);
+
+/** After a named view comes how to make it, "top view in rose gold", unless it is a remark: "top view of the ring is too dark". */
+const AFTER_VIEW_RE =
+  /\b(views?(?: from (?:the )?\w+)?|angles?) (?:of|in|with|without|on|using|for|like)\b(?!.*\b(?:should|must|is|are|be|has|have|not|too|needs?|looks?)\b).*$/;
+
+/** One part of a longer message that plainly asks for a view: "make the band thinner and show the side view". */
+const ASKS_FOR_VIEW_RE =
+  /^(?!(?:in|on|at|from|for|of)\b).*\b(?:show|give|need|want|see|create|generate|draw|provide|share|render|change|turn|switch|rotate|flip)\b.*\b(?:views?|angles?)\b/;
+
+/** The sides one part of a message names, or null when it says anything else as well. */
+function sidesIn(part) {
+  const sides = [];
+  let rest = part.replace(/^.*\b(?:change|turn|switch|rotate|flip)\b.*\bto\b/, " ").replace(AFTER_VIEW_RE, "$1");
+  for (const [side, re] of SIDE_RES) {
+    rest = rest.replace(re, () => {
+      sides.push(side);
+      return " ";
+    });
+  }
+  return /[\p{L}\p{N}]/u.test(rest.replace(ASKING_RE, " ")) ? null : sides;
+}
+
+/**
+ * The views a message asks to be shown: ["top"], ["front", "side"], ["all"], or none.
+ *
+ * "make the band thinner in side view" and "remove the side view" are about a
+ * view already in the picture, so a message counts only when it says nothing
+ * else, or when one part of it plainly asks to be shown one.
+ */
+function viewsAsked(text) {
+  const parts = String(text || "")
+    .replace(/\b3\s*\/\s*4\b/g, "three quarter")
+    .split(/[\n,.;:!?+&/]+|\s-\s|\b(?:and|or|but|then)\b/i)
+    .map(normalise)
+    .filter(Boolean)
+    .map((part) => ({ part, sides: sidesIn(part) }));
+  const asking = parts.every(({ sides }) => sides) ? parts : parts.filter(({ part, sides }) => sides && ASKS_FOR_VIEW_RE.test(part));
+  const views = [...new Set(asking.flatMap(({ sides }) => sides))];
+  return views.includes("all") ? ["all"] : views;
 }
 
 const NUMBER_WORDS = { two: 2, three: 3, four: 4, five: 5, six: 6 };
@@ -197,8 +271,9 @@ function detectIntent(text) {
     .replace(/\b(?:[\w-]+\s+){0,2}(?:background|backdrop|bg)\b/g, " ")
     .replace(/\b(?:background|backdrop|bg)\s+(?:in|to|of|as|colou?r)?\s*(?:[\w-]+\s*){0,2}/g, " ");
 
-  // ── more designs
-  if (EXPLORE_RES.some((re) => re.test(t))) {
+  // ── more designs, which "show me more views" is not
+  const withoutViews = t.replace(new RegExp(EVERY_SIDE, "g"), " ");
+  if (EXPLORE_RES.some((re) => re.test(withoutViews))) {
     intent.kinds.push("explore");
     // "make 4 more designs" — the number they asked for, capped per tool later.
     const asked = askedExploreCount(t);
@@ -282,7 +357,9 @@ function detectIntent(text) {
   }
 
   if (FINISH_RE.test(t)) intent.kinds.push("finish");
-  if (VIEW_RE.test(t)) intent.kinds.push("view");
+  // A new design or type is what such a message asks for; a view named in it only says how to show that.
+  if (!intent.kinds.includes("explore") && !intent.targetType) intent.views = viewsAsked(text);
+  if (intent.views.length || VIEW_RE.test(t)) intent.kinds.push("view");
   if (BACKGROUND_RE.test(t)) intent.kinds.push("background");
 
   return intent;
@@ -559,14 +636,85 @@ function refineCountFor(intent, tool) {
 
 // ── Prompt shaping ──────────────────────────────────────────────────────────
 
-function mediumKeep(medium) {
+/**
+ * The sides a piece can be shown from, as a jeweller draws them: a ring's front
+ * is seen through the finger, so the face of its stone is the top. (The Views
+ * Generator, which works like a product shoot, calls those Upright and Front.)
+ */
+const VIEWS = {
+  front:
+    "FRONT: straight on, level with the piece. A ring or bangle stands upright, so you look through its round band with the main stone on top; any other piece faces you as it is worn.",
+  side:
+    "SIDE: from the side, exactly 90° from the front. A ring or bangle shows its band edge-on, narrow and upright, under the profile of its setting; any other piece shows how thick it is, with its bail, post or clasp behind.",
+  top: "TOP: from straight above. A ring or bangle shows the face of its main stone, the band running out to both sides; any other piece lies flat, its face looking straight up at you.",
+  bottom:
+    "BOTTOM: from straight below, opposite the top. A ring or bangle shows the underside of its band, with the underside of its setting behind it; any other piece lies face down, showing its back.",
+  back: "BACK: from directly behind, showing the back of the setting, the gallery and any bail, post or clasp.",
+  perspective: "PERSPECTIVE: turned about 45° and seen from slightly above, so the front, a side and the top show together.",
+};
+
+function oneView(side) {
+  return `Show the piece once, whole and centred, in this one view, with no other view, detail study or inset beside it. ${VIEWS[side]}`;
+}
+
+/**
+ * The prompt for another view of a piece: the ones named in `views`, every
+ * side for ["all"], or, when it names none, whatever `words` say ("/view the
+ * clasp up close"). It says nothing of the medium, which the caller adds.
+ */
+function buildViewPrompt({ views, words }) {
+  const sheet = views[0] === "all";
+  const task = sheet
+    ? [
+        "Make one sheet that shows this exact piece of jewellery from every side: four views in two rows of two, each of them whole, at the same scale and clear of the others.",
+        "A ring, bangle or bracelet has FRONT and SIDE above, TOP and PERSPECTIVE below. Any other piece has FRONT and SIDE above, BACK and PERSPECTIVE below.",
+        ...["front", "side", "top", "back", "perspective"].map((side) => VIEWS[side]),
+      ]
+    : views.length > 1
+      ? [
+          "Make one sheet that shows this exact piece of jewellery in these views and no others, side by side, each of them whole, at the same scale and clear of the rest:",
+          ...views.map((side) => VIEWS[side]),
+        ]
+      : views.length
+        ? [`Make a new picture of this exact piece of jewellery. ${oneView(views[0])}`]
+        : [`Make a new picture of this exact piece of jewellery, in the view asked for: "${words}". Show only what is asked for, with no other view beside it.`];
+  return [
+    ...task,
+    views.length && words && `The request, in the person's own words: "${words}". ${sheet ? "Where it differs from this, follow it." : "Do anything else it asks for too."}`,
+    "It is the same piece in every detail the request does not change: the same outline, parts, metal, stones (their number, shape, size, colour and position), setting, band and proportions. Do not add, remove, simplify or redesign anything. If the first image already shows it from more than one side, use all of them to understand its form. Where a view shows a part the first image does not, keep it plain and consistent with what is visible rather than inventing new features.",
+    "No writing, labels, measurements, arrows or guide lines, unless the request asks for them.",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+const ANY_SIDE = `(?:${Object.values(SIDE_WORDS).join("|")})(?:[\\s-]?side)?`;
+/** Views that belong to the design or the drawing, not to the picture wanted: "a halo visible in side view", "follow the top view". */
+const MENTIONS_VIEW_RE = /\b(?:visible|follow|use|refer\w*|per|match\w*|like|as|according|based|keep|see)\b[^,.;:]*$/;
+/** A brief's last words, "a gold ring, top view", and whether another view is listed right before. */
+const LAST_VIEW_RE = new RegExp(String.raw`(\b${ANY_SIDE}(?:\s+views?)?\s*(?:,|and|&|\+|/)\s*)?\b(${ANY_SIDE})\s+views?\W*$`);
+
+/**
+ * What closes a first run's prompt when its brief asks for one view, or "".
+ * The tools' own prompts pick the angle, and a sketch's asks for small studies
+ * around the main drawing. A brief that lists several views describes a sheet
+ * itself, and "follow the top view" is about the drawing it came with.
+ */
+function firstViewNote(text) {
+  const brief = normalise(text);
+  const [, another, last] = LAST_VIEW_RE.exec(brief) ?? [];
+  const views = last && !another && !MENTIONS_VIEW_RE.test(brief) ? sidesIn(last) : viewsAsked(text);
+  return views?.length === 1 && VIEWS[views[0]] ? `\n\nTHE VIEW, which decides the angle and the layout over anything above: ${oneView(views[0])}` : "";
+}
+
+function mediumKeep(medium, newView) {
   if (medium === "sketch") {
     return "The result must stay a HAND-DRAWN DESIGN SKETCH in exactly the same drawing medium, paper, linework and shading style as the first image — never a photograph or a 3D render.";
   }
   if (medium === "scene") {
     return "Keep the same photographic scene, model, styling, lighting and composition as the first image.";
   }
-  return "Keep the same photorealistic product-photography presentation as the first image: same background, studio lighting and composition, the piece centred and fully in frame.";
+  return `Keep the same photorealistic product-photography presentation as the first image: same background, studio lighting${newView ? "" : " and composition"}, the piece centred and fully in frame.`;
 }
 
 function metalDescription(intent) {
@@ -622,7 +770,7 @@ const SHOT_DIRECTIONS = [
  * "Rose gold metal and emerald stones" is two changes; a stone block saying
  * "do NOT change the metal" would contradict the metal block beside it.
  */
-function attributeBlocks(intent, { medium }) {
+function attributeBlocks(intent, { medium, newView }) {
   const blocks = [];
   const kinds = new Set(intent.kinds);
 
@@ -662,7 +810,7 @@ function attributeBlocks(intent, { medium }) {
       `FINISH CHANGE: change the surface finish/texture of the metal as requested. Keep the ${keep(["design", "shape", "stones", "metal colour"])} exactly the same.`
     );
   }
-  if (kinds.has("view")) {
+  if (kinds.has("view") && !newView) {
     blocks.push(
       `VIEW CHANGE: show the SAME piece from the requested camera angle — the ${keep(["design", "metal", "stones"])} and proportions unchanged. This overrides any earlier instruction to keep the original viewing angle.`
     );
@@ -683,7 +831,9 @@ function attributeBlocks(intent, { medium }) {
  *
  * · "more designs" on a design tool and "make it a pendant" REPLACE the tool's
  *   edit prompt: that prompt's whole point is "keep the design", which is the
- *   one thing these requests don't want.
+ *   one thing these requests don't want. "Top view" replaces it as well: told
+ *   to keep the composition, a sheet of drawings comes back as the same sheet.
+ *   Not on a scene, whose own prompt is what keeps the model and the setting.
  * · Everything else keeps the tool's own prompt and adds focused instructions
  *   — what to change, and what that kind of change must leave alone.
  * · A plain edit returns `basePrompt` untouched: nothing changes for it.
@@ -695,7 +845,8 @@ function applyIntentToPrompt({ basePrompt, instruction, intent, tool, referenceN
   if (kinds.size === 0) return basePrompt;
 
   const request = String(instruction || "").trim();
-  const blocks = attributeBlocks(scoped, { medium });
+  const newView = medium !== "scene" && scoped.views?.length > 0;
+  const blocks = attributeBlocks(scoped, { medium, newView });
   const directions = !designTool ? SHOT_DIRECTIONS : relatedExplore ? RELATED_DIRECTIONS : EXPLORE_DIRECTIONS;
   const variationNote =
     variationTotal > 1
@@ -703,7 +854,7 @@ function applyIntentToPrompt({ basePrompt, instruction, intent, tool, referenceN
         (designTool ? ` ${ONE_OPTION_NOTE}` : "")
       : "";
   /** A prompt that replaces the tool's own: these lines, then what the result must stay. */
-  const replacing = (...lines) => [...lines, mediumKeep(medium), referenceNote].filter(Boolean).join("\n\n");
+  const replacing = (...lines) => [...lines, mediumKeep(medium, newView), referenceNote].filter(Boolean).join("\n\n");
 
   if (designTool && kinds.has("type_change")) {
     const type = scoped.targetType;
@@ -737,6 +888,8 @@ function applyIntentToPrompt({ basePrompt, instruction, intent, tool, referenceN
     );
   }
 
+  if (newView) return replacing(buildViewPrompt({ views: scoped.views, words: request }), ...blocks);
+
   // Product tools: "more options" means more takes on the same shot.
   if (kinds.has("explore")) {
     blocks.push(
@@ -769,7 +922,10 @@ function describeIntent(intent, tool, count = 1) {
   }
   if (kinds.has("stone")) parts.push(`Stones → ${stoneDescription(scoped)}`);
   if (kinds.has("finish")) parts.push("Finish changed");
-  if (kinds.has("view")) parts.push("New angle");
+  if (kinds.has("view")) {
+    const named = (scoped.views ?? []).join(" & ");
+    parts.push(named ? `${named[0].toUpperCase()}${named.slice(1)} view${/&|all/.test(named) ? "s" : ""}` : "New angle");
+  }
   if (kinds.has("background")) parts.push("Background / lighting");
   return parts.join(" · ");
 }
@@ -786,4 +942,8 @@ module.exports = {
   describeSketchMode,
   RELATED_DIRECTIONS,
   TOOL_PROFILES,
+  VIEWS,
+  viewsAsked,
+  buildViewPrompt,
+  firstViewNote,
 };

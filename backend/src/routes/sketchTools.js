@@ -180,6 +180,7 @@ router.post("/image-to-sketch", requirePermission("tool.image_to_sketch.run"), a
   }
 
   const count = refinement ? 1 : clampCount(body.count, PHOTO_DEFAULT_COUNT);
+  const notes = typeof body.notes === "string" ? body.notes.trim().slice(0, 2000) : "";
   const shared = { provider, model, modelLabel, quality };
 
   return queueGeneration(req, res, {
@@ -188,7 +189,7 @@ router.post("/image-to-sketch", requirePermission("tool.image_to_sketch.run"), a
     preview: body.preview,
     request: refinement
       ? { ...shared, isRefinement: true, instruction: body.instruction, referenceCount: refinement.references.length }
-      : { ...shared, isRefinement: false, style: body.style ?? null, count },
+      : { ...shared, isRefinement: false, style: body.style ?? null, notes: notes || null, count },
     payload: refinement
       ? refinement
       : {
@@ -196,6 +197,7 @@ router.post("/image-to-sketch", requirePermission("tool.image_to_sketch.run"), a
           requestedModel: body.model,
           requestedQuality: body.quality,
           style: body.style,
+          notes,
           count,
           sourceImages: photo,
           conversationId: body.conversationId || null,

@@ -23,10 +23,13 @@ import {
   DEFAULT_CHAT_TO_EDIT_MODEL,
   toModelOptions,
   REFERENCE_ROLE_OPTIONS,
+  type ChatLook,
   type ChatToEditModelId,
   type ReferenceRole,
 } from "@/lib/api";
 import { compressImage, toEditableImage, editPreview } from "@/lib/image";
+import { CHAT_SKILLS, readSkill } from "@/lib/chatSkills";
+import { chatIdeas } from "@/lib/ideas";
 import { useAttachments } from "@/lib/useAttachments";
 import { useAuth } from "@/lib/auth-context";
 import { useCreditGuard } from "@/lib/credit-guard";
@@ -40,10 +43,8 @@ const CHAT_TO_EDIT_PERMISSION = "tool.chat_to_edit.run";
 
 const MODEL_OPTIONS = toModelOptions(CHAT_TO_EDIT_MODELS);
 
-const START_HINTS = ["Attach a jewellery photo to begin"];
 /*
- * Offered before the first edit and again under every result, so the next
- * common change is always one click away. Design changes, not clean-up:
+ * The quick changes in the box's list of ideas. Design changes, not clean-up:
  * every result already gets the studio finish — white background, polished
  * metal, brilliant stones (backend prompts/chatToEdit.js studioFinish) — so
  * "make the metal shinier" or "make the background white" would ask for
@@ -142,6 +143,7 @@ export default function ChatToEditPage() {
         // Several when the turn asked for more design options.
         images: urls,
         note: job.result?.intentLabel ?? undefined,
+        look: job.result?.look,
       },
     ]);
   });
@@ -183,7 +185,14 @@ export default function ChatToEditPage() {
           // Every turn with the image it edited — the upload on the first,
           // the version being changed on each after — plus its references.
           { id: `${turn.id}-user`, role: "user" as const, content: turn.userPrompt || "Edit this image", ...turnImages(turn.inputAssets) },
-          { id: `${turn.id}-assistant`, role: "assistant" as const, content: "Updated", image: turn.outputAssets[0]?.url },
+          {
+            id: `${turn.id}-assistant`,
+            role: "assistant" as const,
+            content: "Updated",
+            image: turn.outputAssets[0]?.url,
+            images: turn.outputAssets.map((asset) => asset.url),
+            look: turn.look,
+          },
         ];
       });
 
@@ -193,7 +202,8 @@ export default function ChatToEditPage() {
       setCurrentImage(resumedImage);
       conversationId.current = resumeId;
       parentGenerationId.current = last.id;
-      const resumedModel = resolveModelId(CHAT_TO_EDIT_MODELS, last.model);
+      // The last one picked here: a background cut out of the photo itself ran on none of them.
+      const resumedModel = generations.map((turn) => resolveModelId(CHAT_TO_EDIT_MODELS, turn.model)).findLast(Boolean);
       if (resumedModel) setModel(resumedModel);
       // The stage keeps the stored url. The next edit sends it as a reference
       // the backend fetches itself (see toEditableImage), so nothing is
@@ -213,6 +223,33 @@ export default function ChatToEditPage() {
 
   const displayImage = selectedView ?? currentImage ?? pendingImage;
   const started = Boolean(currentImage || pendingImage || history.length > 0);
+  const skills = CHAT_SKILLS.filter((skill) => can(user, skill.permission));
+  // The edit's preview takes the stage the moment it lands; the stored result
+  // replaces it when the job finishes.
+  const onStage = waitingJob?.partials?.at(-1) ?? displayImage;
+  const cutOut = lookOf(onStage) === "transparent";
+
+  /**
+   * What a skill made of this picture, if one did, for the next edit of it to
+   * keep, or "upload" for a picture this chat didn't make.
+   *
+   * shortcut: in a reopened chat the picture in the person's own message is a
+   * stored copy with its own url, so its look isn't known and an edit started
+   * from there gets the usual white finish. Save the look with a turn's input
+   * too if people edit from those.
+   */
+  function lookOf(src: string | null): ChatLook | null | undefined {
+    const made = history.find((msg) => src && msg.images?.includes(src));
+    return made ? made.look : "upload";
+  }
+
+  /** With no photo yet, the first picture added to a message is the photo to edit; the rest are references. */
+  function addPictures(files: File[]) {
+    if (currentImage || pendingImage) return attach.addReferenceImages(files);
+    const [photo, ...references] = files;
+    stageStartImage(photo);
+    if (references.length) attach.addReferenceImages(references);
+  }
 
   function resetAll() {
     setCurrentImage(null);
@@ -240,9 +277,13 @@ export default function ChatToEditPage() {
     // The picked option is the one edited next — after "more designs" there
     // are several, and the user continues from whichever they chose.
     const baseImage = selectedView ?? currentImage ?? pendingImage;
-    if (!baseImage || readOnly || waiting) return;
+    if (readOnly || waiting) return;
+    if (!baseImage) return setError("Attach a jewellery photo first.");
 
     const instruction = (instructionOverride ?? chatInput).trim() || "Enhance this image.";
+    const asked = readSkill(instruction, skills, { attached: referenceImages.length, marked: Boolean(annotatedPhoto) });
+    if (asked && "problem" in asked) return setError(asked.problem);
+
     const refsThisTurn = annotatedPhoto ? [annotatedPhoto, ...referenceImages] : referenceImages;
     // A marked-up copy of the photo only shows where — every other image goes
     // as its chip says (see REFERENCE_ROLE_OPTIONS).
@@ -272,19 +313,30 @@ export default function ChatToEditPage() {
       // A result shown from its stored url (every finished turn, and a
       // resumed thread) goes as a reference the backend fetches itself.
       const editable = await toEditableImage(baseImage);
-      const result = await chatEdit({
-        image: editable,
-        referenceImages: refsThisTurn,
-        referenceRoles: rolesThisTurn,
-        instruction,
-        displayPrompt: instruction,
-        model,
-        quality,
-        conversationId: conversationId.current,
-        parentGenerationId: parentGenerationId.current,
-        // So the queue rail shows this photo rather than a bare spinner.
-        preview: await editPreview(editable),
-      });
+      // So the queue rail shows this photo rather than a bare spinner.
+      const preview = await editPreview(editable);
+      const result = asked
+        ? await asked.skill.run({
+            image: editable,
+            option: asked.option,
+            words: asked.words,
+            attached: refsThisTurn,
+            edit: { look: lookOf(baseImage), parentGenerationId: parentGenerationId.current },
+            turn: { model, quality, conversationId: conversationId.current, chatMessage: instruction, preview },
+          })
+        : await chatEdit({
+            image: editable,
+            referenceImages: refsThisTurn,
+            referenceRoles: rolesThisTurn,
+            instruction,
+            displayPrompt: instruction,
+            model,
+            quality,
+            conversationId: conversationId.current,
+            parentGenerationId: parentGenerationId.current,
+            look: lookOf(baseImage),
+            preview,
+          });
 
       if (result.status === "queued" && result.job) {
         // `busy` stays on until the job settles — see useSettledJob above.
@@ -357,22 +409,6 @@ export default function ChatToEditPage() {
               busyImages={waitingJob?.partials}
               onSelectResult={setSelectedView}
               onRetry={readOnly ? undefined : retry}
-              hints={
-                // Not on a colleague's thread, which can't be edited. With a
-                // photo in play — before the first edit or under the latest
-                // result (ChatMessages hides them while one is running) — the
-                // edits that fit what's attached; with none yet, how to start.
-                readOnly
-                  ? undefined
-                  : currentImage || pendingImage
-                    ? referenceImages.length
-                      ? ATTACHMENT_HINTS
-                      : EDIT_HINTS
-                    : history.length === 0
-                      ? START_HINTS
-                      : undefined
-              }
-              onHint={(hint) => (currentImage || pendingImage ? send(hint) : undefined)}
             />
 
             <div className="shrink-0 border-t border-white/[0.06] p-3">
@@ -391,8 +427,14 @@ export default function ChatToEditPage() {
                 onAttachmentRoleChange={(attachment, role) =>
                   attach.setReferenceRole(Number(attachment.id.replace("ref-", "")), role)
                 }
-                onAttachFiles={attach.addReferenceImages}
-                onPasteImage={(file) => attach.addReferenceImages([file])}
+                onAttachFiles={addPictures}
+                onPasteImage={(file) => addPictures([file])}
+                skills={skills}
+                ideas={
+                  currentImage || pendingImage
+                    ? chatIdeas("chat_to_edit", referenceImages.length ? ATTACHMENT_HINTS : EDIT_HINTS)
+                    : undefined
+                }
                 modelOptions={MODEL_OPTIONS}
                 modelValue={model}
                 onModelChange={setModel}
@@ -400,7 +442,9 @@ export default function ChatToEditPage() {
                 onQualityChange={setQuality}
                 placeholder={
                   currentImage || pendingImage
-                    ? "Describe what to change…"
+                    ? skills.length
+                      ? "Tap for ideas, type / for skills, or describe a change…"
+                      : "Tap for ideas, or describe a change…"
                     : "Attach a jewellery photo below, then describe your first edit…"
                 }
               />
@@ -412,14 +456,13 @@ export default function ChatToEditPage() {
           <>
             {displayImage ? (
               <GenerationStage
-                // The edit's preview takes the stage the moment it lands; the
-                // stored result replaces it when the job finishes.
-                src={waitingJob?.partials?.at(-1) ?? displayImage}
+                src={onStage}
                 alt="Current"
                 busy={busy && !waitingJob?.partials?.length}
                 busyLabel="Applying edit…"
                 // Hidden while the annotation toolbar occupies the same corner.
-                downloadName={annotating ? undefined : "edited.jpg"}
+                downloadName={annotating ? undefined : cutOut ? "edited.png" : "edited.jpg"}
+                checkerboard={cutOut}
                 onExpand={annotating ? undefined : setLightboxSrc}
                 onAnnotate={annotating || readOnly ? undefined : (src) => setAnnotating({ src, target: "stage" })}
               />

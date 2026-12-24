@@ -171,9 +171,11 @@ const IMAGE_SKETCH_STYLE_GUIDE = {
 const IMAGE_SKETCH_PREAMBLE =
   "You are a world-class master jewelry illustrator working from a PHOTOGRAPH of a real jewelry piece supplied above. Reproduce that EXACT piece — its silhouette, proportions, symmetry, stone count and positions, prong style, setting, gallery, shank profile and metal tone — with zero invented, added, omitted or altered design elements. The photo is your exact blueprint.";
 
-function buildImageToSketchPrompt({ style, count = 1 }) {
+/** `notes` is what the person adds in their own words ("/sketch front view only") — last, so it wins. */
+function buildImageToSketchPrompt({ style, count = 1, notes = "" }) {
+  const closing = variationNote(count) + (notes ? `\n\nTHE PERSON ALSO ASKS — where this differs from the above, follow it: ${notes}` : "");
   const master = MASTER_PROMPTS[style];
-  if (master) return `${IMAGE_SKETCH_PREAMBLE}\n\n${master}` + variationNote(count);
+  if (master) return `${IMAGE_SKETCH_PREAMBLE}\n\n${master}` + closing;
 
   const guide = IMAGE_SKETCH_STYLE_GUIDE[style] ?? IMAGE_SKETCH_STYLE_GUIDE.pencil;
 
@@ -196,7 +198,7 @@ NO SHINE — CRITICAL: this is a hand-drawn sketch, not a photograph. Do NOT add
 COMPOSITION — the single jewelry piece only, centred and large on the paper surface, shown from the SAME viewing angle as the photograph. No background scene, no table, no hands, no model, no props, no labels, no measurements, no watermark. Keep subtle, understated paper grain.
 
 FINAL REQUIREMENT — produce ONE fully finished, refined, gallery-quality illustration. Not a rough concept, not a partial draft, not photorealistic, not CGI.` +
-    variationNote(count)
+    closing
   );
 }
 

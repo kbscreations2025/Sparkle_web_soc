@@ -3,8 +3,10 @@
 import { useRef, type ReactNode } from "react";
 import { ImagePlus, Send, Loader2 } from "lucide-react";
 import { AttachmentChips, type Attachment, type RoleOption } from "./AttachmentChips";
-import { SpellCheckedTextarea } from "./SpellCheckedTextarea";
+import { SuggestingTextarea } from "./SuggestingTextarea";
 import { InlineDropdown } from "./InlineDropdown";
+import type { ChatSkill } from "@/lib/chatSkills";
+import type { Ideas } from "@/lib/ideas";
 import { cn } from "@/lib/utils";
 
 /**
@@ -33,6 +35,8 @@ export function ChatInputBar<TModel extends string>({
   onQualityChange,
   placeholder = "Describe a change… or paste/attach reference images",
   extraControls,
+  skills,
+  ideas,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -70,6 +74,10 @@ export function ChatInputBar<TModel extends string>({
    * Sits in the footer row after Quality; keep it a compact chip, the rail is narrow.
    */
   extraControls?: ReactNode;
+  /** Tools that can be run from here by typing "/" — listed above the box while one is being named. */
+  skills?: readonly ChatSkill[];
+  /** What to offer in plain words, listed above the box while the cursor is in it — see lib/ideas.ts. */
+  ideas?: Ideas;
 }) {
   const selected = modelOptions.find((option) => option.value === modelValue);
   const qualityOptions = selected?.qualities ?? [];
@@ -80,7 +88,7 @@ export function ChatInputBar<TModel extends string>({
   const canSend = (value.trim() !== "" || attachments.length > 0) && !busy;
 
   return (
-    <div className="rounded-xl border border-white/[0.08] bg-surface-raised transition-colors focus-within:border-gold/30">
+    <div className="group/composer relative rounded-xl border border-white/[0.08] bg-surface-raised transition-colors focus-within:border-gold/30">
       <AttachmentChips
         attachments={attachments}
         onOpen={onOpenAttachment}
@@ -89,10 +97,14 @@ export function ChatInputBar<TModel extends string>({
         onRoleChange={onAttachmentRoleChange}
       />
 
-      <SpellCheckedTextarea
+      <SuggestingTextarea
         value={value}
         onChange={onChange}
         onPasteImage={onPasteImage}
+        skills={skills}
+        // Only references carry a role: the photo being edited is a chip too, but not one attached for a skill.
+        hasPicture={attachments.some((attachment) => attachment.role)}
+        ideas={ideas}
         onKeyDown={(event) => {
           if (event.key === "Enter" && !event.shiftKey) {
             event.preventDefault();

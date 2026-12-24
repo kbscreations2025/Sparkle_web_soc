@@ -7,6 +7,7 @@
  * code.
  */
 const { buildReferenceNote, PURE_WHITE_NOTE } = require("./shared");
+const { VIEWS, viewsAsked } = require("./intent");
 
 const SCALE_NOTE =
   "SCALE: if the image contains jewelry, keep it rendered at true-to-life scale — small and " +
@@ -87,6 +88,61 @@ function goldSwatchNote(position) {
   return `IMAGE ${position} IS A COLOUR SWATCH, NOT A PHOTO TO EDIT: it shows the exact yellow-gold tones of the studio finish (highlight, midtone, deep reflection). Where the result's metal is yellow gold, match its gold to this swatch. Where it is white gold, platinum, silver or rose gold, ignore the swatch. Never put the swatch, its shapes or anything from it in the result.`;
 }
 
+const SAME_HAND =
+  "a drawing by the same hand: the same medium, paper, linework and shading, with anything new drawn that way too. Never a photograph, a 3D render or a polished, shiny finish.";
+/** For an edit of the sheet /view-all makes: one side changed and three left alone would be two designs. */
+const EVERY_VIEW = "If the first image shows the piece from several sides, a change to its design is made in every one of them.";
+
+/**
+ * What an edit keeps instead of getting the studio finish, by the picture's
+ * "look" — what a skill typed in the chat made of it (lookAfter). The finish
+ * puts every product shot on pure white and polishes it like a photograph,
+ * which would wipe out a marble scene asked for one message earlier, or turn
+ * a pencil sketch into a photo.
+ */
+const KEEP_LOOK = {
+  sketch: `STAY HAND-DRAWN: the first image is a drawing, not a photograph, and the result is ${SAME_HAND}`,
+  /*
+   * A view of the person's own upload. Nothing here can tell whether that is
+   * a sketch or a photo, but the image model sees it, so it is told both.
+   *
+   * shortcut: an uploaded photo's view is asked for as a clean studio shot,
+   * without the full studio finish. Have a vision model say which it is if
+   * people ask for views of photos they have not edited yet.
+   */
+  same: `KEEP THE KIND OF PICTURE: if the first image is a drawing, the result is ${SAME_HAND} If it is a photograph or a render, the result is a clean studio product photograph: polished metal, bright stones and a pure white background (#FFFFFF), unless the request asks for something else.`,
+  background:
+    "KEEP THE BACKGROUND: the person chose what is behind and under the piece. Keep that same setting, with its colours, light and shadows, from edge to edge. Never replace it with white or an empty studio backdrop, unless the request itself asks for another background.",
+};
+
+/**
+ * The look a run of `tool` gives its picture. "transparent" has nothing to
+ * keep — the chat's models answer with a solid background, so the next edit
+ * comes back on white — but the page shows it on a checkerboard, and a result
+ * is never colour-matched to its empty pixels.
+ */
+function lookAfter(tool, background) {
+  if (tool === "image_to_sketch") return "sketch";
+  if (tool !== "product_background" || background?.kind === "white") return null;
+  return background?.kind === "transparent" ? "transparent" : "background";
+}
+
+/** Every look a page may send with the picture it edits: "upload" is one this chat didn't make. */
+const LOOKS = [...Object.keys(KEEP_LOOK), "transparent", "upload"];
+
+/**
+ * What a /view asks for, as prompts/intent.js buildViewPrompt takes it: the
+ * side picked, with any its words add ("/view-front and back"), or only the
+ * words. With neither it is every side. Null for any other turn.
+ */
+function readView(view) {
+  if (!view || typeof view !== "object") return null;
+  const words = typeof view.words === "string" ? view.words.trim().slice(0, 2000) : "";
+  const side = view.side === "all" || Object.hasOwn(VIEWS, view.side) ? view.side : words ? "" : "all";
+  const named = viewsAsked(side ? `${side} view ${words}` : words);
+  return { views: named.length || !side ? named : [side], words };
+}
+
 /**
  * COLOR_NOTE for a turn with the studio finish. The old note held every
  * colour to the first image — the metal's exact tone included — which is the
@@ -118,8 +174,8 @@ function buildChatEditPrompt(instruction, referenceCount = 0, { finish = false }
     );
   }
   return (
-    `Edit this photograph (the first image) exactly as instructed: ${instruction}.${referenceNote} ` +
-    "Keep the same photorealistic quality, composition, and everything not specifically mentioned " +
+    `Edit this picture (the first image) exactly as instructed: ${instruction}.${referenceNote} ` +
+    "Keep the same quality, composition, and everything not specifically mentioned " +
     `unchanged. Only apply the requested change. ${COLOR_NOTE} ${SCALE_NOTE} ${ANATOMY_NOTE}`
   );
 }
@@ -397,4 +453,9 @@ module.exports = {
   describeRoles,
   studioFinish,
   goldSwatchNote,
+  KEEP_LOOK,
+  EVERY_VIEW,
+  LOOKS,
+  lookAfter,
+  readView,
 };

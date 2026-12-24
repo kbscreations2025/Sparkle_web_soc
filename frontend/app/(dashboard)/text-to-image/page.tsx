@@ -30,6 +30,7 @@ import {
   type AspectId,
   type StyleId,
 } from "@/lib/jewelryConfigurator";
+import { descriptionIdeas } from "@/lib/ideas";
 import { useGenerationWorkspace } from "@/lib/useGenerationWorkspace";
 import { useAuth } from "@/lib/auth-context";
 import { useModelQuality } from "@/lib/useModelQuality";
@@ -152,7 +153,8 @@ export default function TextToImagePage() {
               rows={4}
               // Phrased without a direction: the builder is to the left on a
               // desktop and above on a phone.
-              placeholder="Pick options in the Jewellery Builder, or type freely…"
+              placeholder="Tap for ideas, type freely, or pick options in the Jewellery Builder…"
+              ideas={descriptionIdeas(finalDescription, Boolean(reference.photo))}
               // A pasted photo is the reference photo, not text — same as
               // "Start from a photo", just without leaving the keyboard.
               onPasteImage={reference.pick}

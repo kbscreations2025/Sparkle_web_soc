@@ -1097,6 +1097,8 @@ export type QueuedJob = {
     outputUrls?: string[];
     /** How a follow-up was read — "Metal → rose gold". Null for a plain edit or a first run. */
     intentLabel?: string | null;
+    /** Chat to Edit, after a skill — see ChatLook. */
+    look?: ChatLook;
     /** Product Views: the angle each of `outputUrls` shows, index for index. */
     views?: string[];
     /** "video" when the url points at a clip, so a page renders a player rather than an `<img>`. */
@@ -1123,6 +1125,18 @@ export type QueuedJob = {
 
 /** Answer shape of every route that queues work instead of doing it inline. */
 export type QueuedResult = { job?: QueuedJob };
+
+/** Sent along when a tool is run as a skill typed in Chat to Edit: its run becomes a turn of that chat. */
+type AsChatTurn = { conversationId?: string | null; chatMessage?: string };
+
+/**
+ * What a skill made of a picture, sent back with the next edit of it so the
+ * edit keeps it: a sketch stays drawn, a chosen background stays behind the
+ * piece. "upload" is a picture the chat didn't make and "same" is a view of
+ * one, which may be a sketch or a photo and stays whichever it was. See the
+ * backend's prompts/chatToEdit.js lookAfter and KEEP_LOOK.
+ */
+export type ChatLook = "sketch" | "background" | "transparent" | "same" | "upload";
 
 /**
  * The caller's own jobs. Defaults to the live ones, which is the question a
@@ -1192,7 +1206,7 @@ export function cleanImage(body: {
   preview?: string | null;
   /** sha256 of the original file, so a later re-upload of it can be recognised. */
   sourceChecksum?: string | null;
-}) {
+} & AsChatTurn) {
   return apiRequest<QueuedResult>("/api/cleaning", {
     method: "POST",
     body: JSON.stringify(body),
@@ -1272,6 +1286,9 @@ export function chatEdit(body: {
   quality?: string;
   conversationId?: string | null;
   parentGenerationId?: string | null;
+  look?: ChatLook | null;
+  /** Set by /view: the side to show and the person's words about it. Neither means every side. */
+  view?: { side?: string; words: string };
   /** Tiny thumbnail for the queue rail — see `makeThumbnail`. Dropped if oversized. */
   preview?: string | null;
 }) {
@@ -1403,7 +1420,7 @@ export function sketchToImage(body: {
   /** Omitted renders as a hand sketch. */
   drawingType?: SketchDrawingType;
   preview?: string | null;
-}) {
+} & AsChatTurn) {
   return apiRequest<QueuedResult>("/api/sketch-to-image", { method: "POST", body: JSON.stringify(body) });
 }
 
@@ -1486,13 +1503,15 @@ export function replaceJewellery(body: {
 export function imageToSketch(body: {
   image: string;
   style: string;
+  /** Anything else the person asked for, in their own words. */
+  notes?: string;
   /** An `IMAGE_EDIT_MODELS` id — the backend resolves which provider it belongs to. */
   model: string;
   /** Output size, from `qualitiesFor(model)`. Omitted runs at the model's best. */
   quality?: string;
   count: number;
   preview?: string | null;
-}) {
+} & AsChatTurn) {
   return apiRequest<QueuedResult>("/api/image-to-sketch", { method: "POST", body: JSON.stringify(body) });
 }
 
@@ -1508,7 +1527,9 @@ export type ProductBackgroundChoice =
   | { kind: "transparent" }
   | { kind: "white" }
   | { kind: "color"; hex: string }
-  | { kind: "theme"; theme: string; prompt?: string };
+  | { kind: "theme"; theme: string; prompt?: string }
+  /** Any of the above as typed — "white", "marble", "a beach at sunset". The server reads which. */
+  | { kind: "words"; text: string };
 
 /** "none", the photo's own contact shadow, or a soft shadow drawn from the piece's outline. */
 export type ProductShadow = "none" | "natural" | "soft";
@@ -1536,7 +1557,7 @@ export function productBackground(body: {
   /** Scenes only: versions of the same scene, 1–4. */
   count?: number;
   preview?: string | null;
-}) {
+} & AsChatTurn) {
   return apiRequest<QueuedResult>("/api/product-background", { method: "POST", body: JSON.stringify(body) });
 }
 
@@ -2323,6 +2344,7 @@ export type ConversationTurn = {
   userPrompt: string | null;
   model?: string | null;
   quality?: string | null;
+  look?: ChatLook | null;
   inputAssets: ConversationAsset[];
   outputAssets: ConversationAsset[];
   /** What a text-out tool produced. Null for every tool that makes pictures. */

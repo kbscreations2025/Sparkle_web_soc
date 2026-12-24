@@ -85,7 +85,7 @@ registerJobHandler(IMAGE_TO_SKETCH_JOB, (context) =>
   runGenerationJob({
     ...context,
     tool: "image_to_sketch",
-    buildPrompt: ({ data, count }) => buildImageToSketchPrompt({ style: data.style, count }),
+    buildPrompt: ({ data, count }) => buildImageToSketchPrompt({ style: data.style, count, notes: data.notes }),
     buildRefinePrompt: buildImageToSketchRefinePrompt,
   })
 );

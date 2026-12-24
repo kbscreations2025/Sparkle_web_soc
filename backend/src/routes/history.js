@@ -618,6 +618,8 @@ router.get("/conversations/:id", async (req, res) => {
       userPrompt: g.request?.userPrompt || null,
       model: g.model?.modelLabel || g.model?.modelId,
       quality: g.request?.params?.quality || null,
+      // Chat to Edit: what the picture must stay in later turns — see prompts/chatToEdit.js lookAfter.
+      look: g.request?.params?.look || null,
       inputAssets: (g.request?.inputAssets || []).map(toPublicAsset),
       outputAssets: (g.response?.outputAssets || []).map(toPublicAsset),
       // What a text-out tool produced — absent from `outputAssets`, which is
