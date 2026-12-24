@@ -73,10 +73,11 @@ function buildTextToImagePrompt({ description, style, aspect, count = 1, hasRefe
     (hasReference
       ? "Recreate the attached reference piece faithfully as a finished photograph"
       : "an elegant, beautifully designed piece of fine jewelry — the artist's own tasteful choice of type, metal, stones and setting");
-  const enriched = `${desc}. ${styleGuideFor(style)}. Fine jewellery photography, high resolution.`;
   const aspectNote = ASPECT_TEXT[aspect] || ASPECT_TEXT.square;
+  const look = [styleGuideFor(style), "fine jewellery photography, high resolution", `image orientation: ${aspectNote}`].filter(Boolean).join("; ");
   const prompt =
-    `${enriched} Image orientation: ${aspectNote}. Show the complete piece from a single fixed elegant hero angle, ` +
+    `Make a picture of this jewellery, exactly as it is described: ${desc}.\n\n` +
+    `THE LOOK, where the description doesn't give its own: ${look}. Show the complete piece from a single fixed elegant hero angle, ` +
     `fully framed with nothing cropped.${variationNote(count)}`;
 
   // The same note Text to Sketch uses, so the two tools treat starting

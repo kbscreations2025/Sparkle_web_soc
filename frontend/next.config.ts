@@ -12,10 +12,14 @@ const nextConfig: NextConfig = {
     // already have their own small `_thumb` copies in R2.
     unoptimized: true,
   },
-  // The Cleaning page used to live at /cleaning/testing — old bookmarks and
-  // shared links (with their ?conversationId=) still land on it.
+  // Old bookmarks and shared links (with their ?conversationId=) still land
+  // somewhere: the Cleaning page used to live at /cleaning/testing, and Product
+  // Background's page gave way to /background in Chat to Edit.
   async redirects() {
-    return [{ source: "/cleaning/testing", destination: "/cleaning/studio", permanent: true }];
+    return [
+      { source: "/cleaning/testing", destination: "/cleaning/studio", permanent: true },
+      { source: "/product-background", destination: "/chat-to-edit", permanent: false },
+    ];
   },
 };
 

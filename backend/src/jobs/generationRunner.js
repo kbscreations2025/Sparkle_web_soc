@@ -2,6 +2,7 @@ const { resolveProviderModel, routeProviderCall } = require("../aiRouting");
 const { recordGeneration } = require("../generationService");
 const { createLivePreview } = require("../storage/thumbnail");
 const { buildReferenceNote } = require("../prompts/shared");
+const { requestNote } = require("../prompts/request");
 const { matchColour } = require("../services/colorMatch");
 const {
   detectIntent,
@@ -47,8 +48,8 @@ function clampCount(count, fallback = DEFAULT_IMAGE_COUNT) {
 /**
  * The current trend one image follows — sent when the Jewelry Builder asks
  * for the latest trends (a "Trending" or "Modern" design, or one trend picked
- * from its row; see services/trends.js). Added after the tool's own words, so
- * it shapes the design without overriding what the user specified.
+ * from its row; see services/trends.js). Added after the tool's own words and
+ * before `closeWith`, so it shapes the design and the description still decides.
  */
 function trendDirection({ label, cue }) {
   return [
@@ -119,6 +120,8 @@ async function runGenerationJob({
   buildPrompt,
   buildShots,
   buildRefinePrompt,
+  /** `(data) => string` — what closes every prompt of a first run, after the trend it follows. */
+  closeWith,
   /** Extra per-tool knobs to record on the generation, beside `quality`. */
   params,
   /**
@@ -157,16 +160,20 @@ async function runGenerationJob({
     const intent = intentForTool(data.intent ?? detectIntent(instruction), tool);
     const variations = Math.max(1, Math.min(MAX_IMAGE_COUNT, Number(data.count) || refineCountFor(intent, tool)));
     const basePrompt = buildRefinePrompt({ instruction, referenceCount: references.length, data, intent });
-    const prompts = Array.from({ length: variations }, (_, index) =>
-      applyIntentToPrompt({
-        basePrompt,
-        instruction,
-        intent,
-        tool,
-        referenceNote: buildReferenceNote(references.length).trim(),
-        variationIndex: index,
-        variationTotal: variations,
-      })
+    // A view has a prompt of its own, made of what was asked.
+    const closing = intent.views?.length ? "" : requestNote(instruction, { edit: true, marked: data.annotated });
+    const prompts = Array.from(
+      { length: variations },
+      (_, index) =>
+        applyIntentToPrompt({
+          basePrompt,
+          instruction,
+          intent,
+          tool,
+          referenceNote: buildReferenceNote(references.length).trim(),
+          variationIndex: index,
+          variationTotal: variations,
+        }) + closing
     );
     const images = [refineImage, ...references].map(({ mimeType, base64 }) => ({ mimeType, base64 }));
 
@@ -228,8 +235,12 @@ async function runGenerationJob({
    * "jewelry only" frame.
    */
   const trendCues = Array.isArray(data.trendCues) ? data.trendCues : [];
+  const brief = data.change ?? data.prompt ?? data.description ?? data.notes;
   // "a gold ring, top view", on the tools that design a piece. On the others the words describe a scene or a photo.
-  const viewNote = TOOL_PROFILES[tool]?.designTool ? firstViewNote(data.prompt ?? data.description ?? data.notes) : "";
+  const closing =
+    (closeWith?.(data) ?? "") +
+    (TOOL_PROFILES[tool]?.designTool ? firstViewNote(brief) : "") +
+    requestNote(brief, { pictures: sourceImages.length > 0 });
   const shots = (
     buildShots
       ? buildShots({ data, count: requestedCount })
@@ -241,7 +252,7 @@ async function runGenerationJob({
     .map((shot, index) =>
       trendCues.length ? { ...shot, prompt: `${shot.prompt}\n\n${trendDirection(trendCues[index % trendCues.length])}` } : shot
     )
-    .map((shot) => ({ ...shot, prompt: shot.prompt + viewNote }));
+    .map((shot) => ({ ...shot, prompt: shot.prompt + closing }));
   const count = shots.length;
   const prompt = historyPrompt(shots.map((shot) => shot.prompt));
 

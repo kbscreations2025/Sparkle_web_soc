@@ -16,19 +16,10 @@ const { registerJobHandler } = require("./registry");
 const { loadJobActor } = require("./actor");
 const { detectIntent, intentForTool, applyIntentToPrompt, describeIntent } = require("../prompts/intent");
 const { VIEW_LOCK, VIEW_CHECK, VIEW_KEEP_NOTE, REMOVE_MARKINGS_NOTE, KEEP_MARKINGS_NOTE } = require("../prompts/shared");
+const { requestNote } = require("../prompts/request");
 const { matchColour } = require("../services/colorMatch");
 
 const CLEANING_JOB = "cleaning.generate";
-
-/**
- * For a refinement whose image the user drew on. The marks are directions,
- * not content: without this the model may treat a circle as part of the
- * photo, or apply the change everywhere instead of where it was pointed.
- */
-const ANNOTATION_NOTE =
-  "MARKED-UP IMAGE: the user has drawn marks on the first image (circles, arrows, boxes, lines or text) to show WHERE the requested change applies. " +
-  "Apply the change only to the marked area(s) and leave everything outside them exactly as it is. " +
-  "The marks are instructions, not part of the photograph — remove every mark completely from the result and restore the jewellery and background underneath them cleanly.";
 
 /**
  * The built-in prompt for a first-pass run, keyed by which cleaning mode's
@@ -174,7 +165,13 @@ async function runCleaningJob({ job, data, setProgress, withProgress }) {
   // it never redesigns it: see TOOL_PROFILES in prompts/intent.js.
   const intent = isRefinement ? intentForTool(data.intent ?? detectIntent(instruction), "cleaning") : null;
   const shaped = intent ? applyIntentToPrompt({ basePrompt, instruction, intent, tool: "cleaning", referenceNote: buildReferenceNote(references.length).trim() }) : basePrompt;
-  const prompt = data.annotated ? `${shaped}\n\n${ANNOTATION_NOTE}` : shaped;
+  const prompt =
+    shaped +
+    (isRefinement
+      ? intent.views?.length
+        ? ""
+        : requestNote(instruction, { edit: true, marked: data.annotated })
+      : requestNote(extraNotes, { pictures: true }));
 
   // Nearly all of a run's wall time is spent inside this one call, and the
   // providers report nothing while it is open — so the bar is walked from 20

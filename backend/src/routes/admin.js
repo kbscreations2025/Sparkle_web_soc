@@ -9,6 +9,7 @@ const { handle, bad, notFound, isId, toMember, validateScope } = require("./_sha
 const Tenant = require("../models/tenant");
 const User = require("../models/user");
 const credit = require("../services/credits");
+const { moveMember, MoveRefused } = require("../services/moveMember");
 const mailer = require("../services/mailer");
 const push = require("../services/push");
 const { cleanUpdateHtml } = require("../services/updateHtml");
@@ -513,6 +514,45 @@ router.patch(
  * Soft delete, and status "removed" alongside it so any cached session that
  * still holds this row is refused by resolveAppUser on its next request.
  */
+/** Moves a person and their work to another organization. A preview, unless `dryRun` is exactly false. */
+router.post(
+  "/members/:id/move",
+  handle(async (req, res) => {
+    const { id } = req.params;
+    const { organizationId, dryRun } = req.body || {};
+    if (!isId(id) || !isId(organizationId)) return bad(res, "invalid member or organization id");
+
+    let result;
+    try {
+      const actor = { userId: req.dbUser?._id, name: req.appUser?.name };
+      result = await moveMember({ memberId: id, organizationId, actor, dryRun: dryRun !== false });
+    } catch (err) {
+      if (err instanceof MoveRefused) return bad(res, err.message);
+      throw err;
+    }
+
+    const { member, from, ...summary } = result;
+    if (member) {
+      // Both organizations' logs say who moved and where.
+      for (const tenantId of [from, member.tenantId]) {
+        logRequestAudit(req, {
+          tenantId,
+          action: "member.updated",
+          status: "success",
+          targetType: "user",
+          targetId: String(member._id),
+          message: `moved ${member.email} to ${summary.to}`,
+          metadata: { from: String(from), to: String(member.tenantId), ...summary },
+        });
+      }
+      // Their open pages still belong to the old organization.
+      forceLogoutMember(req, member, "moved to another organization", { reason: "member_removed" });
+    }
+
+    res.json({ status: "success", summary });
+  })
+);
+
 router.delete(
   "/members/:id",
   handle(async (req, res) => {

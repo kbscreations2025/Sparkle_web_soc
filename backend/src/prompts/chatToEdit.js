@@ -155,8 +155,8 @@ const FINISH_COLOR_NOTE =
 /**
  * Builds one turn's prompt. `instruction` is whatever the user typed (already
  * carrying any annotation-guidance prefix the client adds); `referenceCount`
- * is how many reference images ride along after the base image, purely as
- * visual inspiration — never to be copied into the result wholesale.
+ * is how many reference images ride along after the base image, for what the
+ * request points to — never to be copied into the result wholesale.
  *
  * `finish` is the studio finish (studioFinish, appended by the job): with it
  * the edit no longer promises to leave everything else untouched, since the
@@ -347,12 +347,12 @@ function buildRolePrompt({ instruction, roles, finish = false }) {
   if (textures.length) lines.push(`${describe(textures, "is a TEXTURE / FINISH reference", "are TEXTURE / FINISH references")}.`);
   if (marks.length) {
     lines.push(
-      `${describe(marks, `is a marked-up copy of image ${base}`, `are marked-up copies of image ${base}`)}: the drawn lines, circles and arrows only show WHERE and WHAT to change. Apply the change there, and never draw the marks themselves into the result.`
+      `${describe(marks, `is a marked-up copy of image ${base}`, `are marked-up copies of image ${base}`)} (see MARKS below).`
     );
   }
   if (ideas.length) {
     lines.push(
-      `${describe(ideas, "is", "are")} inspiration only — borrow the idea the request refers to, never ${ideas.length > 1 ? "their" : "its"} subject, composition or background.`
+      `${describe(ideas, "is", "are")} there for what the request points to: take exactly that, never ${ideas.length > 1 ? "their" : "its"} subject, composition or background.`
     );
   }
 

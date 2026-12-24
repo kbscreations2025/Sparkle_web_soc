@@ -6,7 +6,7 @@ const { recordGeneration } = require("../generationService");
 const { createLivePreview } = require("../storage/thumbnail");
 const { cutOut, composite } = require("../services/cutout");
 const { segmentPiece } = require("../services/segmentation");
-const { buildScenePrompt, buildRefinePrompt, PLAIN_WHITE_PROMPT } = require("../prompts/productBackground");
+const { buildScenePrompt, PLAIN_WHITE_PROMPT } = require("../prompts/productBackground");
 
 const PRODUCT_BACKGROUND_JOB = "productBackground.generate";
 const TOOL = "product_background";
@@ -16,9 +16,9 @@ const PLAIN_MODEL = "gemini-3-pro-image";
 const PLAIN_QUALITY = "2K";
 
 /**
- * Product Background: one piece of jewellery, a new background.
+ * One piece of jewellery, a new background: /background in Chat to Edit.
  *
- * Three ways through, by what was asked for:
+ * Two ways through, by what was asked for:
  *
  *  - **Transparent, white or a colour** — the piece is cut out of the photo's
  *    own pixels (services/cutout.js), guided by a vision model's outline of it
@@ -30,15 +30,9 @@ const PLAIN_QUALITY = "2K";
  *  - **A scene** — a preset, the person's own words, or their own backdrop
  *    photo — is an image model placing the piece into it, through the shared
  *    runner like every other generate tool.
- *  - **A follow-up** typed in the chat edits the latest result, also through
- *    the shared runner.
  */
 registerJobHandler(PRODUCT_BACKGROUND_JOB, async (context) => {
   const { data } = context;
-
-  if (data.isRefinement) {
-    return runGenerationJob({ ...context, tool: TOOL, buildRefinePrompt });
-  }
 
   if (data.background?.kind === "theme") {
     return runGenerationJob({

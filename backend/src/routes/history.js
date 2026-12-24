@@ -12,6 +12,7 @@ const { GENERATION_TOOLS, CLEANING_SUBTOOLS, toPublicAsset } = require("../gener
 const { deleteObject } = require("../storage/r2");
 const { isOwnPublicUrl } = require("../storage/ownUrl");
 const { logRequestAudit } = require("../auditLog");
+const { lookAfter } = require("../prompts/chatToEdit");
 const { emitToTenant } = require("../socket");
 
 const router = express.Router();
@@ -619,7 +620,8 @@ router.get("/conversations/:id", async (req, res) => {
       model: g.model?.modelLabel || g.model?.modelId,
       quality: g.request?.params?.quality || null,
       // Chat to Edit: what the picture must stay in later turns — see prompts/chatToEdit.js lookAfter.
-      look: g.request?.params?.look || null,
+      // Runs of Product Background's old page, which reopen there too, only say which background they were given.
+      look: g.request?.params?.look || (g.tool === "product_background" ? lookAfter(g.tool, g.request?.params?.background) : null),
       inputAssets: (g.request?.inputAssets || []).map(toPublicAsset),
       outputAssets: (g.response?.outputAssets || []).map(toPublicAsset),
       // What a text-out tool produced — absent from `outputAssets`, which is

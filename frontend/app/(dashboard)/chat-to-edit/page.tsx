@@ -173,7 +173,8 @@ export default function ChatToEditPage() {
 
     let cancelled = false;
     (async () => {
-      const thread = await fetchConversationForTool(resumeId, "chat_to_edit");
+      // Product Background's old runs go on here, now that its page is gone.
+      const thread = await fetchConversationForTool(resumeId, "chat_to_edit", "product_background");
       if (cancelled) return;
       setResuming(false);
       if (!thread) return;
@@ -430,11 +431,7 @@ export default function ChatToEditPage() {
                 onAttachFiles={addPictures}
                 onPasteImage={(file) => addPictures([file])}
                 skills={skills}
-                ideas={
-                  currentImage || pendingImage
-                    ? chatIdeas("chat_to_edit", referenceImages.length ? ATTACHMENT_HINTS : EDIT_HINTS)
-                    : undefined
-                }
+                ideas={chatIdeas("chat_to_edit", referenceImages.length ? ATTACHMENT_HINTS : EDIT_HINTS)}
                 modelOptions={MODEL_OPTIONS}
                 modelValue={model}
                 onModelChange={setModel}
@@ -445,7 +442,7 @@ export default function ChatToEditPage() {
                     ? skills.length
                       ? "Tap for ideas, type / for skills, or describe a change…"
                       : "Tap for ideas, or describe a change…"
-                    : "Attach a jewellery photo below, then describe your first edit…"
+                    : "Attach a photo below, then tap for ideas or describe your edit…"
                 }
               />
               )}

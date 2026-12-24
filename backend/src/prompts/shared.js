@@ -1,17 +1,18 @@
 /**
+ * What an attached picture is for. It used to be "purely visual inspiration",
+ * so a picture attached to show the exact widths wanted was ignored.
+ */
+const REFERENCE_USE =
+  "Use what is attached for exactly what the request points to — a size, a shape, a detail, a stone, a colour, a style — and match that precisely on the FIRST image. Nothing else from there goes in: not its own subject, composition or background.";
+
+/**
  * Wording shared by every tool that accepts reference images alongside a base
- * one — Chat to Edit today, Image Cleaning's refine step too. Kept in one
- * place so the two never drift into subtly different phrasing for the same
- * instruction to the model.
+ * one. Kept in one place so they never drift into subtly different phrasing
+ * for the same instruction to the model.
  */
 function buildReferenceNote(referenceCount) {
   if (!referenceCount) return "";
-  return (
-    ` ${referenceCount > 1 ? `${referenceCount} additional reference images are` : "A second reference image is"} ` +
-    "also attached, purely as visual inspiration for the requested change (e.g. a detail, style " +
-    "or element to borrow) — apply that idea onto the FIRST image, do not copy or blend in the " +
-    "reference(s)' own subject, composition or background."
-  );
+  return ` ${referenceCount > 1 ? `${referenceCount} more images are` : "A second image is"} also attached for this change. ${REFERENCE_USE}`;
 }
 
 /**
@@ -81,6 +82,7 @@ const ONE_OPTION_NOTE =
 
 module.exports = {
   buildReferenceNote,
+  REFERENCE_USE,
   ONE_OPTION_NOTE,
   VIEW_LOCK,
   VIEW_CHECK,

@@ -142,7 +142,7 @@ const quickChanges = (ideas: readonly Idea[]): IdeaGroup => ({ name: "Quick chan
 
 /** Tools whose picture is a design, free to become another one. In the rest it is a real piece (backend prompts/intent.js TOOL_PROFILES). */
 const DESIGN_TOOLS = ["text_to_image", "sketch_to_image", "chat_to_edit", "text_to_sketch", "image_to_sketch"];
-const SCENE_TOOLS = ["life_style", "marketing_kit", "product_background"];
+const SCENE_TOOLS = ["life_style", "marketing_kit"];
 
 /** What can be asked of the picture in a tool's chat. `quick` is the page's own small changes. */
 export function chatIdeas(tool: string, quick: readonly string[] = []): Ideas {

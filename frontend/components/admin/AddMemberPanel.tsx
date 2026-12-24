@@ -1,8 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Loader2, Search, UserPlus } from "lucide-react";
-import type { AppUser } from "@/lib/api";
+import { ArrowRightLeft, Loader2, Search, UserPlus } from "lucide-react";
+import { MoveMemberPanel } from "@/components/admin/MoveMemberPanel";
+import type { AppUser, Organization } from "@/lib/api";
+import { cn } from "@/lib/utils";
 
 /**
  * The pool comes from the central login (GET /api/v1/app-users, fetched with
@@ -12,22 +14,29 @@ import type { AppUser } from "@/lib/api";
  * so nobody can be added who isn't already known to the central login.
  */
 export function AddMemberPanel({
+  orgId,
   orgName,
   appUsers,
   loading,
   error,
   onAdd,
+  onMoved,
   onClose,
 }: {
+  orgId: string;
   orgName: string;
   appUsers: AppUser[];
   loading: boolean;
   error?: string;
   onAdd: (person: AppUser) => Promise<void>;
+  onMoved: (fromOrgId: string) => void;
   onClose: () => void;
 }) {
   const [query, setQuery] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  /** Listing people from other organizations, to move here, rather than people in none. */
+  const [fromOthers, setFromOthers] = useState(false);
+  const [moving, setMoving] = useState<AppUser | null>(null);
 
   const matches = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -35,11 +44,11 @@ export function AddMemberPanel({
       // Central super admins already have the run of the whole console — they
       // don't belong inside any one organization's roster.
       .filter((person) => person.role !== "super_admin")
-      // Already in an organization — this one or another — so there is
-      // nothing useful this row can do; one person belongs to one roster.
-      .filter((person) => !person.organization)
+      // One person belongs to one roster: either in none yet, to add, or in
+      // another, to move.
+      .filter((person) => (fromOthers ? person.organization && person.organization.id !== orgId : !person.organization))
       .filter((person) => !needle || person.email.toLowerCase().includes(needle));
-  }, [appUsers, query]);
+  }, [appUsers, query, fromOthers, orgId]);
 
   async function add(person: AppUser) {
     setBusyId(person.user_id);
@@ -48,6 +57,18 @@ export function AddMemberPanel({
     } finally {
       setBusyId(null);
     }
+  }
+
+  if (moving?.organization && moving.memberId) {
+    const from = moving.organization.id;
+    return (
+      <MoveMemberPanel
+        member={{ id: moving.memberId, name: moving.name ?? "", email: moving.email }}
+        organizations={[{ id: orgId, name: orgName } as Organization]}
+        onMoved={() => onMoved(from)}
+        onClose={() => setMoving(null)}
+      />
+    );
   }
 
   return (
@@ -67,6 +88,24 @@ export function AddMemberPanel({
           Close
         </button>
       </div>
+
+      {!error && (
+        <div className="flex gap-1.5">
+          {[false, true].map((others) => (
+            <button
+              key={String(others)}
+              onClick={() => setFromOthers(others)}
+              aria-pressed={fromOthers === others}
+              className={cn(
+                "rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition-colors",
+                fromOthers === others ? "border-gold/30 bg-gold/10 text-gold" : "border-white/10 text-muted hover:text-cream"
+              )}
+            >
+              {others ? "Move from another organization" : "Add new"}
+            </button>
+          ))}
+        </div>
+      )}
 
       {!error && (
         <div className="relative">
@@ -95,7 +134,9 @@ export function AddMemberPanel({
         <p className="text-[11px] text-muted">
           {appUsers.length === 0
             ? "The central login returned nobody for this app."
-            : "Everyone matching is already in an organization."}
+            : fromOthers
+              ? "Nobody matching is in another organization."
+              : "Everyone matching is already in an organization."}
         </p>
       ) : (
         <ul className="max-h-64 space-y-1 overflow-y-auto">
@@ -106,20 +147,25 @@ export function AddMemberPanel({
             >
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[12px] text-cream">{person.name || person.email}</p>
-                <p className="truncate text-[10px] text-faint">{person.email}</p>
+                <p className="truncate text-[10px] text-faint">
+                  {person.email}
+                  {person.organization && ` · ${person.organization.name}`}
+                </p>
               </div>
 
               <button
-                onClick={() => add(person)}
+                onClick={() => (fromOthers ? setMoving(person) : add(person))}
                 disabled={busyId === person.user_id}
                 className="flex shrink-0 items-center gap-1.5 rounded-lg border border-gold/30 bg-gold/10 px-2.5 py-1.5 text-[11px] font-semibold text-gold transition-colors hover:bg-gold/20 disabled:opacity-50"
               >
                 {busyId === person.user_id ? (
                   <Loader2 size={12} className="animate-spin" />
+                ) : fromOthers ? (
+                  <ArrowRightLeft size={12} />
                 ) : (
                   <UserPlus size={12} />
                 )}
-                Add
+                {fromOthers ? "Move" : "Add"}
               </button>
             </li>
           ))}

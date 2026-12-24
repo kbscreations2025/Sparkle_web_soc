@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { Wand2, Film, Type, PenTool, PenLine, Image as ImageIcon, ScanText, Newspaper, MessageSquare, Leaf, History, Package, BookOpenText, type LucideIcon } from "lucide-react";
+import { Wand2, Film, Type, PenTool, PenLine, Image as ImageIcon, ScanText, Newspaper, MessageSquare, Leaf, History, BookOpenText, DraftingCompass, type LucideIcon } from "lucide-react";
 import { useAuth } from "./auth-context";
 import { can } from "./permissions";
 import { LOOKBOOK_PERMISSION } from "./lookbook/access";
@@ -152,16 +152,6 @@ export const TOOLS: Tool[] = [
     permission: "tool.chat_to_edit.run",
   },
   {
-    id: "product_background",
-    label: "Product Background",
-    shortLabel: "BG",
-    icon: Package,
-    description: "Transparent, white, any colour or a styled scene",
-    image: "/dashboard/product-background.jpg",
-    href: "/product-background",
-    permission: "tool.product_background.run",
-  },
-  {
     id: "live_lookbook",
     label: "Live Lookbook",
     shortLabel: "Look",
@@ -171,6 +161,18 @@ export const TOOLS: Tool[] = [
     href: "/live-lookbook",
     // Its own grant, or Marketing Kit's: the backend accepts either (routes/lookbooks.js).
     permission: LOOKBOOK_PERMISSION,
+    inHistory: false,
+  },
+  {
+    id: "cad_to_render",
+    label: "Corel / CAD to Render",
+    shortLabel: "CAD",
+    icon: DraftingCompass,
+    description: "Upload the drawing, get it rendered in the views you pick",
+    image: "/dashboard/cad-to-render.svg",
+    href: "/cad-to-render",
+    permission: "tool.cad_to_render.run",
+    // Nothing runs there yet. Goes once it does, with the key added to backend/src/generations.js.
     inHistory: false,
   },
 ];
@@ -223,15 +225,18 @@ export function historyToolOf(item: { tool: string; mode?: string | null }): str
   return CLEANING_SUBTOOLS.find((card) => card.mode === item.mode)?.id ?? item.tool;
 }
 
+/** Tools whose page is gone. Their past runs keep a name in History, and open where that work is done now (TOOL_WORKSPACE_PATHS). */
+const RETIRED_TOOLS = [{ id: "product_background", label: "Product Background", shortLabel: "BG" }];
+
 /** Tool key → display name, for anywhere that has an id and needs to name it. */
 export const TOOL_LABELS: Record<string, string> = Object.fromEntries([
-  ...TOOLS.map((tool) => [tool.id, tool.label]),
+  ...[...TOOLS, ...RETIRED_TOOLS].map((tool) => [tool.id, tool.label]),
   ...CLEANING_SUBTOOLS.map((card) => [card.id, card.label]),
 ]);
 
 /** Tool key → the one-word name for a badge with no room — see `Tool.shortLabel`. */
 export const TOOL_SHORT_LABELS: Record<string, string> = Object.fromEntries([
-  ...TOOLS.map((tool) => [tool.id, tool.shortLabel]),
+  ...[...TOOLS, ...RETIRED_TOOLS].map((tool) => [tool.id, tool.shortLabel]),
   ...CLEANING_SUBTOOLS.map((card) => [card.id, card.shortLabel]),
 ]);
 
@@ -305,7 +310,7 @@ export const TOOL_WORKSPACE_PATHS: Record<string, string> = {
   // them a run belongs to is recorded on the kit, not on the conversation,
   // so the picker is the honest place to send someone back to.
   marketing_kit: "/marketing-kit",
-  product_background: "/product-background",
+  product_background: "/chat-to-edit",
 };
 
 /**
@@ -354,7 +359,7 @@ export function conversationHref(
 
 /**
  * Announced on the dashboard but not built. No permission and no nav pill:
- * granting one would reveal a pill that leads nowhere. Empty for now: the
- * "Virtual Try On" card that sat here became Live Lookbook, a working tool.
+ * granting one would reveal a pill that leads nowhere. Once built, an entry
+ * moves up to TOOLS with its `href` and `permission`.
  */
 export const UPCOMING_TOOLS: Tool[] = [];

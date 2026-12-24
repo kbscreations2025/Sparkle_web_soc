@@ -388,7 +388,7 @@ function buildSketchToImageRefinePrompt({ instruction, referenceCount = 0 }) {
   return (
     `Apply this modification to this jewelry photograph (the first image): ${instruction}.` +
     buildReferenceNote(referenceCount) +
-    " Keep the same photorealistic product photography style, professional studio lighting, and all structural details. Only apply the specifically requested changes. " +
+    " Keep the same photorealistic product photography style, professional studio lighting, and every detail the request leaves alone. Only apply the specifically requested changes. " +
     PURE_WHITE_NOTE
   );
 }

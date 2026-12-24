@@ -14,6 +14,7 @@ const {
 const { buildImageToSketchRefinePrompt } = require("../prompts/sketch");
 const { loadGoldSwatch } = require("../services/goldSwatch");
 const { detectIntent, intentForTool, refineCountFor, applyIntentToPrompt, describeIntent, buildViewPrompt } = require("../prompts/intent");
+const { requestNote } = require("../prompts/request");
 const { matchColour } = require("../services/colorMatch");
 const { resolveProviderModel, routeProviderCall } = require("../aiRouting");
 const { recordGeneration } = require("../generationService");
@@ -131,6 +132,9 @@ function buildTurn({ instruction, base, references = [], intent: givenIntent, co
     : `${studioFinish({ worn: isWornTurn(roles) })}\n${goldSwatchNote(images.length + 1)}`;
   prompts = prompts.map((prompt) => `${prompt}\n\n${closing}`);
   if (!look) images = [...images, loadGoldSwatch()];
+
+  // A view has a prompt of its own, made of what was asked.
+  if (!view) prompts = prompts.map((prompt) => prompt + requestNote(instruction, { edit: true, marked: roles.includes("marks") }));
 
   return { prompts, images, colourAnchors, intentLabel, look };
 }

@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 300 320" width="300" height="320">
+  <defs>
+    <pattern id="grid" width="15" height="15" patternUnits="userSpaceOnUse">
+      <path d="M15 0H0V15" fill="none" stroke="#d5deea" stroke-width="0.8"/>
+    </pattern>
+    <radialGradient id="room" cx="60%" cy="35%" r="80%">
+      <stop offset="0" stop-color="#fffaf0"/>
+      <stop offset="1" stop-color="#e6d6b8"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff3cf"/>
+      <stop offset="0.35" stop-color="#e4bf6c"/>
+      <stop offset="0.7" stop-color="#b98a38"/>
+      <stop offset="1" stop-color="#7c5a1f"/>
+    </linearGradient>
+    <linearGradient id="stone" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.5" stop-color="#dfeaf3"/>
+      <stop offset="1" stop-color="#9db4c6"/>
+    </linearGradient>
+    <clipPath id="left"><rect width="150" height="320"/></clipPath>
+    <clipPath id="right"><rect x="150" width="150" height="320"/></clipPath>
+
+    <!-- One ring, drawn twice: its outline on the left, its metal on the right. -->
+    <path id="band" fill-rule="evenodd" d="M150 118A78 78 0 1 1 150 274A78 78 0 1 1 150 118ZM150 132A64 64 0 1 0 150 260A64 64 0 1 0 150 132Z"/>
+    <path id="prongs" d="M121 78L136 122H143L129 76ZM179 78L164 122H157L171 76ZM132 112H168V120H132Z"/>
+    <path id="gem" d="M126 62H174L188 78L150 114L112 78Z"/>
+    <path id="facets" d="M112 78H188M126 62L134 78L150 62L166 78L174 62M134 78L150 114L166 78"/>
+  </defs>
+
+  <g clip-path="url(#left)">
+    <rect width="300" height="320" fill="#f6f9fc"/>
+    <rect width="300" height="320" fill="url(#grid)"/>
+    <g fill="none" stroke="#33506f" stroke-width="1.6" stroke-linejoin="round">
+      <use xlink:href="#band"/>
+      <use xlink:href="#prongs"/>
+      <use xlink:href="#gem"/>
+      <use xlink:href="#facets" stroke-width="1"/>
+    </g>
+    <g fill="none" stroke="#c8553d" stroke-width="1.1">
+      <path d="M150 40V300" stroke-dasharray="9 3 2 3"/>
+      <path d="M58 196H150" stroke-dasharray="9 3 2 3"/>
+      <path d="M44 118V274M38 118H140M38 274H140"/>
+      <path d="M41 125L44 118L47 125M41 267L44 274L47 267"/>
+      <path d="M112 72V44M112 48H150M119 45L112 48L119 51"/>
+    </g>
+  </g>
+
+  <g clip-path="url(#right)">
+    <rect width="300" height="320" fill="url(#room)"/>
+    <ellipse cx="150" cy="282" rx="74" ry="7" fill="#8a6a34" opacity="0.28"/>
+    <use xlink:href="#band" fill="url(#gold)"/>
+    <path d="M150 121.500A74.500 74.500 0 0 1 222 176" fill="none" stroke="#fffbea" stroke-width="3" stroke-linecap="round" opacity="0.85"/>
+    <use xlink:href="#gem" fill="url(#stone)"/>
+    <path d="M150 62L166 78L174 62ZM166 78L150 114L188 78Z" fill="#ffffff" opacity="0.55"/>
+    <use xlink:href="#facets" fill="none" stroke="#ffffff" stroke-width="1"/>
+    <use xlink:href="#prongs" fill="url(#gold)"/>
+    <path d="M214 60L217 69L226 72L217 75L214 84L211 75L202 72L211 69Z" fill="#ffffff"/>
+  </g>
+
+  <path d="M150 0V320" stroke="#ffffff" stroke-width="2.500"/>
+</svg>

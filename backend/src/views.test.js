@@ -58,7 +58,7 @@ test("every tool's follow-up makes that view alone, in the medium it was in", ()
 
 test("in Chat to Edit it is the turn /view makes: an upload stays a drawing or a photo", () => {
   const view = buildTurn({ instruction: "bottom view", base: image, references: [{ image, role: "inspiration" }], look: "upload" });
-  assert.match(view.prompts[0], /BOTTOM: [\s\S]*reference image[\s\S]*if the first image is a drawing/);
+  assert.match(view.prompts[0], /BOTTOM: [\s\S]*second image[\s\S]*if the first image is a drawing/);
   assert.deepEqual([view.look, view.images.length], ["same", 2]);
 
   // Off a sheet of views it is that one alone, while an edit of the sheet reaches all of them.

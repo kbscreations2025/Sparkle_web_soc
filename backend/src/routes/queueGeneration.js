@@ -45,6 +45,8 @@ function refinementPayload(body, refineImage) {
     refineImage,
     references: parseImages(body.referenceImages),
     instruction: body.instruction,
+    // The picture to edit carries the person's marks: see prompts/request.js.
+    annotated: Boolean(body.annotated),
     displayPrompt: body.displayPrompt,
     requestedModel: body.model,
     requestedQuality: body.quality,
@@ -55,8 +57,7 @@ function refinementPayload(body, refineImage) {
 
 /**
  * Pulls that half out of a body. Null when the body isn't a follow-up or its
- * image doesn't parse — Product Background and the sketch tools then treat
- * it as a first run.
+ * image doesn't parse — the sketch tools then treat it as a first run.
  */
 function readRefinement(body) {
   if (!body.refineImage || !body.instruction) return null;

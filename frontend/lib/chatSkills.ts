@@ -36,7 +36,7 @@ export type ChatSkill = {
   }) => ReturnType<typeof cleanImage>;
 };
 
-/** Product Background's choices, by the names its server reads (prompts/productBackground.js backgroundFromWords). */
+/** The backgrounds on offer, by the names the server reads (prompts/productBackground.js backgroundFromWords). */
 const BACKGROUNDS = [
   { name: "transparent", hint: "Cut out, nothing behind it" },
   { name: "white", hint: "Plain white" },
@@ -121,7 +121,7 @@ export const CHAT_SKILLS: readonly ChatSkill[] = [
   {
     name: "background",
     hint: "Pick one, or type your own scene",
-    permission: "tool.product_background.run",
+    permission: "tool.chat_to_edit.run",
     options: BACKGROUNDS,
     maxAttached: 1,
     needs: "Say what goes behind the piece, like /background-marble, or attach a photo of it.",

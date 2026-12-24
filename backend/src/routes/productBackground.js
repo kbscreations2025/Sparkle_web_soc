@@ -3,9 +3,9 @@ const { requireAuth, requirePermission } = require("../middleware/auth");
 const { resolveProviderModel } = require("../aiRouting");
 const { clampCount } = require("../jobs/generationRunner");
 const { PRODUCT_BACKGROUND_JOB } = require("../jobs/productBackground");
-const { THEMES, THEME_BY_ID, backgroundFromWords } = require("../prompts/productBackground");
+const { THEME_BY_ID, backgroundFromWords } = require("../prompts/productBackground");
 const { analyse, nearestAspectRatio } = require("../services/cutout");
-const { queueGeneration, parseImages, readRefinement } = require("./queueGeneration");
+const { queueGeneration, parseImages } = require("./queueGeneration");
 
 const TOOL = "product_background";
 
@@ -25,12 +25,8 @@ const SHADOWS = ["none", "natural", "soft"];
 const FRAMINGS = ["original", "square"];
 
 const router = express.Router();
-router.use(requireAuth, requirePermission(`tool.${TOOL}.run`));
-
-/** The scene presets, for the picker — the prompt wording stays on the server. */
-router.get("/themes", (req, res) => {
-  res.json({ status: "success", themes: THEMES.map(({ id, label, hint }) => ({ id, label, hint })) });
-});
+// Its page is gone: this is what /background in Chat to Edit runs, for anyone who has that chat.
+router.use(requireAuth, requirePermission("tool.chat_to_edit.run"));
 
 /** The background asked for, normalised — or null when it isn't one this tool offers. */
 function readBackground(value) {
@@ -52,19 +48,6 @@ function readBackground(value) {
 
 router.post("/", async (req, res) => {
   const body = req.body || {};
-
-  const refinement = readRefinement(body);
-  if (refinement) {
-    const { provider, model, modelLabel, quality } = resolveProviderModel(body.model, body.quality);
-    return queueGeneration(req, res, {
-      type: PRODUCT_BACKGROUND_JOB,
-      tool: TOOL,
-      preview: body.preview,
-      request: { provider, model, modelLabel, quality, isRefinement: true, instruction: body.instruction, referenceCount: refinement.references.length },
-      payload: refinement,
-      message: `queued a product-background refinement on ${modelLabel}`,
-    });
-  }
 
   const [photo] = parseImages(body.image);
   if (!photo) {

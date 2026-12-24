@@ -2,6 +2,7 @@ const { registerJobHandler } = require("./registry");
 const { runGenerationJob, designVariationShots } = require("./generationRunner");
 const { buildTextToImagePrompt, buildTextToImageRefinePrompt } = require("../prompts");
 const { buildTextToImageVariationPrompt } = require("../prompts/textToImage");
+const { briefNote } = require("../prompts/brief");
 
 const TEXT_TO_IMAGE_JOB = "textToImage.generate";
 
@@ -25,6 +26,7 @@ registerJobHandler(TEXT_TO_IMAGE_JOB, (context) =>
     // "Design variations" on a reference photo: each image a different design
     // option grown out of it, rather than the same piece repeated.
     ...designVariationShots(context.data, buildTextToImageVariationPrompt),
+    closeWith: ({ prompt }) => briefNote(prompt),
     buildRefinePrompt: buildTextToImageRefinePrompt,
   })
 );

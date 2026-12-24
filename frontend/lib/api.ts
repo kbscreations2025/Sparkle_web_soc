@@ -467,6 +467,22 @@ export function deleteOrganization(id: string) {
   });
 }
 
+export type MovePreview = {
+  to: string;
+  /** How many of each kind of record go with the person. */
+  moves: Record<string, number>;
+  creditsReturned: number;
+  dailyAllowance: number | null;
+};
+
+/** Moves a person and their work to another organization. A dry run only counts. */
+export function moveMember(memberId: string, organizationId: string, dryRun: boolean) {
+  return apiRequest<{ summary?: MovePreview }>(`/api/admin/members/${memberId}/move`, {
+    method: "POST",
+    body: JSON.stringify({ organizationId, dryRun }),
+  });
+}
+
 export function deleteMember(memberId: string) {
   return apiRequest(`/api/admin/members/${memberId}`, { method: "DELETE" });
 }
@@ -1537,13 +1553,6 @@ export type ProductShadow = "none" | "natural" | "soft";
 /** Keep the photo's frame, or centre the piece on a square with an even margin. */
 export type ProductFraming = "original" | "square";
 
-export type ProductBackgroundTheme = { id: string; label: string; hint: string };
-
-/** The scene presets — the prompt wording stays on the server. */
-export function fetchProductBackgroundThemes() {
-  return apiRequest<{ themes: ProductBackgroundTheme[] }>("/api/product-background/themes");
-}
-
 export function productBackground(body: {
   image: string;
   background: ProductBackgroundChoice;
@@ -1560,9 +1569,6 @@ export function productBackground(body: {
 } & AsChatTurn) {
   return apiRequest<QueuedResult>("/api/product-background", { method: "POST", body: JSON.stringify(body) });
 }
-
-/** A follow-up on a Product Background result. */
-export const refineProductBackground = refineOn<string>("/api/product-background");
 
 // ── lifestyle ────────────────────────────────────────────────────────────────
 
@@ -2401,12 +2407,12 @@ export type ConversationThread = {
  * `fetchConversation`, pre-validated for one specific tool's page — every
  * resuming page needs the same "did this load, and is it for this tool"
  * check before touching its own state, so it lives here once instead of
- * being repeated per tool. Returns null on any failure (not found, not
+ * being repeated per tool. A page can take over the threads of a retired one. Returns null on any failure (not found, not
  * allowed, wrong tool, empty thread) so the caller can just bail out.
  */
-export async function fetchConversationForTool(conversationId: string, tool: string): Promise<ConversationThread | null> {
+export async function fetchConversationForTool(conversationId: string, ...tools: string[]): Promise<ConversationThread | null> {
   const res = await fetchConversation(conversationId);
-  if (res.status !== "success" || res.tool !== tool || res.generations.length === 0) return null;
+  if (res.status !== "success" || !tools.includes(res.tool) || res.generations.length === 0) return null;
   return { generations: res.generations, readOnly: Boolean(res.readOnly), ownerName: res.ownerName ?? null };
 }
 

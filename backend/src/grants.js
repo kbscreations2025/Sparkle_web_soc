@@ -18,10 +18,13 @@ const TOOLS = [
   { key: "image_to_sketch", label: "Image to Sketch" },
   { key: "marketing_kit", label: "Marketing Kit" },
   { key: "chat_to_edit", label: "Chat to Edit" },
-  { key: "product_background", label: "Product Background" },
+  // Its page is gone and /background goes with Chat to Edit, so nobody is offered it. Still a key: people hold it,
+  // and `dataScope.toolKeys` can name the runs it made.
+  { key: "product_background", label: "Product Background", hidden: true },
   // Builds pages rather than running a model, so it has no generations and
   // costs no credits. Marketing Kit's grant opens it too (routes/lookbooks.js).
   { key: "live_lookbook", label: "Live Lookbook" },
+  { key: "cad_to_render", label: "Corel / CAD to Render" },
 ];
 
 const TOOL_KEYS = TOOLS.map((tool) => tool.key);
@@ -33,7 +36,7 @@ const GRANT_GROUPS = [
     label: "Tools",
     grants: [
       { grant: "tool.*.run", label: "All tools", hint: "Covers every tool, including ones added later" },
-      ...TOOLS.map((tool) => ({ grant: `tool.${tool.key}.run`, label: tool.label })),
+      ...TOOLS.map((tool) => ({ grant: `tool.${tool.key}.run`, label: tool.label, hidden: tool.hidden })),
     ],
   },
   {
@@ -178,11 +181,13 @@ const BASELINE_GRANTS = ["result.read.own"];
 
 /**
  * The tools a newly added member can use from day one, when whoever adds
- * them names no permissions of their own. Every tool except Image to Video —
- * the expensive one, switched on per person. An admin ticks or unticks any of
- * these afterwards in the member's permissions; this is only the start.
+ * them names no permissions of their own. Every tool except two switched on
+ * per person: Image to Video, the expensive one, and Corel / CAD to Render,
+ * whose page is still empty. An admin ticks or unticks any of these afterwards
+ * in the member's permissions; this is only the start.
  */
-const DEFAULT_MEMBER_TOOLS = TOOL_KEYS.filter((key) => key !== "image_to_video");
+const PER_PERSON_TOOLS = ["image_to_video", "cad_to_render"];
+const DEFAULT_MEMBER_TOOLS = TOOLS.filter(({ key, hidden }) => !hidden && !PER_PERSON_TOOLS.includes(key)).map(({ key }) => key);
 const DEFAULT_MEMBER_GRANTS = DEFAULT_MEMBER_TOOLS.map((key) => `tool.${key}.run`);
 
 /** Adds the grants nobody has to ask for. */

@@ -10,6 +10,7 @@ const {
   buildSketchVariationPrompt,
   buildSketchToImageRefinePrompt,
 } = require("../prompts/sketch");
+const { briefNote } = require("../prompts/brief");
 
 /**
  * The three sketch tools. Each is only its prompts and its tool key — the
@@ -41,6 +42,7 @@ registerJobHandler(TEXT_TO_SKETCH_JOB, (context) =>
     // "Make variations" on a reference photo: each sketch a different design
     // option grown out of it, rather than the same piece drawn again.
     ...designVariationShots(context.data, buildTextToSketchVariationPrompt),
+    closeWith: ({ prompt, style }) => briefNote(prompt, { drawn: true, coloured: style === "gouache" }),
     buildRefinePrompt: buildTextToSketchRefinePrompt,
   })
 );

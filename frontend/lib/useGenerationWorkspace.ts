@@ -39,6 +39,8 @@ export type RefineRequest = {
    * editing it as if it were a photograph; other tools ignore it.
    */
   refineSource: "result" | "input";
+  /** `refineImage` has the user's marks drawn on it, see `RefineBody`. */
+  annotated: boolean;
 };
 
 export function useGenerationWorkspace({
@@ -350,6 +352,7 @@ export function useGenerationWorkspace({
         conversationId: conversationId.current,
         parentGenerationId: parentGenerationId.current,
         refineSource: isResult ? "result" : "input",
+        annotated: Boolean(attach.annotatedPhoto),
       });
 
       if (result.status === "queued" && result.job) {

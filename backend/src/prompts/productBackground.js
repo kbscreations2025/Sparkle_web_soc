@@ -1,5 +1,5 @@
 /**
- * Product Background's prompts.
+ * The prompts behind /background in Chat to Edit.
  *
  * Every one of them is an instruction to change what is *around* a piece of
  * jewellery and nothing *about* it. The customer's real product is the
@@ -21,81 +21,68 @@ const PRESERVE =
 const NO_EXTRAS = "No text, logos, watermarks, borders, hands, people or extra jewellery.";
 
 /**
- * The scenes on offer. `scene` is what the model is told; `label` and `hint`
- * are for the picker — kept here so the two lists can't drift apart (the
- * frontend reads them from /api/product-background/themes).
+ * The scenes on offer. `scene` is what the model is told, `label` what the
+ * chat lists it as (frontend/lib/chatSkills.ts BACKGROUNDS).
  */
 const THEMES = [
   {
     id: "marble",
     label: "Marble",
-    hint: "White Carrara, soft daylight",
     scene: "a polished white Carrara marble surface with soft grey veining, bright diffused daylight from one side, a gentle natural shadow under the piece",
   },
   {
     id: "velvet",
     label: "Velvet",
-    hint: "Deep jewel-tone velvet",
     scene: "rich deep-emerald velvet with soft folds, like a fine jewellery boutique display, warm directional light that makes the metal glow",
   },
   {
     id: "silk",
     label: "Silk",
-    hint: "Draped champagne satin",
     scene: "softly draped champagne silk satin with gentle folds and a subtle sheen, warm soft light",
   },
   {
     id: "podium",
     label: "Podium",
-    hint: "Minimal display plinth",
     scene: "a minimal cream cylindrical display podium with soft geometric shadows against a pale pastel backdrop — premium e-commerce styling",
   },
   {
     id: "wood",
     label: "Wood",
-    hint: "Warm walnut, window light",
     scene: "a warm natural walnut wood surface with fine grain, soft window light, shallow depth of field",
   },
   {
     id: "stone",
     label: "Slate",
-    hint: "Dark stone, editorial",
     scene: "a dark slate stone surface with subtle texture, moody editorial lighting with one soft highlight",
   },
   {
     id: "mirror",
     label: "Mirror",
-    hint: "Black glass reflection",
     scene: "a glossy black reflective glass surface showing a clean mirror reflection of the piece, dark seamless studio backdrop",
   },
   {
     id: "botanical",
     label: "Botanical",
-    hint: "Leaves and linen",
     scene: "fresh green leaves and soft dappled botanical shadows on a light linen surface, natural daylight",
   },
   {
     id: "bridal",
     label: "Bridal",
-    hint: "Ivory petals and lace",
     scene: "soft white rose petals and delicate ivory lace, romantic bridal mood, soft diffused light",
   },
   {
     id: "festive",
     label: "Festive",
-    hint: "Golden bokeh, marigolds",
     scene: "warm golden bokeh lights and a few marigold petals on a rich surface — a celebratory Indian festive mood",
   },
   {
     id: "beach",
     label: "Beach",
-    hint: "Sand, sun and sea",
     scene: "smooth pale sand in warm sunlight with a softly blurred turquoise sea behind",
   },
   {
     id: "gradient",
     label: "Studio",
-    hint: "Seamless soft gradient",
     scene: "a seamless studio sweep with a soft gradient from warm beige to light cream, professional studio lighting and a soft natural contact shadow",
   },
 ];
@@ -103,9 +90,8 @@ const THEMES = [
 const THEME_BY_ID = new Map(THEMES.map((theme) => [theme.id, theme]));
 
 /**
- * A background asked for in words ("/background white" in Chat to Edit), as
- * the picker would have sent it: white, transparent, a colour code or a
- * preset by name. Anything else is a scene in the person's own words.
+ * What the words after /background ask for: white, transparent, a colour code
+ * or a preset by name. Anything else is a scene in the person's own words.
  */
 function backgroundFromWords(text) {
   const words = String(text ?? "").trim();
@@ -166,15 +152,4 @@ const PLAIN_WHITE_PROMPT = [
   NO_EXTRAS,
 ].join("\n\n");
 
-/** A follow-up typed in the chat, applied to the latest result. */
-function buildRefinePrompt({ instruction }) {
-  return [
-    `Edit this jewellery product photograph (the first image) as follows: ${instruction}.`,
-    "This is a background tool: change the background, setting, lighting or framing as asked.",
-    PRESERVE,
-    "Apply only the requested change and keep everything else as it is.",
-    NO_EXTRAS,
-  ].join("\n\n");
-}
-
-module.exports = { THEMES, THEME_BY_ID, backgroundFromWords, buildScenePrompt, buildRefinePrompt, PLAIN_WHITE_PROMPT };
+module.exports = { THEME_BY_ID, backgroundFromWords, buildScenePrompt, PLAIN_WHITE_PROMPT };

@@ -6,6 +6,8 @@
  * builds the model herself, before any jewellery exists.
  */
 
+const { REFERENCE_USE } = require("./shared");
+
 /**
  * The most common failure mode in AI model shots is malformed anatomy — AI
  * renders routinely duplicate or drop a hand/arm, or add extra fingers.
@@ -416,7 +418,7 @@ function buildLifestyleRefinePrompt({ instruction, referenceCount = 0, data = {}
     : "";
 
   const styleNote = styleCount
-    ? ` ${styleCount > 1 ? `${styleCount} additional reference images are` : "A further reference image is"} also attached, purely as visual inspiration for the requested change — apply that idea onto the FIRST image, do NOT copy or blend in the reference(s)' own subject, composition or background.`
+    ? ` ${styleCount > 1 ? `${styleCount} additional reference images are` : "A further reference image is"} also attached for the requested change. ${REFERENCE_USE}`
     : "";
 
   return `Modify this lifestyle jewelry photograph (the first image): ${instruction}.${jewelryNote}${styleNote} PRESERVE EXACTLY: the model's identity, face, skin tone, hair, body proportions — do NOT change the model in any way. PRESERVE EXACTLY: the background, environment, lighting setup, and scene composition — do NOT alter the background. PRESERVE EXACTLY: the photo's colour — the same white balance, colour temperature, tint, saturation, contrast and exposure, and the same skin tone. The edited photo must match the first image's colours pixel-for-pixel wherever the change does not touch; never warm it, add a pink, red, orange or magenta cast, or regrade it in any way. PRESERVE EXACTLY: the jewelry structure, design, and placement — matching the original jewelry reference(s) exactly. Only apply the single specifically requested change and nothing else. ${MODESTY_NOTE} ${ANATOMY_NOTE}`;

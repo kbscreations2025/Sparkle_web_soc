@@ -8,6 +8,7 @@
  */
 
 const { ASPECT_TEXT } = require("./textToImage");
+const { buildReferenceNote } = require("./shared");
 // The same "always visibly dressed" rule Lifestyle sends — the worn shots use the same models.
 const { MODESTY_NOTE } = require("./lifestyle");
 
@@ -274,9 +275,7 @@ function buildCampaignKitShots({ aspect, description, boxStyles, poses, studioPr
 
 /** Refining one already-generated shot. */
 function buildCampaignKitRefinePrompt({ instruction, referenceCount = 0, data = {} }) {
-  const referenceNote = referenceCount
-    ? ` ${referenceCount > 1 ? `${referenceCount} additional reference images are` : "A second reference image is"} also attached, purely as visual inspiration for the requested change — apply that idea onto the FIRST image, do not copy or blend in the reference(s)' own subject, composition or background.`
-    : "";
+  const referenceNote = buildReferenceNote(referenceCount);
 
   // Only a shot with a person in it needs the anatomy warning; adding it to a
   // studio shot of a bare ring is instruction the model has to read past.
