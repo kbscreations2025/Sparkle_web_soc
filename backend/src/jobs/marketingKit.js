@@ -13,7 +13,6 @@ const {
   AFFINITY_PROMPT,
 } = require("../prompts/marketingKit");
 const { buildCampaignKitShots, buildCampaignKitRefinePrompt } = require("../prompts/campaignKit");
-const { matchColour, wantsColourChange } = require("../services/colorMatch");
 const { buildFestivePosterPrompt, buildFestivePosterRefinePrompt, eventLabel } = require("../prompts/festivePoster");
 const { buildCharmStoryShots, buildCharmStoryRefinePrompt } = require("../prompts/charmStory");
 const { buildOnModelShots, buildOnModelRefinePrompt } = require("../prompts/onModel");
@@ -461,10 +460,6 @@ registerJobHandler(CAMPAIGN_KIT_JOB, async (context) => {
       }));
     },
     buildRefinePrompt: buildCampaignKitRefinePrompt,
-    // Same as Lifestyle: an edit's colour is pulled back to the shot it
-    // edited, so retouches don't drift pinker turn by turn.
-    finishRefine: ({ output, refineImage, instruction }) =>
-      wantsColourChange(instruction) ? output : matchColour(output, refineImage),
     params: { ...context.data.options, ...(ref ? { modelId: ref.id } : {}), kitId: String(kitId) },
     /*
      * A retouch of one shot is not a new deck — it edits a picture inside

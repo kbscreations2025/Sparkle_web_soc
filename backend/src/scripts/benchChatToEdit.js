@@ -11,8 +11,7 @@
  *
  * `models` is a comma list of OpenRouter ids, e.g.
  * google/gemini-3-pro-image,google/gemini-nano-banana-2.1. Env: QUALITY
- * (default 2K); FOLLOWUP=1 treats each photo as an earlier result of the chat
- * (a follow-up turn), which turns the colour pull-back on as the job would.
+ * (default 2K).
  */
 require("dotenv").config();
 const fs = require("fs");
@@ -47,7 +46,7 @@ async function main() {
   await Promise.all(
     jobs.map(async ({ modelId, index, file, instruction }) => {
       const base = { mimeType: /\.png$/i.test(file) ? "image/png" : "image/jpeg", base64: fs.readFileSync(file).toString("base64") };
-      const { prompts, images, colourAnchor } = buildTurn({ instruction, base, followUp: process.env.FOLLOWUP === "1" });
+      const { prompts, images, colourAnchors } = buildTurn({ instruction, base });
       const name = `${index + 1}__${modelId.replace(/[/.]/g, "_")}`;
       const started = Date.now();
       try {
@@ -58,7 +57,7 @@ async function main() {
           images,
           quality: openrouter.qualityFor(modelId, process.env.QUALITY || "2K"),
         });
-        const matched = colourAnchor ? await matchColour(raw, colourAnchor) : raw;
+        const matched = await matchColour(raw, colourAnchors, instruction);
         const buffer = Buffer.from(matched.base64, "base64");
         const white = await purifyWhiteBackground(buffer, matched.mimeType).catch(() => null);
         fs.writeFileSync(path.join(outDir, `${name}.jpg`), white ? white.buffer : buffer);

@@ -2,6 +2,7 @@ const { resolveProviderModel, routeProviderCall } = require("../aiRouting");
 const { recordGeneration } = require("../generationService");
 const { createLivePreview } = require("../storage/thumbnail");
 const { buildReferenceNote } = require("../prompts/shared");
+const { matchColour } = require("../services/colorMatch");
 const {
   detectIntent,
   intentForTool,
@@ -135,12 +136,6 @@ async function runGenerationJob({
    * live preview, so what arrives on screen is what is stored.
    */
   finishImage,
-  /**
-   * `async ({ output, refineImage, instruction }) => output` — the follow-up
-   * counterpart of `finishImage`: Lifestyle pulls an edit's colour back to the
-   * photo it edited. Runs before the live preview, like `finishImage`.
-   */
-  finishRefine,
 }) {
   const { dbUser, tenant } = await loadJobActor(job);
   const { provider, model, quality, modelLabel } = resolveProviderModel(
@@ -178,16 +173,15 @@ async function runGenerationJob({
     const settled = await withProgress({ from: 20, to: 85, phase: "generating", steps: variations }, ({ stepDone }) =>
       Promise.allSettled(
         prompts.map(async (variationPrompt) => {
-          let result = await routeProviderCall({ tenant, provider, modelId: model, prompt: variationPrompt, quality, images });
-          if (finishRefine) {
-            result = { ...result, output: await finishRefine({ output: result.output, refineImage, instruction }) };
-          }
+          const result = await routeProviderCall({ tenant, provider, modelId: model, prompt: variationPrompt, quality, images });
+          // Every redraw comes back a little pinker than the picture it edits, and the next one starts from it.
+          const output = await matchColour(result.output, refineImage, instruction);
 
           // Shown while the result is still being uploaded and recorded, so the
           // wait ends when the model answers rather than when storage does.
-          const preview = await createLivePreview(Buffer.from(result.output.base64, "base64"));
+          const preview = await createLivePreview(Buffer.from(output.base64, "base64"));
           await stepDone(preview?.dataUrl ?? null);
-          return result;
+          return { ...result, output };
         })
       )
     );

@@ -14,7 +14,7 @@ const {
 const { buildImageToSketchRefinePrompt } = require("../prompts/sketch");
 const { loadGoldSwatch } = require("../services/goldSwatch");
 const { detectIntent, intentForTool, refineCountFor, applyIntentToPrompt, describeIntent, buildViewPrompt } = require("../prompts/intent");
-const { matchColour, wantsColourChange } = require("../services/colorMatch");
+const { matchColour } = require("../services/colorMatch");
 const { resolveProviderModel, routeProviderCall } = require("../aiRouting");
 const { recordGeneration } = require("../generationService");
 const { createLivePreview } = require("../storage/thumbnail");
@@ -40,16 +40,13 @@ const TOOL = "chat_to_edit";
  *                   a turn with no attachment job (see prompts/intent.js)
  */
 /**
- * One turn's prompts and the images they are sent with, and the image each
- * result's colour is pulled back to (null where matching would undo the
- * request). Shared with scripts/benchChatToEdit.js, so a bench run sends
- * exactly what the app sends.
+ * One turn's prompts and the images they are sent with, and the pictures each
+ * result's colours are kept to (services/colorMatch.js). Shared with
+ * scripts/benchChatToEdit.js, so a bench run sends exactly what the app sends.
  *
  *   · `base`        the photo or result this turn edits
  *   · `references`  attachments, each `{ image, role }` (role already resolved)
  *   · `intent`, `count`, `intentLabel`  what the route read the turn as
- *   · `followUp`    the base is a result this chat already made (the turn has
- *                   a parent), rather than the person's own photo
  *   · `look`        what a skill made of the base ("sketch", "background"),
  *                   which the edit keeps in place of the finish below, or
  *                   "upload" for a picture this chat didn't make
@@ -61,7 +58,7 @@ const TOOL = "chat_to_edit";
  * background, clean polished metal in one set of tones, brilliant stones —
  * the standard Image Cleaning's studio retouch sets.
  */
-function buildTurn({ instruction, base, references = [], intent: givenIntent, count: givenCount, intentLabel: givenLabel, followUp = false, look: baseLook = null, view: givenView = null }) {
+function buildTurn({ instruction, base, references = [], intent: givenIntent, count: givenCount, intentLabel: givenLabel, look: baseLook = null, view: givenView = null }) {
   const parsedReferences = references.map((entry) => entry.image);
   const roles = references.map((entry) => entry.role);
   // Read in the route, before pricing, and here only for a job queued without it.
@@ -76,11 +73,10 @@ function buildTurn({ instruction, base, references = [], intent: givenIntent, co
   let prompts;
   let images;
   let intentLabel = givenLabel ?? null;
-  /** The image each result's colour is pulled back to, or null where matching would undo the request. */
-  let colourAnchor = null;
+  /** The picture each result keeps the colours of: the one it edits. */
+  let colourAnchors = [base];
 
   if (view) {
-    // No colour pull-back: another side fills the frame differently, so a shift in its overall colour isn't drift.
     prompts = [buildViewPrompt(view) + buildReferenceNote(parsedReferences.length)];
     images = [base, ...parsedReferences];
   } else if (hasRoleTask(roles)) {
@@ -93,13 +89,10 @@ function buildTurn({ instruction, base, references = [], intent: givenIntent, co
     images = order.map((slot) => (slot.role === "base" ? base : parsedReferences[slot.ref]));
     prompts = [buildRolePrompt({ instruction, roles, finish: !look })];
     intentLabel ??= describeRoles(roles);
-    // Worn on a scene: the scene's own colours are the truth. A stone swap
-    // barely moves the photo's colours, so the base anchors it. A new piece
-    // or a texture can change the metal itself — matching the whole frame
-    // back would pull the new metal towards the old one.
-    const changesMetal = roles.some((role) => role === "piece" || role === "texture" || role === "wear");
-    if (anchor.ref !== null) colourAnchor = parsedReferences[anchor.ref];
-    else if (!changesMetal && !wantsColourChange(instruction)) colourAnchor = base;
+    // Put on a person, the photo is theirs: the scene, or whichever of the
+    // pictures shows them.
+    if (anchor.ref !== null) colourAnchors = [parsedReferences[anchor.ref]];
+    else if (roles.includes("wear")) colourAnchors = images;
   } else {
     /*
      * "More designs" makes several images, each told to differ; "make it a
@@ -124,12 +117,6 @@ function buildTurn({ instruction, base, references = [], intent: givenIntent, co
     );
     images = [base, ...parsedReferences];
     intentLabel ??= describeIntent(intent, TOOL, count);
-    // Each edit is a full redraw, and the redraw drifts warm and pink turn
-    // after turn — the prompt alone never stopped it (see colorMatch.js).
-    // Not where the turn means to change colour, metal, background or the
-    // design itself: there the shift is the request.
-    const intended = ["metal", "background", "explore", "type_change"].some((kind) => intent.kinds.includes(kind));
-    if (!intended && !wantsColourChange(instruction)) colourAnchor = base;
   }
 
   /*
@@ -145,18 +132,7 @@ function buildTurn({ instruction, base, references = [], intent: givenIntent, co
   prompts = prompts.map((prompt) => `${prompt}\n\n${closing}`);
   if (!look) images = [...images, loadGoldSwatch()];
 
-  /*
-   * The colour pull-back holds a result to its base image: right for a
-   * follow-up, whose base is a result already finished, and wrong for a
-   * first turn — there the base is the person's raw photo, and pulling the
-   * finished result back to its grey backdrop and dull metal would undo the
-   * finish. A try-on's scene stays the anchor either way: its colours are
-   * the truth. A transparent base is no anchor at all: its empty pixels read
-   * as black.
-   */
-  if ((!followUp || baseLook === "transparent") && colourAnchor === base) colourAnchor = null;
-
-  return { prompts, images, colourAnchor, intentLabel, look };
+  return { prompts, images, colourAnchors, intentLabel, look };
 }
 
 async function runChatToEditJob({ job, data, setProgress, withProgress }) {
@@ -169,14 +145,13 @@ async function runChatToEditJob({ job, data, setProgress, withProgress }) {
   const parsedReferences = references.map((entry) => entry.image);
   const roles = references.map((entry) => entry.role);
 
-  const { prompts, images, colourAnchor, intentLabel, look } = buildTurn({
+  const { prompts, images, colourAnchors, intentLabel, look } = buildTurn({
     instruction,
     base,
     references,
     intent: data.intent,
     count: data.count,
     intentLabel: data.intentLabel,
-    followUp: Boolean(data.parentGenerationId),
     look: data.look,
     view: data.view,
   });
@@ -192,7 +167,7 @@ async function runChatToEditJob({ job, data, setProgress, withProgress }) {
           quality,
           images: images.map(({ mimeType, base64 }) => ({ mimeType, base64 })),
         });
-        const output = colourAnchor ? await matchColour(result.output, colourAnchor) : result.output;
+        const output = await matchColour(result.output, colourAnchors, instruction);
         // Shown while the result is stored, so the wait ends when the model answers.
         const preview = await createLivePreview(Buffer.from(output.base64, "base64"));
         await stepDone(preview?.dataUrl ?? null);

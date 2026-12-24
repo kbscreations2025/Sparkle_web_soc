@@ -14,7 +14,7 @@ const { readChatTurn } = require("./routes/queueGeneration");
 const { buildTurn } = require("./jobs/chatToEdit");
 
 const image = { mimeType: "image/png", base64: "eA==" };
-const turn = (extra) => buildTurn({ instruction: "make the band thinner", base: image, followUp: true, ...extra });
+const turn = (extra) => buildTurn({ instruction: "make the band thinner", base: image, ...extra });
 
 test("only a run typed in the chat is a chat turn, and it knows what its picture must stay", () => {
   assert.equal(readChatTurn({}, "cleaning", {}), null);
@@ -100,10 +100,10 @@ test("/view shows the same piece from another side, and a sketch stays a sketch"
   assert.equal(drawn.prompts.length, 1);
   assert.match(drawn.prompts[0], /in this one view[\s\S]*SIDE: [\s\S]*STAY HAND-DRAWN/);
   assert.doesNotMatch(drawn.prompts[0], /PERSPECTIVE|STUDIO FINISH/);
-  assert.deepEqual([drawn.images.length, drawn.look, drawn.colourAnchor], [1, "sketch", null]);
+  assert.deepEqual([drawn.images.length, drawn.look], [1, "sketch"]);
 
   // An upload may be either, so its prompt covers both and the next edit keeps whichever it was.
-  const upload = view(undefined, "", { look: "upload", followUp: false });
+  const upload = view(undefined, "", { look: "upload" });
   assert.match(upload.prompts[0], /two rows of two[\s\S]*TOP: [\s\S]*if the first image is a drawing/);
   assert.doesNotMatch(upload.prompts[0], /STUDIO FINISH/);
   assert.equal(upload.look, "same");

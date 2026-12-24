@@ -5,7 +5,6 @@ const { resolveProviderModel, routeProviderCall } = require("../aiRouting");
 const { createLivePreview } = require("../storage/thumbnail");
 const { createModel, loadModelImage } = require("../services/lifestyleModels");
 const { logAudit } = require("../auditLog");
-const { matchColour, wantsColourChange } = require("../services/colorMatch");
 const {
   buildLifestylePrompt,
   buildLifestyleSetPrompt,
@@ -52,10 +51,6 @@ registerJobHandler(LIFESTYLE_JOB, async (context) => {
       { prompt: prompt(payload.options), images: modelImage ? [modelImage, ...payload.sourceImages] : payload.sourceImages },
     ],
     buildRefinePrompt: buildLifestyleRefinePrompt,
-    // Each edit drifted pinker and redder than the shot it edited; its colour
-    // is pulled back to that shot unless the edit asks for a colour change.
-    finishRefine: ({ output, refineImage, instruction }) =>
-      wantsColourChange(instruction) ? output : matchColour(output, refineImage),
     // Which library model this run used.
     params: { ...data.options, ...(data.modelRef ? { modelId: data.modelRef.id } : {}) },
   });

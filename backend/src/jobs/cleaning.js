@@ -16,6 +16,7 @@ const { registerJobHandler } = require("./registry");
 const { loadJobActor } = require("./actor");
 const { detectIntent, intentForTool, applyIntentToPrompt, describeIntent } = require("../prompts/intent");
 const { VIEW_LOCK, VIEW_CHECK, VIEW_KEEP_NOTE, REMOVE_MARKINGS_NOTE, KEEP_MARKINGS_NOTE } = require("../prompts/shared");
+const { matchColour } = require("../services/colorMatch");
 
 const CLEANING_JOB = "cleaning.generate";
 
@@ -197,11 +198,14 @@ async function runCleaningJob({ job, data, setProgress, withProgress }) {
         ],
       });
 
+      // Every redraw comes back a little pinker than the picture it edits, and the next one starts from it.
+      const output = isRefinement ? await matchColour(result.output, image, instruction) : result.output;
+
       // Pushed the moment the model answers, so the wait ends there rather
       // than after the upload below. Same treatment every other tool gets.
-      const preview = await createLivePreview(Buffer.from(result.output.base64, "base64"));
+      const preview = await createLivePreview(Buffer.from(output.base64, "base64"));
       await stepDone(preview?.dataUrl ?? null);
-      return result;
+      return { ...result, output };
     }
   );
 

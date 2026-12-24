@@ -15,9 +15,11 @@
  * size, about twice that of quality 95, and only these re-saved results pay it.
  *
  * `image` is a sharp instance holding the final pixels; `mimeType` is the
- * format to write. Returns `{ buffer, mimeType }`.
+ * format to write. A step that only shifts a JPEG's colours passes the file's
+ * own `chromaSubsampling`: 4:4:4 has no more colour detail to keep there, and
+ * made a 9.9 MB picture 13.5. Returns `{ buffer, mimeType }`.
  */
-async function encodeOutput(image, mimeType) {
+async function encodeOutput(image, mimeType, chromaSubsampling = "4:4:4") {
   if (/png/i.test(mimeType)) {
     return { buffer: await image.png({ compressionLevel: 8 }).toBuffer(), mimeType: "image/png" };
   }
@@ -25,7 +27,7 @@ async function encodeOutput(image, mimeType) {
     return { buffer: await image.webp({ lossless: true }).toBuffer(), mimeType: "image/webp" };
   }
   return {
-    buffer: await image.jpeg({ quality: 100, chromaSubsampling: "4:4:4" }).toBuffer(),
+    buffer: await image.jpeg({ quality: 100, chromaSubsampling }).toBuffer(),
     mimeType: "image/jpeg",
   };
 }
