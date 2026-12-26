@@ -1786,14 +1786,18 @@ export const VIDEO_RESOLUTIONS = [
  * the first one rather than failing the run.
  */
 export const VIDEO_CAMERA_STYLES = [
-  { id: "orbit", label: "Slow 360° Orbit", description: "One complete turntable revolution — front, side, back, side, home. Loops seamlessly." },
+  { id: "orbit", label: "Slow 360° Orbit", description: "One full turn at a steady speed, ending where it began. Loops seamlessly." },
   { id: "push-in", label: "Push-In Reveal", description: "Starts on the full piece, then eases in slightly closer." },
   { id: "pan", label: "Elegant Pan", description: "The camera glides smoothly side to side across the piece." },
   { id: "static", label: "Static Hero Hold", description: "The camera stays still; only light and reflections move." },
   { id: "tilt", label: "Gentle Tilt Reveal", description: "Tilts smoothly from the top to the bottom of the piece." },
   { id: "macro", label: "Macro Sparkle", description: "The only close-up — the lens drifts across the gemstones." },
   { id: "tabletop", label: "Tabletop Reveal", description: "An overhead camera descends slowly from directly above." },
+  { id: "script", label: "Your Script", description: "Write the video yourself. Your script replaces the camera and mood choices." },
 ] as const;
+
+/** The longest script a clip takes — mirrors SCRIPT_MAX in `backend/src/prompts/video.js`. */
+export const VIDEO_SCRIPT_MAX = 1500;
 
 export const VIDEO_MOOD_STYLES = [
   { id: "studio", label: "Luxury Studio", description: "Soft, even light on a clean white/grey backdrop." },
@@ -1845,7 +1849,14 @@ export const VIDEO_TURNTABLE = {
   angles: ["Front", "Side", "Back", "Other side"],
   lengths: [6, 8, 10, 12, 15],
   defaultLength: 8,
+  /** Which way the side nearest the viewer travels. */
+  spins: [
+    { id: "right-to-left", label: "Right to left" },
+    { id: "left-to-right", label: "Left to right" },
+  ],
 } as const;
+
+export type VideoSpin = (typeof VIDEO_TURNTABLE.spins)[number]["id"];
 
 /**
  * Animates a piece from one to three views of it. Minutes rather than
@@ -1876,6 +1887,8 @@ export function imageToVideo(body: {
   preview?: string | null;
   /** Film a pinned 360° between the labelled photos — see VIDEO_TURNTABLE. */
   turntable?: boolean;
+  /** Which way a 360° turns. */
+  spin?: VideoSpin;
 }) {
   return apiRequest<QueuedResult>("/api/image-to-video", { method: "POST", body: JSON.stringify(body) });
 }

@@ -10,8 +10,11 @@ const {
   buildTurnedKeyframePrompt,
   buildKeyframeCheckPrompt,
   KEYFRAME_CHECK_SCHEMA,
+  FACINGS,
+  buildFacingPrompt,
+  FACING_SCHEMA,
 } = require("../prompts/video");
-const { segmentSeconds } = require("./turntable");
+const { segmentSeconds, stillsOf } = require("./turntable");
 
 /**
  * The studio 360°'s preparation: the person's photos, whatever they are,
@@ -45,6 +48,9 @@ const { segmentSeconds } = require("./turntable");
  *     the back of a bracelet came out a third bigger than its front — so each
  *     frame is measured and scaled by what a turn keeps constant, then
  *     centred on one white canvas of the clip's size.
+ *  5. Film (studioSegments): only quarters that start square on, the rest of
+ *     the turn made from them, each take checked for which way it turned
+ *     (turnedWrongWay).
  */
 
 /** The stops a turn can land on, in turn order. Their index is the frame index the segments pin. */
@@ -81,18 +87,35 @@ function parseJson(text) {
 }
 
 /**
- * What the photos show — see buildPieceReadingPrompt. When `labels[0]` is
- * "Front" that photo is the front by definition; otherwise the reading decides
- * where the piece's front is. Null when the answer is unreadable; planStops
- * then falls back to the slot names.
+ * What a photo shows, settled from which way the front points in it and how
+ * high its camera was. Asked to name the view outright, the reader kept calling
+ * the back of a ring lying down its top or bottom, though it said every time
+ * that the front pointed away.
+ */
+const STEEP = 65;
+
+function showsFrom({ facing, cameraHeight, shows } = {}) {
+  const at = FACINGS.indexOf(facing);
+  if (at < 0 || ["detail", "worn", "unclear"].includes(shows)) return PHOTO_SHOWS.includes(shows) ? shows : "unclear";
+  if (Math.abs(cameraHeight) >= STEEP) return cameraHeight > 0 ? "top" : "bottom";
+  return { 0: "front", 2: "side-front-left", 4: "back", 6: "side-front-right" }[at] ?? "three-quarter";
+}
+
+/** Views that are plainly not the front, whatever slot the photo was put in. */
+const NOT_FRONT = ["side-front-left", "side-front-right", "back", "three-quarter", "top", "bottom"];
+
+/**
+ * What the photos show — see buildPieceReadingPrompt. The slots are hints: a
+ * photo in the Front slot is taken as the front unless it plainly shows another
+ * angle, so photos added in the wrong order still make a true turn. Null when
+ * the answer is unreadable; planStops then falls back to the slot names.
  *
  * The defaults lean the way most jewellery does: symmetrical, and alike from
  * behind — the same assumption the turntable made before it could read.
  */
 async function readPiece({ views, labels = [], callText }) {
-  const hasFront = labels[0] === "Front";
   const text = await callText({
-    prompt: buildPieceReadingPrompt(views.length, labels, { hasFront }),
+    prompt: buildPieceReadingPrompt(views.length),
     images: views,
     responseSchema: PIECE_READING_SCHEMA(),
     // The four angle descriptions on top of the spec — room for all of them after the model's reasoning.
@@ -103,9 +126,9 @@ async function readPiece({ views, labels = [], callText }) {
 
   const photos = views.map((_, i) => {
     const entry = Array.isArray(raw.photos) ? raw.photos[i] : null;
-    return { shows: PHOTO_SHOWS.includes(entry?.shows) ? entry.shows : "unclear", whole: entry?.whole !== false };
+    return { shows: showsFrom(entry ?? {}), whole: entry?.whole !== false };
   });
-  // A Front photo is the front by definition: it is what every other view is judged against.
+  const hasFront = labels[0] === "Front" && !NOT_FRONT.includes(photos[0].shows);
   if (hasFront) photos[0] = { ...photos[0], shows: "front" };
   const elevation = Number(raw.frontElevation);
   const angle = (key) => (typeof raw.angles?.[key] === "string" ? raw.angles[key].trim() : "");
@@ -191,29 +214,95 @@ function planStops({ reading, views, labels = [] }) {
 }
 
 /**
- * The segments to film between the planned stops, and the order they play in
- * — the same shape planTurntable returns for photos pinned as they are.
- * Every stop is a quarter-turn from the next.
+ * Which quarters to film between the planned stops, and how the whole turn is
+ * played from them (`loop`, see assembleLoop).
+ *
+ * Only quarters that start from the front or the back are filmed. From a side
+ * frame the model often takes the long way round — on a real ring both quarters
+ * that started from a side swung back past the front, both that started square
+ * on turned true — so a quarter that would start from a side is filmed towards
+ * it and played backwards.
+ *
+ * And a piece whose sides mirror each other needs half of that: it looks the
+ * same turned one way as it does turned the other way and mirrored, so the
+ * second half of its turn IS the first, mirrored and backwards. That can't
+ * turn the wrong way or drift from the design. It needs front and back frames
+ * that are square on (`plan.mirrorHalves`), or the mirroring would show as a
+ * jump. A piece alike from behind as well needs a single quarter.
  */
 function studioSegments(plan, loopSeconds) {
-  const quarters = plan.halfTurn
+  const quarter = (from, to) => {
+    const turned = { front: 0, side: 90, back: 180, "other-side": 270 };
+    // Front → Other side goes back from 360, not up from 0.
+    const start = from === "front" && to === "other-side" ? 360 : turned[from];
+    return {
+      fromPin: STOP_ORDER.indexOf(from),
+      toPin: STOP_ORDER.indexOf(to),
+      from: STOP_LABELS[from],
+      to: STOP_LABELS[to],
+      degrees: 90,
+      clockwise: turned[to] > start,
+      /** The middle of the quarter, as degrees of the turn — what its frames are checked against. */
+      middle: (start + turned[to]) / 2,
+    };
+  };
+  const [segments, loop] = plan.halfTurn
     ? [
-        { fromPin: 0, toPin: 1, from: "Front", to: "Side" },
-        // The front frame stands in for the back: alike from behind.
-        { fromPin: 1, toPin: 0, from: "Side", to: "Back" },
+        [quarter("front", "side")],
+        [{ segment: 0 }, { segment: 0, reverse: true, flip: true }, { segment: 0 }, { segment: 0, reverse: true, flip: true }],
       ]
-    : plan.stops.map((stop, i) => {
-        const next = (i + 1) % plan.stops.length;
-        return { fromPin: i, toPin: next, from: STOP_LABELS[stop.id], to: STOP_LABELS[plan.stops[next].id] };
-      });
+    : plan.mirrorHalves
+      ? [
+          [quarter("front", "side"), quarter("back", "other-side")],
+          [{ segment: 0 }, { segment: 1, reverse: true, flip: true }, { segment: 1 }, { segment: 0, reverse: true, flip: true }],
+        ]
+      : [
+          [quarter("front", "side"), quarter("back", "side"), quarter("back", "other-side"), quarter("front", "other-side")],
+          [{ segment: 0 }, { segment: 1, reverse: true }, { segment: 2 }, { segment: 3, reverse: true }],
+        ];
   const seconds = segmentSeconds({
     loopSeconds,
-    degrees: quarters.map(() => 90),
+    degrees: segments.map((segment) => segment.degrees),
     min: TURNTABLE.minSegmentSeconds,
     max: TURNTABLE.maxSegmentSeconds,
   });
-  const segments = quarters.map((quarter, i) => ({ ...quarter, degrees: 90, seconds: seconds[i] }));
-  return { segments, loop: plan.halfTurn ? [0, 1, 0, 1] : segments.map((_, i) => i) };
+  return { segments: segments.map((segment, i) => ({ ...segment, seconds: seconds[i] })), loop };
+}
+
+/** Stills read per take, and how many must show the wrong side: one alone may be a misreading. */
+const FACING_STILLS = 6;
+const FACING_WRONG = 2;
+
+/**
+ * Whether the stills show the piece outside its quarter: 45 degrees or more past
+ * either end. That is the long way round, or a turn that ran on past the last
+ * frame and jumped back to it — a filmed bracelet went from its back past its
+ * side to a front it made up, half its stills one step too far.
+ */
+function facesWrongWay(facing, middle) {
+  const off = facing.filter((name) => {
+    const at = FACINGS.indexOf(name) * 45;
+    return at >= 0 && Math.abs(((at - middle + 540) % 360) - 180) >= 90;
+  });
+  return off.length >= FACING_WRONG;
+}
+
+/**
+ * Whether a filmed quarter went the wrong way round, from stills of it read by
+ * the vision model. Measuring pixels missed this: a ring that had gone 270
+ * degrees backwards did not look enough like its other frames. `frames` are the
+ * turn's own, in stop order. Best-effort: a take whose check fails to run is kept.
+ */
+async function turnedWrongWay({ buffer, segment, frames, callText, log = console.warn }) {
+  try {
+    const stills = await stillsOf(buffer, { seconds: segment.seconds, count: FACING_STILLS });
+    const images = [frames[0], frames[2], ...stills];
+    const raw = parseJson(await callText({ prompt: buildFacingPrompt(stills.length), images, responseSchema: FACING_SCHEMA() }));
+    return Array.isArray(raw?.facing) && facesWrongWay(raw.facing, segment.middle);
+  } catch (err) {
+    log(`${segment.from} → ${segment.to} direction check failed, keeping it unchecked: ${err.message}`);
+    return false;
+  }
 }
 
 /**
@@ -259,6 +348,10 @@ async function flipImage(image) {
  *
  * The stops are drawn one after another, in turn order, so each sees the
  * frames before it: the back is drawn knowing what the side became.
+ *
+ * Finishes `plan` from what was drawn: `mirrorHalves` is set (see
+ * studioSegments), and a half turn whose frames turn out not to be square on
+ * becomes a full one, its back drawn too.
  */
 async function makeKeyframes({ views, reading, plan, size, aspectRatio, callImage, callText, onStop, onDrawn, log = console.warn }) {
   const symmetric = plan.symmetric;
@@ -390,10 +483,27 @@ async function makeKeyframes({ views, reading, plan, size, aspectRatio, callImag
     await onStop?.(stop.id);
   }
 
+  const lineUp = async () => {
+    const aligned = await alignKeyframes(drawn, size, elevation);
+    if (plan.stops.some((stop) => stop.mirror)) aligned["other-side"] = await flipImage(aligned.side);
+    return plan.stops.map((stop) => aligned[stop.id]);
+  };
+  const allSquareOn = async (images) => (await Promise.all(images.map(squareOn))).every(Boolean);
+
+  let frames = await lineUp();
+  if (plan.halfTurn && !(await allSquareOn(frames))) {
+    log("the frames are not square on, so half a turn can't stand for the whole — drawing the back too");
+    const back = { id: "back", source: null, flip: false, mirror: false };
+    plan.halfTurn = false;
+    plan.stops.push(back, { id: "other-side", source: null, flip: false, mirror: true });
+    drawn.back = await drawStop(back);
+    await settle(back);
+    frames = await lineUp();
+  }
+  plan.mirrorHalves = !plan.halfTurn && symmetric && (await allSquareOn([frames[0], frames[2]]));
+
   for (const [id, image] of Object.entries(drawn)) await onDrawn?.(id, image);
-  const aligned = await alignKeyframes(drawn, size, elevation);
-  if (plan.stops.some((stop) => stop.mirror)) aligned["other-side"] = await flipImage(aligned.side);
-  return plan.stops.map((stop) => aligned[stop.id]);
+  return frames;
 }
 
 /*
@@ -409,8 +519,8 @@ async function makeKeyframes({ views, reading, plan, size, aspectRatio, callImag
  */
 const BOX = { long: 768, dark: 72, chroma: 28, share: 0.004 };
 
-async function pieceBox(buffer) {
-  const meta = await sharp(buffer, { failOn: "none" }).metadata();
+/** A small copy of a frame, and which of its pixels are jewellery (see BOX). */
+async function pieceMask(buffer) {
   const { data, info } = await sharp(buffer, { failOn: "none" })
     .flatten({ background: "#ffffff" })
     .resize(BOX.long, BOX.long, { fit: "inside" })
@@ -418,14 +528,23 @@ async function pieceBox(buffer) {
     .raw()
     .toBuffer({ resolveWithObject: true });
   const { width: w, height: h, channels } = info;
+  const isPiece = (x, y) => {
+    const i = (y * w + x) * channels;
+    const low = Math.min(data[i], data[i + 1], data[i + 2]);
+    const high = Math.max(data[i], data[i + 1], data[i + 2]);
+    return 255 - low >= BOX.dark || high - low >= BOX.chroma;
+  };
+  return { w, h, isPiece };
+}
+
+async function pieceBox(buffer) {
+  const meta = await sharp(buffer, { failOn: "none" }).metadata();
+  const { w, h, isPiece } = await pieceMask(buffer);
   const rows = new Uint32Array(h);
   const cols = new Uint32Array(w);
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      const i = (y * w + x) * channels;
-      const low = Math.min(data[i], data[i + 1], data[i + 2]);
-      const high = Math.max(data[i], data[i + 1], data[i + 2]);
-      if (255 - low >= BOX.dark || high - low >= BOX.chroma) {
+      if (isPiece(x, y)) {
         rows[y]++;
         cols[x]++;
       }
@@ -443,6 +562,34 @@ async function pieceBox(buffer) {
   return { left: left * scale, top: top * scale, width: (right - left + 1) * scale, height: (bottom - top + 1) * scale };
 }
 
+/**
+ * Whether a lined-up frame's outline mirrors itself left to right, as a
+ * symmetrical piece's does only when seen square on. Measured on a filmed ring:
+ * 0.008 at its front and 0.004 at its back, growing by about 0.008 for every
+ * degree it turned away. The outline, not the picture: a stone's facets never
+ * mirror. As a share of the piece's longer side: a ring standing edge-on is a
+ * few pixels wide, and one of them is no jump anyone sees.
+ */
+const MAX_LEAN = 0.025;
+
+async function squareOn(image) {
+  const { w, h, isPiece } = await pieceMask(Buffer.from(image.base64, "base64"));
+  let off = 0;
+  let rows = 0;
+  let widest = 0;
+  for (let y = 0; y < h; y++) {
+    let left = 0;
+    while (left < w && !isPiece(left, y)) left++;
+    if (left === w) continue;
+    let right = w - 1;
+    while (!isPiece(right, y)) right--;
+    off += Math.abs(left - (w - 1 - right));
+    widest = Math.max(widest, right - left + 1);
+    rows++;
+  }
+  return rows > 0 && off / rows / Math.max(widest, rows) <= MAX_LEAN;
+}
+
 /** How much of the clip's frame the piece may take at its widest and tallest — room for the angles in between. */
 const FILL = { width: 0.8, height: 0.7 };
 /** The most one frame is rescaled against the front — beyond this the box itself is more likely wrong. */
@@ -456,8 +603,11 @@ const MAX_RESCALE = 1.5;
  * changes as it turns; seen from above, part of what looks like height is
  * the piece's depth, and a quarter-turn swaps its depth for its width. So
  * each frame is scaled until that measure matches the front's, which puts the
- * back at exactly the front's size and the sides at theirs, wherever the
- * model drew them. Then one scale for all of them, so the largest still fits.
+ * sides at the front's size, wherever the model drew them. The back is matched
+ * by width alone, which half a turn never changes: a clasp or stone standing up
+ * at the far side adds to its height, and shrank a bracelet's back by a sixth —
+ * a size no quarter turn from it could land on the side frame from. Then one
+ * scale for all of them, so the largest still fits.
  *
  * Position: each frame's piece is centred on the canvas — the turn's axis.
  */
@@ -475,9 +625,9 @@ async function alignKeyframes(drawn, { width, height }, elevation = DEFAULT_ELEV
   );
 
   const front = entries.find((entry) => entry.id === "front");
-  const measure = (box) => box.height + box.width * lean;
+  const measure = (id, box) => (id === "back" ? box.width : box.height + box.width * lean);
   const relative = entries.map((entry) =>
-    front?.box && entry.box ? Math.min(MAX_RESCALE, Math.max(1 / MAX_RESCALE, measure(front.box) / measure(entry.box))) : 1
+    front?.box && entry.box ? Math.min(MAX_RESCALE, Math.max(1 / MAX_RESCALE, measure(entry.id, front.box) / measure(entry.id, entry.box))) : 1
   );
   const extent = (entry) => entry.box ?? { width: entry.meta.width, height: entry.meta.height };
   const fit = Math.min(
@@ -526,6 +676,10 @@ module.exports = {
   readPiece,
   planStops,
   studioSegments,
+  showsFrom,
+  facesWrongWay,
+  turnedWrongWay,
+  squareOn,
   makeKeyframes,
   alignKeyframes,
   pieceBox,

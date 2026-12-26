@@ -4,6 +4,8 @@ const { queueGeneration, parseImages } = require("./queueGeneration");
 const { IMAGE_TO_VIDEO_JOB } = require("../jobs/imageToVideo");
 const {
   CAMERA_STYLES,
+  SCRIPT_CAMERA,
+  SCRIPT_MAX,
   MOOD_STYLES,
   ASPECT_RATIOS,
   DEFAULT_ASPECT_RATIO,
@@ -73,13 +75,14 @@ function oneOf(value, allowed, fallback) {
  *
  * Held for the most a 360° can film — four quarter-turns, each a little longer
  * than its share of the loop — and charged for what the job actually filmed:
- * half a turn for a piece alike from behind settles at half.
+ * a piece whose two sides match settles at half, or a quarter when it is alike
+ * from behind too (studioSegments).
  *
  * The plan for the photos as they are (planTurntable) still rides along, for
  * the job to fall back on if the studio frames can't be drawn. It needs two
  * different angles; with only a Front there is nothing to fall back to.
  */
-function queueTurntable(req, res, { parsedViews, viewLabels, description, aspectRatio, resolution, durationSeconds, preview, conversationId }) {
+function queueTurntable(req, res, { parsedViews, viewLabels, description, aspectRatio, resolution, durationSeconds, spin, preview, conversationId }) {
   const labels = readViewLabels(viewLabels, parsedViews.length) ?? [];
 
   const clipSeconds = nearest(durationSeconds || TURNTABLE.defaultLength, TURNTABLE.lengths);
@@ -127,6 +130,7 @@ function queueTurntable(req, res, { parsedViews, viewLabels, description, aspect
       segments: fallback?.segments ?? null,
       loop: fallback?.loop ?? null,
       halfTurn: fallback?.halfTurn ?? false,
+      spin: oneOf(spin, TURNTABLE.spins, TURNTABLE.spins[0]),
       clipSeconds,
       description: description || null,
       camera: "orbit",
@@ -157,6 +161,7 @@ router.post("/", async (req, res) => {
     preview,
     conversationId,
     turntable,
+    spin,
   } = req.body || {};
 
   /*
@@ -172,7 +177,14 @@ router.post("/", async (req, res) => {
   }
 
   if (turntable) {
-    return queueTurntable(req, res, { parsedViews, viewLabels, description, aspectRatio, resolution, durationSeconds, preview, conversationId });
+    return queueTurntable(req, res, { parsedViews, viewLabels, description, aspectRatio, resolution, durationSeconds, spin, preview, conversationId });
+  }
+
+  const scripted = camera === SCRIPT_CAMERA;
+  const scriptLength = String(description ?? "").trim().length;
+  if (scripted && (!scriptLength || scriptLength > SCRIPT_MAX)) {
+    const message = scriptLength ? `keep the script under ${SCRIPT_MAX} characters` : "write your script first";
+    return res.status(400).json({ status: "error", message, code: "invalid" });
   }
 
   /*
@@ -227,8 +239,8 @@ router.post("/", async (req, res) => {
        */
       viewLabels: readViewLabels(viewLabels, parsedViews.length),
       description: description || null,
-      camera: oneOf(camera, CAMERA_STYLES.map((style) => style.id), CAMERA_STYLES[0].id),
-      mood: oneOf(mood, MOOD_STYLES.map((style) => style.id), MOOD_STYLES[0].id),
+      camera: scripted ? SCRIPT_CAMERA : oneOf(camera, CAMERA_STYLES.map((style) => style.id), CAMERA_STYLES[0].id),
+      mood: scripted ? null : oneOf(mood, MOOD_STYLES.map((style) => style.id), MOOD_STYLES[0].id),
       aspectRatio: pickedAspect,
       resolution: pickedResolution,
       durationSeconds: seconds,

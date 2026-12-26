@@ -8,7 +8,7 @@
  *
  *   node src/scripts/benchTurntable.js <outDir> Front=<file> [Side=<file>] [Back=<file>] ["Other side=<file>"]
  *
- * Env: LOOP (seconds, default 8) · RES (720p | 1080p) · ASPECT (16:9 | 9:16) ·
+ * Env: LOOP (seconds, default 8) · SPIN (right-to-left | left-to-right) · RES (720p | 1080p) · ASPECT (16:9 | 9:16) ·
  *      FILM=0 to stop once the frames are drawn (no video spend).
  *
  * Writes to <outDir>: reading.json and plan.json; drawn-<stop>.jpg (each
@@ -28,7 +28,7 @@ const { decryptSecret } = require("../secrets");
 const openrouter = require("../providers/openrouter");
 const { TURNTABLE, buildTurntableSegmentPrompt } = require("../prompts/video");
 const { frameSize, filmSegments, assembleLoop, motionOf, withFiles } = require("../video/turntable");
-const { readPiece, planStops, studioSegments, makeKeyframes, STOP_LABELS } = require("../video/keyframes");
+const { readPiece, planStops, studioSegments, makeKeyframes, turnedWrongWay, STOP_LABELS } = require("../video/keyframes");
 
 const run = promisify(execFile);
 const TEXT_MODEL = TURNTABLE.readerModel;
@@ -113,7 +113,6 @@ async function main() {
     reading = await readPiece({ views, labels, callText });
     write("reading.json", JSON.stringify(reading, null, 2));
     plan = planStops({ reading, views, labels });
-    write("plan.json", JSON.stringify(plan, null, 2));
   }
   stamp(
     `plan: ${plan.halfTurn ? "half turn" : "full turn"} — ${plan.stops
@@ -134,6 +133,8 @@ async function main() {
       log: (message) => stamp(`  ${message}`),
     });
     frames.forEach((frame, n) => write(`frame-${n}-${plan.stops[n].id}.jpg`, Buffer.from(frame.base64, "base64")));
+    // After drawing: makeKeyframes finishes the plan.
+    write("plan.json", JSON.stringify(plan, null, 2));
     stamp("frames drawn and lined up");
   }
   if (!shouldFilm) process.exit(0);
@@ -156,13 +157,14 @@ async function main() {
     return { buffer: Buffer.from(out.base64, "base64") };
   };
   stamp(`filming ${segments.length} segment(s): ${segments.map((s) => `${s.from} → ${s.to} ${s.seconds}s`).join(", ")}`);
-  const { filmed, scores } = await filmSegments({ segments, film, aspectRatio, white: true, log: (message) => stamp(`  ${message}`) });
+  const wentWrongWay = plan.halfTurn || reading?.sameFromBehind ? undefined : (buffer, segment) => turnedWrongWay({ buffer, segment, frames, callText });
+  const { filmed } = await filmSegments({ segments, film, aspectRatio, white: true, wentWrongWay, log: (message) => stamp(`  ${message}`) });
   filmed.forEach((take, n) => write(`segment-${n}.mp4`, take.buffer));
-  stamp(`turn scores ${scores.map((score) => score.toFixed(2)).join(", ")}; snap ratios ${filmed.map((take) => take.jump.toFixed(1)).join(", ")}`);
+  stamp(`snap ratios ${filmed.map((take) => take.jump.toFixed(1)).join(", ")}`);
 
   const clip = await assembleLoop(
-    loop.map((k) => filmed[k].buffer),
-    { degrees: loop.map((k) => segments[k].degrees), loopSeconds, fps: TURNTABLE.fps, aspectRatio, white: true, ...size }
+    filmed.map((take) => take.buffer),
+    { loop, degrees: loop.map(({ segment }) => segments[segment].degrees), leftToRight: process.env.SPIN === "left-to-right", loopSeconds, fps: TURNTABLE.fps, aspectRatio, white: true, ...size }
   );
   write("turntable.mp4", clip);
 

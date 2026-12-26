@@ -1,7 +1,9 @@
 const fs = require("fs/promises");
 const os = require("os");
 const path = require("path");
-const { execFile } = require("child_process");
+const { execFile, spawn } = require("child_process");
+const { Readable } = require("stream");
+const { pipeline } = require("stream/promises");
 const { promisify } = require("util");
 const sharp = require("sharp");
 const ffmpegPath = require("ffmpeg-static");
@@ -301,8 +303,29 @@ function snapped(jump) {
   return jump > SNAP_RATIO;
 }
 
-/** How many times a segment that turned back is filmed again, keeping the best take. */
-const MAX_RETAKES = 2;
+/** `count` stills of a clip, evenly spread and leaving out its two ends, as JPEGs. */
+async function stillsOf(buffer, { seconds, count }) {
+  return withFiles([buffer], async ([file], dir) => {
+    await run(ffmpegPath, [
+      "-hide_banner",
+      "-loglevel",
+      "error",
+      "-i",
+      file,
+      "-vf",
+      `fps=${(count + 1) / seconds},scale=640:-2`,
+      "-q:v",
+      "4",
+      path.join(dir, "still-%02d.jpg"),
+    ]);
+    // The first still is the opening frame.
+    const names = (await fs.readdir(dir)).filter((name) => name.startsWith("still-")).sort().slice(1, count + 1);
+    return Promise.all(names.map(async (name) => ({ mimeType: "image/jpeg", base64: (await fs.readFile(path.join(dir, name))).toString("base64") })));
+  });
+}
+
+/** How many times a segment that went wrong is filmed again, keeping the best take: one more is far cheaper than losing the whole turn. */
+const MAX_RETAKES = 3;
 
 /**
  * Films every segment at once, then checks each and films it again — up to
@@ -310,8 +333,13 @@ const MAX_RETAKES = 2;
  *  - snapped: held still, then jumped to its last frame (turnJump). A snap
  *    is a visible jump no evening-out can mend, so it gets the same retakes
  *    as a turn that went backwards: one retake was not always enough;
- *  - turned back: played the segment before it in reverse, which is how the
- *    turn "goes backwards and forwards again" (retraceScore).
+ *  - went the wrong way: `wentWrongWay(take, segment)` says so, from what its
+ *    frames show (a studio turn, see turnedWrongWay in keyframes.js).
+ *    One that still does either after every retake fails the call — a turn that
+ *    jumps or swings backwards is not worth handing over, and a failed run is
+ *    refunded;
+ *  - turned back, when no such check is given: played the segment before it
+ *    in reverse (retraceScore).
  * One segment that fails fails the whole call: a turn with a missing quarter
  * is not a turntable.
  *
@@ -321,24 +349,34 @@ const MAX_RETAKES = 2;
  * @returns `{ filmed, scores }` — the kept take per segment, in order, and how
  *   well each carried on from the one before (1 = fully; below 0.6 it turned back).
  */
-async function filmSegments({ segments, film, aspectRatio, white = false, onFilmed, log = console.warn }) {
+async function filmSegments({ segments, film, aspectRatio, white = false, wentWrongWay, onFilmed, log = console.warn }) {
   const shoot = async (segment) => {
     const take = await film(segment);
-    return { ...take, jump: await turnJump(take.buffer, aspectRatio, { white }) };
+    const [jump, wrongWay] = await Promise.all([turnJump(take.buffer, aspectRatio, { white }), wentWrongWay?.(take.buffer, segment) ?? false]);
+    return { ...take, jump, wrongWay };
   };
+  const better = (a, b) => (a.wrongWay === b.wrongWay ? a.jump < b.jump : !a.wrongWay);
 
   const filmed = await Promise.all(
     segments.map(async (segment) => {
       let take = await shoot(segment);
-      for (let retake = 0; retake < MAX_RETAKES && snapped(take.jump); retake++) {
-        log(`${segment.from} → ${segment.to} snapped (${take.jump.toFixed(1)}×), filming it again`);
+      for (let retake = 0; retake < MAX_RETAKES && (take.wrongWay || snapped(take.jump)); retake++) {
+        log(`${segment.from} → ${segment.to} ${take.wrongWay ? "went the wrong way" : `snapped (${take.jump.toFixed(1)}×)`}, filming it again`);
         const again = await shoot(segment);
-        if (again.jump < take.jump) take = again;
+        if (better(again, take)) take = again;
+      }
+      if (take.wrongWay || snapped(take.jump)) {
+        const err = new Error("The 360° didn't turn smoothly after several tries, so it was stopped and not charged. Please try again — a photo of each side helps.");
+        err.expose = true;
+        err.noRetry = true;
+        throw err;
       }
       await onFilmed?.(segment);
       return take;
     })
   );
+
+  if (wentWrongWay) return { filmed, scores: filmed.map(() => 1) };
 
   // Each segment against the one before it: refilm any that turned back. The
   // scores are taken afresh every round, since a retake changes what the
@@ -394,77 +432,136 @@ function evenFrames(motion, count) {
   return picks;
 }
 
+/** evenFrames for a segment played backwards: from its last frame (the pinned one) down, never reaching its first. */
+function evenFramesReversed(motion, count) {
+  return evenFrames(motion.slice().reverse(), count).map((pick) => motion.length - pick);
+}
+
 /**
- * The finished loop from the segments the model filmed, in turn order.
+ * The finished loop from the segments the model filmed.
  *
- * Each segment gets frames in proportion to the angle it turns through, picked
- * for an even speed, then everything is joined at one frame rate. The last
- * segment ends on the front photo, which is where the clip begins, so that
- * frame is left out and the clip loops without a repeated frame.
+ * `loop` is what plays, in order: `{ segment, reverse, flip }`, a segment
+ * played forwards or backwards, as filmed or mirrored left to right — how a
+ * whole turn is made of the quarters worth filming (see studioSegments). Each
+ * gets frames in proportion to the angle it turns through, picked for an even
+ * speed, then everything is joined at one frame rate. The last one ends on the
+ * front photo, which is where the clip begins, so that frame is left out and
+ * the clip loops without a repeated frame.
+ *
+ * `leftToRight` turns the piece the other way: the same frames, still opening
+ * on the front, then the rest from last to first.
  *
  * `white` says the turn was filmed on a white backdrop (a studio 360°): the
  * speed is then measured with that backdrop lifted to white, and the finished
  * clip's backdrop is lifted the same way, so it stays one white from the first
  * frame to the last instead of breathing at the joins (see WHITE_LIFT).
  *
- * @param segments  MP4 buffers, in turn order
- * @param degrees   the angle each segment turns through
+ * The frames go through a file each as raw video, so they can be played in any
+ * order without holding a clip in memory or compressing it twice.
+ * shortcut: up to 1.1 GB of temporary disk for 15s at 1080p, make it a
+ * lossless codec if the server's disk runs short.
+ *
+ * @param segments  MP4 buffers, in the order `loop` numbers them
+ * @param degrees   the angle each entry of `loop` turns through
  * @returns the MP4 bytes
  */
-async function assembleLoop(segments, { degrees, loopSeconds, fps, aspectRatio, width, height, white = false }) {
+async function assembleLoop(segments, { loop, degrees, loopSeconds, fps, aspectRatio, width, height, white = false, leftToRight = false }) {
   return withFiles(segments, async (files, dir) => {
     // The loop's frames, shared out by angle — every frame of it is one step of the same turn.
     const total = Math.round(loopSeconds * fps);
     const turned = degrees.reduce((sum, angle) => sum + angle, 0);
     const counts = degrees.map((angle) => Math.floor((total * angle) / turned));
-    for (let k = 0; k < total - counts.reduce((sum, n) => sum + n, 0); k++) counts[k % counts.length] += 1;
+    const left = total - counts.reduce((sum, n) => sum + n, 0);
+    for (let k = 0; k < left; k++) counts[k % counts.length] += 1;
 
-    const picks = await Promise.all(files.map(async (file, index) => evenFrames(await motionOf(file, aspectRatio, { white }), counts[index])));
+    const motions = await Promise.all(files.map((file) => motionOf(file, aspectRatio, { white })));
+    const frameBytes = (width * height * 3) / 2;
 
-    const chains = picks.map((indices, index) => {
-      // Inside the quotes the commas are the expression's, not the filter graph's.
-      const select = indices.map((n) => `eq(n,${n})`).join("+");
-      return (
-        `[${index}:v]select='${select}',setpts=N/(${fps}*TB),` +
-        // Studio range on the way in, so the lift below knows where white is (235).
-        `scale=${width}:${height}:force_original_aspect_ratio=decrease${white ? ":out_range=tv" : ""},` +
-        `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2${white ? ":color=white" : ""},setsar=1[s${index}]`
-      );
-    });
-    // Luma only: a round trip through RGB would re-convert every colour, and
-    // the stones' and metal's colours are exactly what must not move.
-    const lift = white ? `,lutyuv=y='${liftExpression(235, { low: 206, high: 222 })}'` : "";
-    const join = `${picks.map((_, index) => `[s${index}]`).join("")}concat=n=${picks.length}:v=1:a=0,format=yuv420p${lift}[out]`;
-
-    const out = path.join(dir, "turntable.mp4");
-    await run(
-      ffmpegPath,
-      [
+    // One at a time: each writes a raw file, and Render's disk and processor are shared with other jobs.
+    const frames = [];
+    for (const [index, { segment, reverse = false, flip = false }] of loop.entries()) {
+      const picks = (reverse ? evenFramesReversed : evenFrames)(motions[segment], counts[index]);
+      const wanted = [...new Set(picks)].sort((a, b) => a - b);
+      const raw = path.join(dir, `part-${index}.yuv`);
+      await run(ffmpegPath, [
         "-hide_banner",
         "-loglevel",
         "error",
-        ...files.flatMap((file) => ["-i", file]),
-        "-filter_complex",
-        [...chains, join].join(";"),
-        "-map",
-        "[out]",
-        "-r",
-        String(fps),
-        "-c:v",
-        "libx264",
-        "-preset",
-        "medium",
-        "-crf",
-        "17",
-        "-movflags",
-        "+faststart",
-        "-an",
-        out,
-      ],
-      { maxBuffer: 1 << 24 }
-    );
+        "-i",
+        files[segment],
+        "-vf",
+        // Inside the quotes the commas are the expression's, not the filter graph's.
+        `select='${wanted.map((n) => `eq(n,${n})`).join("+")}',` +
+          // Studio range on the way in, so the lift below knows where white is (235).
+          `scale=${width}:${height}:force_original_aspect_ratio=decrease:out_range=tv,` +
+          `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2${white ? ":color=white" : ""},setsar=1${flip ? ",hflip" : ""},format=yuv420p`,
+        "-fps_mode",
+        "passthrough",
+        "-f",
+        "rawvideo",
+        raw,
+      ]);
+      frames.push(...picks.map((n) => ({ raw, at: wanted.indexOf(n) * frameBytes })));
+    }
+    if (leftToRight) frames.push(...frames.splice(1).reverse());
+
+    // Luma only: a round trip through RGB would re-convert every colour, and
+    // the stones' and metal's colours are exactly what must not move.
+    const lift = white ? ["-vf", `lutyuv=y='${liftExpression(235, { low: 206, high: 222 })}'`] : [];
+    const out = path.join(dir, "turntable.mp4");
+    await encodeFrames(frames, frameBytes, [
+      "-f",
+      "rawvideo",
+      "-pix_fmt",
+      "yuv420p",
+      "-video_size",
+      `${width}x${height}`,
+      "-framerate",
+      String(fps),
+      "-i",
+      "pipe:0",
+      ...lift,
+      "-c:v",
+      "libx264",
+      "-preset",
+      "medium",
+      "-crf",
+      "17",
+      "-movflags",
+      "+faststart",
+      "-an",
+      out,
+    ]);
     return fs.readFile(out);
   });
+}
+
+/** Runs ffmpeg with `frames` (`{ raw, at }`: a raw file and where in it) fed to its input one by one. */
+async function encodeFrames(frames, frameBytes, args) {
+  const handles = new Map();
+  try {
+    for (const { raw } of frames) if (!handles.has(raw)) handles.set(raw, await fs.open(raw));
+    const child = spawn(ffmpegPath, ["-hide_banner", "-loglevel", "error", ...args], { stdio: ["pipe", "ignore", "pipe"] });
+    let problem = "";
+    child.stderr.on("data", (chunk) => (problem += chunk));
+    const finished = new Promise((resolve, reject) => {
+      child.on("error", reject);
+      child.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg could not join the turn: ${problem.slice(0, 400)}`))));
+    });
+    const read = async function* () {
+      for (const { raw, at } of frames) {
+        const { buffer, bytesRead } = await handles.get(raw).read(Buffer.alloc(frameBytes), 0, frameBytes, at);
+        if (bytesRead !== frameBytes) throw new Error("a frame of the turn is missing");
+        yield buffer;
+      }
+    };
+    // ffmpeg's own error says more than the broken pipe it leaves behind.
+    const [fed, encoded] = await Promise.allSettled([pipeline(Readable.from(read()), child.stdin), finished]);
+    if (encoded.status === "rejected") throw encoded.reason;
+    if (fed.status === "rejected") throw fed.reason;
+  } finally {
+    await Promise.all([...handles.values()].map((handle) => handle.close()));
+  }
 }
 
 module.exports = {
@@ -477,6 +574,7 @@ module.exports = {
   retraceScore,
   retraced,
   filmSegments,
+  stillsOf,
   motionOf,
   withFiles,
   assembleLoop,

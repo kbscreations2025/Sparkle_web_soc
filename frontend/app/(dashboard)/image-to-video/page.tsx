@@ -6,7 +6,7 @@ import { ErrorBanner, OpeningRun, RunButton } from "@/components/studio/ToolChro
 import { ReadOnlyChatNotice } from "@/components/studio/ReadOnlyChatNotice";
 import { VideoPlayer } from "@/components/studio/VideoPlayer";
 import Image from "next/image";
-import { Download, Film, Loader2, Maximize2, Plus, X } from "lucide-react";
+import { Download, Film, Lightbulb, Loader2, Maximize2, Plus, X } from "lucide-react";
 import { JobProgressBar } from "@/components/studio/JobProgressBar";
 import { Lightbox } from "@/components/studio/Lightbox";
 import { AspectChips } from "@/components/studio/AspectChips";
@@ -29,8 +29,10 @@ import {
   VIDEO_MODELS,
   VIDEO_MOOD_STYLES,
   VIDEO_RESOLUTIONS,
+  VIDEO_SCRIPT_MAX,
   VIDEO_TURNTABLE,
   type VideoModelId,
+  type VideoSpin,
 } from "@/lib/api";
 import { compressImage, downloadImage, downloadName, makeThumbnail } from "@/lib/image";
 import { useCreditGuard } from "@/lib/credit-guard";
@@ -112,6 +114,7 @@ export default function ImageToVideoPage() {
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [description, setDescription] = useState("");
   const [camera, setCamera] = useState<string>(VIDEO_CAMERA_STYLES[0].id);
+  const [spin, setSpin] = useState<VideoSpin>(VIDEO_TURNTABLE.spins[0].id);
   const [mood, setMood] = useState<string>(VIDEO_MOOD_STYLES[0].id);
   const [model, setModel] = useState<VideoModelId>(DEFAULT_VIDEO_MODEL);
   const [aspectRatio, setAspectRatio] = useState<string>(VIDEO_ASPECTS[0].id);
@@ -210,7 +213,11 @@ export default function ImageToVideoPage() {
   const loopSeconds = nearestLength(VIDEO_TURNTABLE.lengths, durationSeconds);
   const multiView = photos.length > 1;
   /** A 360° starts from any photo; every other camera opens on the Front photo itself. */
-  const canRun = camera === "orbit" ? photos.length > 0 : Boolean(slots.front);
+  const hasPhotos = camera === "orbit" ? photos.length > 0 : Boolean(slots.front);
+  /** The user's own script stands in for the camera and the mood, so it can't be left empty. */
+  const scripted = camera === "script";
+  const scriptLength = description.trim().length;
+  const canRun = hasPhotos && (!scripted || (scriptLength > 0 && scriptLength <= VIDEO_SCRIPT_MAX));
 
   /*
    * With more than one view the settings are not all the user's to choose.
@@ -292,7 +299,7 @@ export default function ImageToVideoPage() {
       preview,
       // Multi-view runs send the locked combination, matching what the
       // settings card is showing and what the backend will enforce anyway.
-      ...(turntable ? { turntable: true, ...effective } : effective),
+      ...(turntable ? { turntable: true, spin, ...effective } : effective),
     });
 
     if (res.status === "queued" && res.job) {
@@ -367,6 +374,14 @@ export default function ImageToVideoPage() {
                   {photos.length}/{NAMED_VIEWS.length}
                 </span>
               </div>
+
+              {/* Same note style as Views Generator's. Shown before a camera is picked: the photos usually go in first. */}
+              <p className="flex items-start gap-2 rounded-lg border border-gold/30 bg-gold/[0.08] px-3 py-2 text-[12px] leading-snug text-cream">
+                <Lightbulb size={14} aria-hidden className="mt-px shrink-0 text-gold" />
+                <span>
+                  <strong className="font-semibold">Keep the piece the same size and in the same place in every photo.</strong> If one is bigger, smaller or off-centre, the video can jump or change shape.
+                </span>
+              </p>
 
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {NAMED_VIEWS.map((view) => {
@@ -491,9 +506,9 @@ export default function ImageToVideoPage() {
               <Lightbox src={previewSlot ? slots[previewSlot] : null} onClose={() => setPreviewSlot(null)} />
 
               <p className="text-[11px] leading-relaxed text-faint">
-                {!canRun
+                {!hasPhotos
                   ? camera === "orbit"
-                    ? "Any one or two angles work — two give a near-exact 360°. Front and Side carry the most design; add the Back if it differs from the front. Any background, any distance."
+                    ? "Any one or two angles work — two give a near-exact 360°. Front and Side carry the most design; add the Back if it differs from the front. Any background works."
                     : "Minimum: one Front photo — the clip starts from it. The other angles are optional and help the piece stay true as it moves."
                   : turntable
                     ? photos.length === 1
@@ -512,15 +527,25 @@ export default function ImageToVideoPage() {
               {VIDEO_CAMERA_STYLES.find((entry) => entry.id === camera)?.description}
             </p>
 
+            {camera === "orbit" && (
+              <OptionChips
+                label="Turns"
+                options={VIDEO_TURNTABLE.spins.map((entry) => ({ ...entry, icon: <TurnIcon mirror={entry.id === "right-to-left"} /> }))}
+                value={spin}
+                onChange={setSpin}
+              />
+            )}
+
             {/* What a studio 360° does with the photos — said here because it
                 is the camera choice that turns it on. */}
             {turntable && (
               <p className="-mt-1 rounded-lg border border-gold/20 bg-gold/[0.06] px-2.5 py-2 text-[11px] leading-relaxed text-gold/90">
                 Studio 360°: your photos are studied together and every angle the turn needs is worked out from
                 them, then drawn as matching studio frames — one camera height, one size, one light, pure white — and
-                checked against your photos, so nothing jumps and the design holds. Each quarter-turn is filmed
-                between those frames on Wan 3.0 and joined at one steady speed into a seamless loop. A piece that
-                looks the same from behind films only half the turn, and is charged for half.
+                checked against your photos, so nothing jumps and the design holds. It doesn&apos;t matter which box a
+                photo is in. The turn is filmed in parts on Wan 3.0, each part is checked for turning the right way,
+                and they are joined at one steady speed into a seamless loop. A piece that is the same on both sides
+                needs only half the filming, and is charged for half.
               </p>
             )}
 
@@ -530,13 +555,15 @@ export default function ImageToVideoPage() {
             {/* A studio 360° is filmed between frames drawn on pure white —
                 one backdrop for every angle is what keeps the joins clean —
                 so a mood can't apply, and is shown greyed rather than
-                silently ignored. */}
-            <div className={cn(turntable && "pointer-events-none opacity-45")}>
+                silently ignored. A script sets its own. */}
+            <div inert={turntable || scripted} className={cn((turntable || scripted) && "opacity-45")}>
               <OptionChips label="Mood" options={VIDEO_MOOD_STYLES} value={mood} onChange={setMood} />
             </div>
             <p className="-mt-1 text-[11px] text-faint">
               {turntable
                 ? "A 360° is filmed on seamless studio white, so every angle matches."
+                : scripted
+                ? "Your script sets the background and light."
                 : VIDEO_MOOD_STYLES.find((entry) => entry.id === mood)?.description}
             </p>
 
@@ -562,10 +589,22 @@ export default function ImageToVideoPage() {
 
             {/* Model and length sit on the box, like the image tools. */}
             <PromptCard
-              label="Anything else"
+              label={scripted ? "Your script" : "Anything else"}
               value={description}
               onChange={setDescription}
-              placeholder="Optional — extra direction for the motion"
+              rows={scripted ? 7 : undefined}
+              placeholder={
+                scripted
+                  ? "Write what happens, step by step. For example: Start close on the centre stone. Slowly pull back to show the whole ring on white marble. Morning light moves across it. Hold still at the end."
+                  : "Optional — extra direction for the motion"
+              }
+              aside={
+                scripted && (
+                  <span className={cn("text-[10px]", scriptLength > VIDEO_SCRIPT_MAX ? "font-semibold text-error" : "text-faint")}>
+                    {scriptLength}/{VIDEO_SCRIPT_MAX}
+                  </span>
+                )
+              }
               footerStart={
                 <InlineDropdown
                   label="Length"
@@ -618,10 +657,16 @@ export default function ImageToVideoPage() {
             >
               {rendering
                 ? "Rendering…"
-                : !canRun
+                : !hasPhotos
                   ? camera === "orbit"
                     ? "Add a photo to start"
                     : "Add the Front photo to start"
+                  : !canRun
+                  ? scriptLength
+                    ? "Shorten your script to start"
+                    : "Write your script to start"
+                  : scripted
+                  ? `Film your script · ${effective.durationSeconds}s`
                   : turntable
                   ? `Film a studio 360° · ${effective.durationSeconds}s`
                   : `Animate ${multiView ? `these ${photos.length} views` : "this photo"} · ${effective.durationSeconds}s`}
@@ -660,6 +705,27 @@ export default function ImageToVideoPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+/** A turntable seen from just above, its arrow on the side nearest the viewer: left to right, or mirrored. */
+function TurnIcon({ mirror }: { mirror: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width={18}
+      height={18}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+      className={cn("shrink-0", mirror && "-scale-x-100")}
+    >
+      <path d="M17.5 14.6A10 5 0 1 0 13 16" />
+      <path d="m10 12.8 3.2 3.2-3.2 3.2" />
+    </svg>
   );
 }
 

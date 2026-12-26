@@ -13,7 +13,7 @@ const {
   TURNTABLE,
 } = require("../prompts/video");
 const { frameSize, framePhotos, filmSegments, assembleLoop } = require("../video/turntable");
-const { readPiece, planStops, studioSegments, makeKeyframes, STOP_LABELS } = require("../video/keyframes");
+const { readPiece, planStops, studioSegments, makeKeyframes, turnedWrongWay, STOP_LABELS } = require("../video/keyframes");
 const gemini = require("../providers/gemini");
 const openrouter = require("../providers/openrouter");
 
@@ -198,10 +198,10 @@ async function readDesignSpec({ tenant, views, labels, withProgress }) {
 
 /**
  * The turntable: a full turn filmed as quarter-turn segments, each pinned to
- * a frame at both ends — front → side → back → other side → front, or for a
- * piece alike from behind, Front → Side → Back played twice. The model only
- * animates the turn between two known views; the segments are then evened
- * out and joined into one seamless loop (video/turntable.js).
+ * a frame at both ends. The model only animates the turn between two known
+ * views; the segments are then evened out and joined into one seamless loop
+ * (video/turntable.js), turning whichever way was asked for (`data.spin`).
+ * A studio turn films as few quarters as make the whole (studioSegments).
  *
  * What the segments are pinned to:
  *  - a studio 360° (`data.studio`, every run since 2026-12-03): matching
@@ -242,14 +242,25 @@ async function filmTurntable({ job, data, setProgress, withProgress, dbUser, ten
 
   const { filmed, scores } = await withProgress(
     { from: studio ? 30 : 15, to: 78, phase: "generating", steps: segments.length },
-    ({ stepDone }) => filmSegments({ segments, film, aspectRatio: data.aspectRatio, white: studio, onFilmed: () => stepDone(null), log })
+    ({ stepDone }) =>
+      filmSegments({
+        segments,
+        film,
+        aspectRatio: data.aspectRatio,
+        white: studio,
+        wentWrongWay: prepared.wentWrongWay,
+        onFilmed: () => stepDone(null),
+        log,
+      })
   );
 
   await setProgress(82, "joining");
   const clip = await assembleLoop(
-    loop.map((k) => filmed[k].buffer),
+    filmed.map((take) => take.buffer),
     {
-      degrees: loop.map((k) => segments[k].degrees),
+      loop,
+      degrees: loop.map(({ segment }) => segments[segment].degrees),
+      leftToRight: data.spin === "left-to-right",
       loopSeconds: data.clipSeconds,
       fps: TURNTABLE.fps,
       aspectRatio: data.aspectRatio,
@@ -283,6 +294,7 @@ async function filmTurntable({ job, data, setProgress, withProgress, dbUser, ten
       angles: prepared.angles,
       segmentSeconds: segments.map((segment) => segment.seconds),
       halfTurn: prepared.halfTurn,
+      spin: data.spin ?? null,
       /** Filmed between drawn studio frames rather than the photos as they are. */
       studio,
       /** What the vision pass read off the photos — so a bad turn can be traced to a bad reading. */
@@ -390,6 +402,8 @@ async function prepareStudioTurn({ data, tenant, views, size, withProgress, log 
     return {
       frames,
       ...studioSegments(plan, data.clipSeconds),
+      // On a piece alike from behind, toward and away can't be told apart: a check would only fail good takes.
+      wentWrongWay: plan.halfTurn || reading?.sameFromBehind ? undefined : (buffer, segment) => turnedWrongWay({ buffer, segment, frames, callText, log }),
       designSpec: reading?.spec || null,
       studio: true,
       halfTurn: plan.halfTurn,
@@ -442,7 +456,7 @@ async function preparePhotoTurn({ data, tenant, views, size, withProgress }) {
   return {
     frames,
     segments,
-    loop: data.loop ?? segments.map((_, index) => index),
+    loop: (data.loop ?? segments.map((_, index) => index)).map((segment) => ({ segment })),
     designSpec,
     studio: false,
     halfTurn: Boolean(data.halfTurn),

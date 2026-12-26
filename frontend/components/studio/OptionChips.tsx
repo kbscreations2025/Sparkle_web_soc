@@ -19,7 +19,7 @@ export function OptionChips<TId extends string>({
   size = "md",
 }: {
   label?: ReactNode;
-  options: readonly { id: TId; label: string }[];
+  options: readonly { id: TId; label: string; icon?: ReactNode }[];
   value: TId | "";
   /** Called with the id picked. Chips are single-choice; re-picking is the caller's to interpret. */
   onChange: (id: TId) => void;
@@ -34,6 +34,7 @@ export function OptionChips<TId extends string>({
           <Chip
             key={option.id}
             label={option.label}
+            leading={option.icon}
             active={option.id === value}
             size={size}
             onClick={() => onChange(option.id)}

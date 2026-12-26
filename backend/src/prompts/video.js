@@ -1,10 +1,10 @@
 /**
  * Image to Video: an existing photograph animated, never redesigned.
  *
- * The camera and mood presets are the user's whole vocabulary here — there
- * is no free-text scene — so each one carries both what the user is shown
+ * Each camera and mood preset carries both what the user is shown
  * (`description`) and what the model is sent (`value`). The frontend renders
- * the first; only the second ever leaves this process.
+ * the first; only the second ever leaves this process. Or the user writes the
+ * whole clip themselves (SCRIPT_CAMERA) and neither preset applies.
  */
 
 /**
@@ -76,6 +76,11 @@ const CAMERA_STYLES = [
       "a top-down tabletop reveal, the camera descending slowly from directly above — the ENTIRE piece remains fully visible within frame throughout, never cropped",
   },
 ];
+
+/** The camera id that means "film my script": the text describes the clip, in place of a camera and a mood. */
+const SCRIPT_CAMERA = "script";
+/** The longest script taken — it has to fit Kling's 2,500 characters whole, with the rules around it. */
+const SCRIPT_MAX = 1500;
 
 /**
  * Each description states where the light comes from, so the result is
@@ -218,6 +223,11 @@ function moodValue(id) {
   return (MOOD_STYLES.find((style) => style.id === id) ?? MOOD_STYLES[0]).value;
 }
 
+/** The user's script, put last so nothing after it waters it down. The piece itself is not the script's to change. */
+function scriptLine(script) {
+  return `Film this script exactly, every step in the order written, paced to fit the whole clip. It decides the camera, movement, setting and light; where it doesn't say, keep a clean studio look and a steady camera. It never changes the design of the jewelry. SCRIPT: ${script.trim()}`;
+}
+
 /**
  * Animating an existing photo.
  *
@@ -240,16 +250,17 @@ function buildImageAnimationPrompt({ camera, mood, description, viewCount = 1, d
  */
 function buildCompactAnimationPrompt({ camera, mood, description, viewCount = 1, designSpec, maxLength }) {
   const multiView = viewCount > 1;
-  const extra = description?.trim() ? ` Also: ${description.trim()}.` : "";
+  const scripted = camera === SCRIPT_CAMERA;
+  const extra = scripted ? ` ${scriptLine(description)}` : description?.trim() ? ` Also: ${description.trim()}.` : "";
   const build = (spec) =>
     [
       "Film this exact piece of jewellery — never redesign it: the same structure, stone count, stone placement, prongs, metal colour and every detail in every frame.",
       spec ? `The piece is: ${spec.replace(/[\s.,;]*$/, ".")} Every count and shape there is a hard requirement.` : "",
       spec ? "If the spec says the piece is symmetrical, unseen sides mirror the seen ones; if it names asymmetrical features, keep them exactly as described." : "",
       multiView ? `The ${viewCount} reference images are one piece from different angles; film it as one object and match each reference at its angle.` : "",
-      `Camera: ${cameraValue(camera)}.`,
-      `Setting & lighting: ${moodValue(mood)}.`,
-      "The whole piece stays in frame. Realistic shine — never exaggerated sparkle or blown highlights.",
+      scripted ? "" : `Camera: ${cameraValue(camera)}.`,
+      scripted ? "" : `Setting & lighting: ${moodValue(mood)}.`,
+      `The whole piece stays in frame${scripted ? " unless the script asks for a close-up" : ""}. Realistic shine — never exaggerated sparkle or blown highlights.`,
     ]
       .filter(Boolean)
       .join(" ") + extra;
@@ -267,6 +278,7 @@ function buildCompactAnimationPrompt({ camera, mood, description, viewCount = 1,
 
 function buildFullAnimationPrompt({ camera, mood, description, viewCount = 1, designSpec } = {}) {
   const multiView = viewCount > 1;
+  const scripted = camera === SCRIPT_CAMERA;
   const spec = designSpec?.trim();
 
   return [
@@ -309,7 +321,7 @@ function buildFullAnimationPrompt({ camera, mood, description, viewCount = 1, de
     multiView
       ? `The ${viewCount} reference images are ${viewCount} photographed views of ONE SINGLE piece of jewelry — the same physical object from different angles, NOT different pieces. Reconstruct that one piece from all of them and film it as one continuous object: every side the camera reveals must match the corresponding reference view exactly. Never show more than one piece, never cut between the reference images, and never invent an angle that contradicts them.`
       : "",
-    `Animate this jewelry product photo into a short cinematic video. Camera: ${cameraValue(camera)}.`,
+    `Animate this jewelry product photo into a short cinematic video.${scripted ? "" : ` Camera: ${cameraValue(camera)}.`}`,
     /*
      * Only on the turntable, and only with references: this is the one
      * combination where the extra views have somewhere specific to go. It
@@ -320,11 +332,13 @@ function buildFullAnimationPrompt({ camera, mood, description, viewCount = 1, de
     camera === "orbit" && multiView
       ? `Use the ${viewCount} reference views as the true appearance of the piece at the angles the rotation passes through — as the turn reaches the angle a reference was photographed from, the piece must match that reference. The back of the piece is shown in the references; film that, do not invent it.`
       : "",
-    `Setting & lighting: ${moodValue(mood)}.`,
-    FULL_FRAME_CLAUSE,
+    scripted ? "" : `Setting & lighting: ${moodValue(mood)}.`,
+    scripted ? "Keep the ENTIRE piece within the frame unless the script asks for a close-up." : FULL_FRAME_CLAUSE,
     REALISTIC_SHINE_CLAUSE,
-    "Only add camera motion, light movement and background/atmosphere as described — never redesign, embellish, resize or reposition the jewelry itself.",
-    description?.trim() ? `Additional direction: ${description.trim()}.` : "",
+    scripted
+      ? scriptLine(description)
+      : "Only add camera motion, light movement and background/atmosphere as described — never redesign, embellish, resize or reposition the jewelry itself.",
+    !scripted && description?.trim() ? `Additional direction: ${description.trim()}.` : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -420,6 +434,8 @@ const TURNTABLE = {
   /** Each segment is generated about as long as its share of the loop, within what Wan accepts. */
   minSegmentSeconds: 2,
   maxSegmentSeconds: 10,
+  /** Which way the side nearest the viewer travels. The first is what a client that sends none gets. */
+  spins: ["right-to-left", "left-to-right"],
   /** Of the finished loop. Below Wan's own 30, so evening the speed out only ever drops frames, never repeats one. */
   fps: 24,
   /**
@@ -449,17 +465,18 @@ const TURNTABLE = {
  * preset is — and the background and light are the photos' own, since both
  * ends of the clip are photographs.
  */
-function buildTurntableSegmentPrompt({ from, to, degrees, designSpec, description, studio = false }) {
+function buildTurntableSegmentPrompt({ from, to, degrees, clockwise = true, designSpec, description, studio = false }) {
   const spec = designSpec?.trim();
   return [
     `Jewellery product turntable shot. The piece turns smoothly on an invisible turntable by exactly ${degrees} degrees, at one constant speed from the first frame to the last, from the ${from.toLowerCase()} view in the first frame to the ${to.toLowerCase()} view in the last frame. It never pauses, eases, reverses or swings back.`,
     /*
-     * The same words on every segment. Two pinned frames rarely say which way
-     * to turn — a piece that looks alike front and back can be reached either
-     * way — and a segment that guesses the other way plays as the turn going
-     * backwards. Naming one direction everywhere is what keeps them agreeing.
+     * Always said. Two pinned frames rarely say which way to turn — a piece
+     * that looks alike front and back can be reached either way — and a
+     * segment that guesses the other way plays as the turn going backwards.
      */
-    "Turning direction: clockwise as seen from above — the side of the piece nearest the camera moves to the viewer's left — the same direction as every other part of this turn. It never turns back the way it came, and never repeats views it has already shown.",
+    `Turning direction: ${clockwise ? "clockwise" : "anticlockwise"} as seen from above — the side of the piece nearest the camera moves to the viewer's ${clockwise ? "left" : "right"}, all the way through. It never turns back the way it came, and never repeats views it has already shown.`,
+    // The long way round (270 degrees) also joins the two frames, and is what a wrong take films.
+    studio ? `It takes the short way, straight from one view to the other: the ${from === "Back" ? "front" : "back"} of the piece never comes round to face the camera.` : "",
     /*
      * Both ends of a studio turn are frames drawn on pure white (see
      * video/keyframes.js), so the backdrop is named as what it is: a model
@@ -491,6 +508,22 @@ function buildTurntableSegmentPrompt({ from, to, degrees, designSpec, descriptio
  * then filmed between frames that already agree. See video/keyframes.js.
  */
 
+/**
+ * Which way the piece's front points in a still of the turn, in the order a
+ * clockwise turn passes through them — each an eighth (45 degrees) on from the
+ * one before.
+ */
+const FACINGS = [
+  "toward the camera",
+  "toward the camera and left",
+  "left",
+  "away and left",
+  "away from the camera",
+  "away and right",
+  "right",
+  "toward the camera and right",
+];
+
 /** What each photograph can be read as showing — see buildPieceReadingPrompt. */
 const PHOTO_SHOWS = [
   "front",
@@ -514,34 +547,30 @@ const PHOTO_SHOWS = [
  * each photograph actually shows — so a top view left in the Back slot is a
  * reference, not a stop the turn has to land on.
  */
-function buildPieceReadingPrompt(viewCount = 1, labels = [], { hasFront = true } = {}) {
-  const named = Array.isArray(labels) ? labels.filter(Boolean).slice(0, viewCount) : [];
-  const labelled =
-    named.length === viewCount
-      ? ` They were labelled, in order: ${named.join(", ")} — but the labels can be wrong, so judge each photograph by what it actually shows.`
-      : "";
+function buildPieceReadingPrompt(viewCount = 1) {
   /*
-   * Which view everything is judged against. With a Front photo that is
-   * simply the first photograph; without one, the model decides where the
-   * piece's front is, so that a Side and a Back alone still make a turn —
-   * the front is then drawn from them (see video/keyframes.js).
+   * Which view everything is judged against: the piece's own front, not
+   * whichever photo sits in the Front slot. Photos get added in the wrong
+   * order, and a side view taken for the front puts every stop of the turn a
+   * quarter out, so the slots aren't mentioned at all.
    */
-  const frontIs = hasFront
-    ? "the view of the FIRST photograph"
-    : "the piece's FRONT — the face a buyer looks at first: a ring's head facing the camera, a pendant's or charm's decorated face, a bracelet's clasp or centrepiece facing the camera, an earring's face. No photograph is labelled as the front, so decide where it is from the piece itself";
+  const frontIs =
+    "the piece's FRONT — the face a buyer looks at first: for a ring lying down, its head facing the camera; for a ring standing upright on its band, the view where the band shows as a full round circle with the head at the top (the thin edge-on view is its side); a pendant's or charm's decorated face; a bracelet's clasp or centrepiece facing the camera; an earring's face. The photographs come in no particular order, so decide where the front is from the piece itself";
 
-  return `You are a GIA-certified gemologist and an experienced jewellery photographer. You are given ${viewCount === 1 ? "a photograph" : `${viewCount} photographs`} of ONE single piece of jewellery, which is about to be filmed turning through a full circle on a turntable.${labelled}
+  return `You are a GIA-certified gemologist and an experienced jewellery photographer. You are given ${viewCount === 1 ? "a photograph" : `${viewCount} photographs`} of ONE single piece of jewellery, which is about to be filmed turning through a full circle on a turntable.
 
 The turn is judged against ${frontIs}. Study every photograph closely — together they are all the evidence there is of the piece, and the frames of the turn will be drawn from your answer.
 
 Answer with:
 • spec — a precise structural specification of the piece itself, so that it can be reproduced exactly. Cover only what is visible, in this order: type and sub-type; metal colour and finish of each component, and any two-tone boundaries; the centre or primary stone (cut, shape, proportions, orientation, colour); the setting (type, EXACT prong count, gallery); a halo (present or not, and the NUMBER of stones); accent stones (setting, shape, how far they run, the COUNT per side); the band, shank, chain or cord (profile, width, link or weave pattern); any clasp or bail; decorative detail (milgrain, engraving, texture) and where it is. One continuous block of comma-separated factual descriptors, every count as a number, nothing about background, light or camera, no evaluative adjectives, under 180 words.
-• symmetric — true when the piece's left and right halves, seen from the front, are mirror images of each other (the same stones, counts, spacing and detail on both sides), so that its two side views are mirror images too. False for anything one-sided: a bypass or crossover, a toi-et-moi, an off-centre stone, detail on one side only.
+• symmetric — true when the piece's left and right halves, seen from the front, are mirror images of each other (the same stones, counts, spacing and detail on both sides), so that its two side views are mirror images too. False for anything one-sided: a bypass or crossover, a toi-et-moi, an off-centre stone, detail on one side only, or words or initials that can be read on its outside.
 • sameFromBehind — true when the piece seen from directly behind looks essentially as it does from the front (most rings standing upright, many pendants and charms). False when the back clearly differs: a clasp, bail, setting, gallery, stones or decoration that face the front only — a bracelet whose clasp faces the camera, for example.
-• frontElevation — the camera's height for the turn, as an angle in degrees above the level of the piece: ${hasFront ? "the height of the FIRST photograph" : "the height of the photographs that show the piece from around its sides (use about 20 if they are all taken from directly above)"} — 0 = level with it, 20 = looking slightly down onto it, 45 = well above it, 90 = straight down from above.
+• frontElevation — the camera's height for the turn, as an angle in degrees above the level of the piece: the height of the photograph that shows the front or, when none does, of those that show the piece from around its sides (use about 20 if they are all taken from directly above) — 0 = level with it, 20 = looking slightly down onto it, 45 = well above it, 90 = straight down from above.
 • angles — how the piece looks from each of the four stops of the turn, seen from that camera height, worked out from ALL the photographs and from the piece's symmetry: "front"; "side" (turned 90 degrees clockwise seen from above, so the front points to the LEFT of the image); "back" (from directly behind); "otherSide" (the front pointing to the RIGHT). For each, in one to three plain sentences: the outline and proportions from there (how tall, how wide, how far the head, setting or clasp stands out from the band, cord or chain, and how thick that looks), which parts face the camera and which are hidden, and how many stones are visible on each part. Be concrete and consistent with the spec — these descriptions are what an artist will draw the unseen angles from. Where a photograph shows an angle directly, describe what it shows.
 • photos — one entry per photograph, in the order given:
-  – shows — how this photograph sees the piece, judged against that front: "front"; "side-front-left" (from a side, with the front pointing to the LEFT of this image); "side-front-right" (the front pointing to the RIGHT); "back" (from directly behind); "three-quarter" (between the front or back and a side); "top" (looking down from above); "bottom"; "detail" (a close-up of only part of the piece); "worn" (on a person or a hand); or "unclear".
+  – facing — which way the piece's front points, as seen in this photograph: "toward the camera" (seen face-on), "left" or "right" (seen from the side, with the front at that edge of the image), "away from the camera" (seen from behind: the front is on the far side and the back, inside or underside of it faces you), or one of the directions in between.
+  – cameraHeight — how high this photograph's own camera was, in degrees above the level of the turntable the piece rests on: 0 = level with it, 30 = looking somewhat down, 90 = straight down from above, -90 = straight up from below.
+  – shows — how this photograph sees the piece, judged against that front: "front"; "side-front-left" (from a side, with the front pointing to the LEFT of this image); "side-front-right" (the front pointing to the RIGHT); "back" (from behind: the front is on the far side and the back, inside or underside of the piece faces the camera, also when the camera looks somewhat down onto it); "three-quarter" (between the front or back and a side); "top" (only from straight above, where neither the front nor the back is seen); "bottom" (only from straight below); "detail" (a close-up of only part of the piece); "worn" (on a person or a hand); or "unclear".
   – whole — true when the whole piece is in this photograph, uncropped, and on its own (not worn or held).`;
 }
 
@@ -569,8 +598,13 @@ function PIECE_READING_SCHEMA() {
         type: Type.ARRAY,
         items: {
           type: Type.OBJECT,
-          properties: { shows: { type: Type.STRING, enum: PHOTO_SHOWS }, whole: { type: Type.BOOLEAN } },
-          required: ["shows", "whole"],
+          properties: {
+            facing: { type: Type.STRING, enum: FACINGS },
+            cameraHeight: { type: Type.INTEGER },
+            shows: { type: Type.STRING, enum: PHOTO_SHOWS },
+            whole: { type: Type.BOOLEAN },
+          },
+          required: ["facing", "cameraHeight", "shows", "whole"],
         },
       },
     },
@@ -799,6 +833,28 @@ function KEYFRAME_CHECK_SCHEMA() {
   };
 }
 
+/**
+ * The check on each filmed quarter: `count` stills of it, in order, read for
+ * which way the front points, against the finished front and back frames (the
+ * first two images) — so what counts as the front is seen, not guessed. A take that went the long way round shows sides
+ * of the piece its quarter never passes (see turnedWrongWay).
+ */
+function buildFacingPrompt(count) {
+  return `Image 1 shows ONE piece of jewellery from its FRONT, image 2 shows the same piece from its BACK. The ${count} images after them are stills, in order, from a video of that piece turning on a turntable. The camera never moves.
+For each still, say which way that front points, as seen in the image: "toward the camera" (as in image 1), "left" or "right" (seen from the side, with the front at that edge of the image), "away from the camera" (as in image 2: the front is on the far side and the back, inside or underside of it faces you), or one of the directions in between.
+Judge every still on its own by what it shows. The piece may turn either way, or go one way and then back, so do not assume a steady turn.
+Answer with "facing": one entry per still, in order, leaving out images 1 and 2.`;
+}
+
+function FACING_SCHEMA() {
+  const { Type } = require("@google/genai");
+  return {
+    type: Type.OBJECT,
+    properties: { facing: { type: Type.ARRAY, items: { type: Type.STRING, enum: FACINGS } } },
+    required: ["facing"],
+  };
+}
+
 const ASPECT_RATIOS = ["16:9", "9:16"];
 const DEFAULT_ASPECT_RATIO = "16:9";
 const RESOLUTIONS = ["720p", "1080p"];
@@ -806,6 +862,8 @@ const DEFAULT_RESOLUTION = "720p";
 
 module.exports = {
   CAMERA_STYLES,
+  SCRIPT_CAMERA,
+  SCRIPT_MAX,
   MOOD_STYLES,
   DEFAULT_NEGATIVE_PROMPT,
   buildImageAnimationPrompt,
@@ -826,6 +884,9 @@ module.exports = {
   buildTurnedKeyframePrompt,
   buildKeyframeCheckPrompt,
   KEYFRAME_CHECK_SCHEMA,
+  FACINGS,
+  buildFacingPrompt,
+  FACING_SCHEMA,
   ASPECT_RATIOS,
   DEFAULT_ASPECT_RATIO,
   RESOLUTIONS,
