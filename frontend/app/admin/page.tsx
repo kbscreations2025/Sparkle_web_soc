@@ -21,7 +21,6 @@ import {
 } from "@/lib/api";
 import { MemberRows } from "@/components/admin/MemberRows";
 import { AddMemberPanel } from "@/components/admin/AddMemberPanel";
-import { MoveMemberPanel } from "@/components/admin/MoveMemberPanel";
 import { Modal } from "@/components/admin/Modal";
 import { SendUpdateDialog } from "@/components/admin/SendUpdateDialog";
 import { Select, type SelectOption } from "@/components/ui/Select";
@@ -140,8 +139,6 @@ export default function ConsolePage() {
   const [historyFor, setHistoryFor] = useState<Organization | null>(null);
   /** "Send an update" open — for everyone, or pre-picked to one member. */
   const [sendingUpdate, setSendingUpdate] = useState<{ orgId: string; member: Member } | "open" | null>(null);
-  /** "Move to another organization" open for this person. */
-  const [moving, setMoving] = useState<{ orgId: string; member: Member } | null>(null);
   const [creating, setCreating] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   /** The organization whose emails were just copied, to tick its button. */
@@ -324,7 +321,6 @@ export default function ConsolePage() {
   }
 
   async function handleMoved(fromId: string, toId: string) {
-    setMoving(null);
     // The central list says who is where, so it is read again next time.
     setAppUsers([]);
     await Promise.all([loadMembers(fromId), loadMembers(toId), reloadOrgs()]);
@@ -667,7 +663,6 @@ export default function ConsolePage() {
                                   groups={groups}
                                   onPatch={(id, patch) => handlePatchMember(org.id, id, patch)}
                                   onRemove={(member) => handleRemoveMember(org.id, member)}
-                                  onMove={organizations.length > 1 ? (member) => setMoving({ orgId: org.id, member }) : undefined}
                                   onGrantCredits={(member) =>
                                     setGrantTarget({
                                       orgId: org.id,
@@ -716,17 +711,6 @@ export default function ConsolePage() {
           </Modal>
         );
       })()}
-
-      {moving && (
-        <Modal onClose={() => setMoving(null)}>
-          <MoveMemberPanel
-            member={moving.member}
-            organizations={organizations.filter((org) => org.id !== moving.orgId)}
-            onMoved={(toId) => handleMoved(moving.orgId, toId)}
-            onClose={() => setMoving(null)}
-          />
-        </Modal>
-      )}
 
       {sendingUpdate && (
         <SendUpdateDialog

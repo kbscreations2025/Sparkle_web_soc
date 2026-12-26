@@ -37,7 +37,7 @@ function assetTypeFor(mimeType) {
  * is a choice; the sketch tools' paper isn't a background at all; and the
  * rest put jewellery on people or in scenes.
  */
-const WHITE_BACKGROUND_TOOLS = new Set(["cleaning", "chat_to_edit", "sketch_to_image", "text_to_image"]);
+const WHITE_BACKGROUND_TOOLS = new Set(["cleaning", "chat_to_edit", "sketch_to_image", "text_to_image", "cad_to_render"]);
 
 /**
  * One output with its near-white background made pure white — see

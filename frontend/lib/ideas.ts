@@ -163,6 +163,9 @@ export function chatIdeas(tool: string, quick: readonly string[] = []): Ideas {
 /** For the notes beside a sketch. */
 export const SKETCH_NOTE_IDEAS: Ideas = { groups: [VIEWS_IN_WORDS, METAL, STONES, FINISH] };
 
+/** For the notes beside a CAD drawing, whose views are picked rather than typed. */
+export const CAD_NOTE_IDEAS: Ideas = { groups: [METAL, STONES, FINISH] };
+
 const PHOTO_IDEAS: Ideas = {
   groups: [
     quickChanges([

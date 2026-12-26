@@ -5,6 +5,19 @@ const assert = require("node:assert/strict");
 const { detectIntent, viewsAsked, applyIntentToPrompt, describeIntent, firstViewNote } = require("./prompts/intent");
 const { buildTurn } = require("./jobs/chatToEdit");
 
+const { CATEGORIES, VIEW_BY_ID, viewIdsFor, buildViewPrompt } = require("./prompts/productViews");
+
+test("every kind of piece in the Views Generator starts from its own views and asks for each one", () => {
+  for (const [category, { piece, keyViews }] of Object.entries(CATEGORIES)) {
+    const ids = viewIdsFor(category);
+    assert.ok(keyViews.length && keyViews.every((id) => ids.includes(id)), category);
+    for (const viewId of ids) {
+      const prompt = buildViewPrompt({ viewId, photoViews: keyViews.slice(0, 1), category });
+      assert.ok(prompt.includes(VIEW_BY_ID.get(viewId).camera) && prompt.includes(`one real ${piece}`), viewId);
+    }
+  }
+});
+
 const image = { mimeType: "image/png", base64: "eA==" };
 
 test("a message that asks for a view is told apart from one that only mentions one", () => {

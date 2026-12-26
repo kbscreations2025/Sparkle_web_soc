@@ -2,7 +2,8 @@
 
 import { useRef, useState } from "react";
 import Image from "next/image";
-import { Download, Loader2, RotateCcw, Rotate3d, X } from "lucide-react";
+import { Download, Lightbulb, Loader2, Lock, RotateCcw, Rotate3d, X } from "lucide-react";
+import { PiecePicker } from "@/components/studio/PiecePicker";
 import { PromptCard } from "@/components/studio/PromptCard";
 import { ErrorBanner, RunButton } from "@/components/studio/ToolChrome";
 import { GenerationResults } from "@/components/studio/GenerationResults";
@@ -41,7 +42,7 @@ type View = { id: ProductViewId; label: string; hint: string; example?: string; 
  * of the piece each one shows — so the best photo to generate the rest from
  * comes first — and `key` marks those that show enough to start from.
  *
- * Rings and bracelets share one set:
+ * For a ring:
  *  - 3/4 shows the stone's shape, the setting's height and the band at once;
  *  - front gives the stone and head exactly, but not how tall the setting is;
  *  - side gives the profile and gallery, but hides the stone's outline;
@@ -50,12 +51,39 @@ type View = { id: ProductViewId; label: string; hint: string; example?: string; 
 const CATEGORIES: { id: ProductViewCategory; label: string; views: View[] }[] = [
   {
     id: "ring",
-    label: "Ring & Bracelet",
+    label: "Ring",
     views: [
-      { id: "three-quarter", label: "3/4 angle", hint: "Classic hero angle", example: "/product-views/three-quarter.jpg", key: true },
-      { id: "front", label: "Front", hint: "Top-down, stone facing you", example: "/product-views/front.jpg", key: true },
-      { id: "side", label: "Side", hint: "Profile of the setting", example: "/product-views/side.jpg" },
-      { id: "upright", label: "Upright", hint: "Standing, through the band", example: "/product-views/upright.jpg" },
+      { id: "three-quarter", label: "3/4 angle", hint: "Classic hero angle", example: "/product-views/ring-three-quarter.jpg", key: true },
+      { id: "front", label: "Front", hint: "Top-down, stone facing you", example: "/product-views/ring-front.jpg", key: true },
+      { id: "side", label: "Side", hint: "Profile of the setting", example: "/product-views/ring-side.jpg" },
+      { id: "upright", label: "Upright", hint: "Standing, through the band", example: "/product-views/ring-upright.jpg" },
+    ],
+  },
+  {
+    id: "bangle",
+    label: "Bangle",
+    views: [
+      { id: "bangle-front", label: "Front", hint: "Lying flat, front facing you", example: "/product-views/bangle-front.jpg", key: true },
+      { id: "bangle-angle", label: "Tilted 3/4", hint: "Set diagonally, inside showing", example: "/product-views/bangle-angle.jpg", key: true },
+      { id: "bangle-side", label: "Side", hint: "Narrow profile of the band", example: "/product-views/bangle-side.jpg" },
+      { id: "bangle-upright", label: "Upright", hint: "Standing, looking through it", example: "/product-views/bangle-upright.jpg" },
+    ],
+  },
+  {
+    id: "bracelet",
+    label: "Bracelet",
+    views: [
+      { id: "bracelet-loop", label: "Clasp back", hint: "Fastened, front facing you", example: "/product-views/bracelet-loop.jpg", key: true },
+      { id: "bracelet-straight", label: "Laid straight", hint: "Opened out in one line", example: "/product-views/bracelet-straight.jpg", key: true },
+      { id: "bracelet-clasp", label: "Clasp front", hint: "Fastened, clasp facing you", example: "/product-views/bracelet-clasp.jpg", key: true },
+    ],
+  },
+  {
+    id: "necklace",
+    label: "Necklace",
+    views: [
+      { id: "necklace-full", label: "Full", hint: "The whole necklace and its clasp", example: "/product-views/necklace-full.jpg", key: true },
+      { id: "necklace-close", label: "Close-up", hint: "The front part, closer", example: "/product-views/necklace-close.jpg" },
     ],
   },
   {
@@ -64,6 +92,7 @@ const CATEGORIES: { id: ProductViewCategory; label: string; views: View[] }[] = 
     views: [
       { id: "earring-pair", label: "Pair front", hint: "Both earrings facing you", example: "/product-views/earring-pair.jpg", key: true },
       { id: "earring-front-side", label: "Front + side", hint: "One face-on, one in profile", example: "/product-views/earring-front-side.jpg", key: true },
+      { id: "earring-front-angle", label: "Front + 3/4", hint: "One face-on, one turned with its back", example: "/product-views/earring-front-angle.jpg", key: true },
     ],
   },
   {
@@ -76,12 +105,13 @@ const CATEGORIES: { id: ProductViewCategory; label: string; views: View[] }[] = 
   },
 ];
 
-/** "3/4 angle or front" — the views a run can start from, for the hints. */
+/** "3/4 angle or front", "a, b or c" — the views a run can start from, for the hints. */
 function keyViewNames(views: View[]) {
   return views
     .filter((view) => view.key)
     .map((view) => view.label.toLowerCase())
-    .join(" or ");
+    .join(", ")
+    .replace(/, ([^,]*)$/, " or $1");
 }
 
 const REFINE_HINTS = ["Match the side stones to the front view", "Make the metal shinier", "Soften the shadow", "Show more of the band"];
@@ -279,42 +309,20 @@ export default function ProductViewsPage() {
       <ErrorBanner message={workspace.error} />
 
       <div className="flex-1 overflow-y-auto px-4 py-6 md:px-8 md:py-8">
-        <div className="mx-auto max-w-3xl space-y-6">
+        <div className="mx-auto max-w-4xl space-y-5">
           {picker.inputs}
+
+          <p className="flex items-start gap-2 rounded-lg border border-gold/30 bg-gold/[0.08] px-3 py-2 text-[12px] leading-snug text-cream">
+            <Lightbulb size={14} aria-hidden className="mt-px shrink-0 text-gold" />
+            <span>
+              <strong className="font-semibold">Don&apos;t rely on one view.</strong> Add more views of your jewellery so its details can be studied properly — the more you add, the better the results.
+            </span>
+          </p>
 
           {/* What kind of piece — each is showcased from its own angles. */}
           <section className="space-y-2">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-cream">Piece</h2>
-            <div className="grid grid-cols-3 gap-2">
-              {CATEGORIES.map((entry) => {
-                const active = entry.id === category;
-                return (
-                  <button
-                    key={entry.id}
-                    type="button"
-                    onClick={() => setCategory(entry.id)}
-                    disabled={locked && !active}
-                    aria-pressed={active}
-                    className={cn(
-                      "flex flex-col items-center gap-1.5 rounded-xl border p-2 text-center transition-colors disabled:opacity-50 sm:flex-row sm:gap-2.5 sm:text-left",
-                      active
-                        ? "border-gold/50 bg-gold/[0.08]"
-                        : "border-white/[0.08] bg-surface-raised hover:border-gold/30"
-                    )}
-                  >
-                    <span className="relative h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-black/[0.06] bg-white">
-                      <Image src={entry.views[0].example!} alt="" fill sizes="40px" className="object-contain" />
-                    </span>
-                    <span className="min-w-0 max-w-full">
-                      <span className={cn("block truncate text-[11px] sm:text-[12px] font-medium", active ? "text-cream" : "text-muted")}>
-                        {entry.label}
-                      </span>
-                      <span className="block text-[10px] text-faint">{entry.views.length} views</span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+            <PiecePicker pieces={CATEGORIES} value={category} onChange={setCategory} disabled={locked} className="grid-cols-6" />
           </section>
 
           <section className="space-y-2">
@@ -330,6 +338,8 @@ export default function ProductViewsPage() {
                 const pending = busy && runViews.includes(view.id);
                 // Asked for last run but never came back — it's queued for the next one.
                 const missed = !busy && !photo && !result && ranHere && runViews.includes(view.id);
+                // The lesser angles only add detail to a key photo, so they open once there is one.
+                const needsKey = !view.key && !hasKeyPhoto;
                 const off = !photo && !result && !pending && skipped[view.id];
                 // A skipped box drains to grey, so it reads as "won't be made" at a glance.
                 const drained = off && "grayscale opacity-45";
@@ -348,14 +358,16 @@ export default function ProductViewsPage() {
                   <div
                     key={view.id}
                     onDragOver={(event) => {
-                      if (locked) return;
                       event.preventDefault();
-                      setDropTarget(view.id);
+                      // Refused here, or the browser would leave the page to open the dropped file.
+                      if (locked || needsKey) event.dataTransfer.dropEffect = "none";
+                      else setDropTarget(view.id);
                     }}
                     onDragLeave={() => setDropTarget(null)}
                     onDrop={(event) => {
                       event.preventDefault();
                       setDropTarget(null);
+                      if (locked || needsKey) return;
                       void place(view.id, event.dataTransfer.files[0]);
                     }}
                     className={cn(
@@ -373,7 +385,11 @@ export default function ProductViewsPage() {
                       className={cn(
                         "relative aspect-square w-full overflow-hidden rounded-lg",
                         // Waiting for a photo: the same gold upload frame as every other upload.
-                        photo || result || pending ? "border border-white/[0.06] bg-white" : uploadFrame({ dragging: dropTarget === view.id }),
+                        photo || result || pending
+                          ? "border border-white/[0.06] bg-white"
+                          : needsKey
+                            ? "border-2 border-dashed border-black/10 bg-black/[0.02]"
+                            : uploadFrame({ dragging: dropTarget === view.id }),
                         // After the frame, so its colour transition doesn't replace the grey-out's.
                         "transition-[filter,opacity,border-color,background-color]",
                         drained
@@ -430,6 +446,11 @@ export default function ProductViewsPage() {
                             <X size={12} />
                           </button>
                         </>
+                      ) : needsKey ? (
+                        <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 px-2 text-center text-faint">
+                          <Lock size={16} aria-hidden />
+                          <span className="text-[11px]">Add a key photo first</span>
+                        </div>
                       ) : (
                         <button
                           type="button"
@@ -437,7 +458,7 @@ export default function ProductViewsPage() {
                           onClick={() => pick(view.id)}
                           className="flex h-full w-full flex-col items-center justify-center gap-1.5 disabled:pointer-events-none"
                         >
-                          <UploadSlotFace label="Upload photo" />
+                          <UploadSlotFace label={view.key ? "Upload photo" : "Add for more detail"} />
                         </button>
                       )}
                     </div>

@@ -9,6 +9,7 @@ const { connectDb } = require("./db");
 const authRoutes = require("./routes/auth");
 const adminRoutes = require("./routes/admin");
 const adminPricingRoutes = require("./routes/adminPricing");
+const adminUsageRoutes = require("./routes/adminUsage");
 const notificationRoutes = require("./routes/notifications");
 const cleaningRoutes = require("./routes/cleaning");
 const chatToEditRoutes = require("./routes/chatToEdit");
@@ -20,6 +21,7 @@ const imageToVideoRoutes = require("./routes/imageToVideo");
 const marketingKitRoutes = require("./routes/marketingKit");
 const productBackgroundRoutes = require("./routes/productBackground");
 const productViewsRoutes = require("./routes/productViews");
+const cadToRenderRoutes = require("./routes/cadToRender");
 const replacementRoutes = require("./routes/replacement");
 const lexiconRoutes = require("./routes/lexicon");
 const trendRoutes = require("./routes/trends");
@@ -74,6 +76,7 @@ app.use("/api/auth", authRoutes);
 // Mounted ahead of adminRoutes: both live under /api/admin, and the pricing
 // router owns the /pricing subtree entirely.
 app.use("/api/admin/pricing", adminPricingRoutes);
+app.use("/api/admin/usage", adminUsageRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/cleaning", cleaningRoutes);
@@ -98,6 +101,7 @@ app.use("/api/product-background", productBackgroundRoutes);
 // Cards on Image Cleaning — they run under that tool's grant and pricing.
 app.use("/api/product-views", productViewsRoutes);
 app.use("/api/replacement", replacementRoutes);
+app.use("/api/cad-to-render", cadToRenderRoutes);
 app.use("/api/lexicon", lexiconRoutes);
 app.use("/api/trends", trendRoutes);
 app.use("/api/history", historyRoutes);

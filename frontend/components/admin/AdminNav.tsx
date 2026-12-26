@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Building2, Coins, KeyRound, ScrollText, type LucideIcon } from "lucide-react";
+import { BarChart3, Building2, Coins, KeyRound, ScrollText, type LucideIcon } from "lucide-react";
 import { NavBar, NavLogo, NavDivider } from "@/components/nav/NavBar";
 import { AccountMenu } from "@/components/nav/AccountMenu";
 import { cn } from "@/lib/utils";
@@ -11,6 +11,7 @@ const CONSOLE_NAV = [
   { href: "/admin", label: "Organizations", icon: Building2 },
   { href: "/admin/api-keys", label: "API Keys", icon: KeyRound },
   { href: "/admin/pricing", label: "Pricing", icon: Coins },
+  { href: "/admin/usage", label: "Usage", icon: BarChart3 },
   { href: "/admin/audit-log", label: "Audit Log", icon: ScrollText },
 ];
 

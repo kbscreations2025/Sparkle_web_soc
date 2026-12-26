@@ -20,6 +20,7 @@ const GENERATION_TOOLS = [
   "marketing_kit",
   "chat_to_edit",
   "product_background",
+  "cad_to_render",
 ];
 
 /**

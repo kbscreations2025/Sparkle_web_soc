@@ -1451,15 +1451,25 @@ export function refineSketchToImage(body: RefineBody<string> & { drawingType?: S
 
 /** A standard catalogue angle Product Views covers. */
 /** Kinds of piece — each is showcased from its own set of angles. */
-export type ProductViewCategory = "ring" | "earrings" | "pendant";
+export type ProductViewCategory = "ring" | "bangle" | "bracelet" | "necklace" | "earrings" | "pendant";
 
 export type ProductViewId =
   | "three-quarter"
   | "front"
   | "side"
   | "upright"
+  | "bangle-front"
+  | "bangle-upright"
+  | "bangle-side"
+  | "bangle-angle"
+  | "bracelet-loop"
+  | "bracelet-straight"
+  | "bracelet-clasp"
+  | "necklace-full"
+  | "necklace-close"
   | "earring-pair"
   | "earring-front-side"
+  | "earring-front-angle"
   | "pendant-front"
   | "pendant-side";
 
@@ -1476,6 +1486,31 @@ export function generateProductViews(body: {
 }) {
   return apiRequest<QueuedResult>("/api/product-views", { method: "POST", body: JSON.stringify(body) });
 }
+
+/** Corel / CAD to Render: one photograph per view, each made from the whole CAD sheet. */
+export function cadToRender(body: {
+  /** The CAD sheet or sheets of one piece, as data URIs. */
+  images: string[];
+  /** A piece and its views, as in the backend's prompts/cadToRender.js. */
+  category: string;
+  views: string[];
+  /** Stone counts and prongs every photo is held to, one per line. */
+  details?: string;
+  notes?: string;
+  model: string;
+  quality?: string;
+  preview?: string | null;
+}) {
+  return apiRequest<QueuedResult>("/api/cad-to-render", { method: "POST", body: JSON.stringify(body) });
+}
+
+/** What is on the drawing, read for the jeweller to correct. `unsure`: the lines whose readings disagreed. */
+export function readCadDetails(images: string[]) {
+  return apiRequest<{ details: string[]; unsure: string[] }>("/api/cad-to-render/read", { method: "POST", body: JSON.stringify({ images }) });
+}
+
+/** A follow-up on one of its photographs. */
+export const refineCadRender = refineOn<string>("/api/cad-to-render");
 
 /** Replacement: what is being worn in the photo — each is fitted and sized against its own part of the body. */
 export type ReplacementCategory = "ring" | "earrings" | "necklace" | "bracelet";
@@ -3040,4 +3075,40 @@ export function savePushSubscription(subscription: PushSubscriptionJSON) {
 
 export function removePushSubscription(endpoint: string) {
   return apiRequest("/api/notifications/push/remove", { method: "POST", body: JSON.stringify({ endpoint }) });
+}
+
+// ── usage (super admins) ─────────────────────────────────────────────────────
+
+export type UsageTotals = {
+  runs: number;
+  inputs: number;
+  images: number;
+  videos: number;
+  coins: number;
+  providerUsd: number;
+  /** Coins charged for work with no provider rate, so missing from `providerUsd`. */
+  unpricedCoins: number;
+};
+
+export type UsagePerson = UsageTotals & {
+  userId: string;
+  name: string;
+  email: string;
+  organization: string;
+  removed: boolean;
+  breakdown: (UsageTotals & { tool: string; model: string; label: string })[];
+  /** The same work split by day ("YYYY-MM-DD" in India), for the charts. */
+  days: (UsageTotals & { tool: string; label: string; day: string })[];
+};
+
+export type UsageReport = {
+  people: UsagePerson[];
+  organizations: { id: string; name: string }[];
+  usdToInr: number;
+};
+
+/** Empty filters are left off. */
+export function fetchUsage(filters: { from?: string; to?: string; organizationId?: string }) {
+  const query = new URLSearchParams(Object.entries(filters).filter(([, value]) => value) as [string, string][]);
+  return apiRequest<UsageReport>(`/api/admin/usage?${query}`);
 }

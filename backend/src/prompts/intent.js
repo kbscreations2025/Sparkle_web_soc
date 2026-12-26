@@ -597,6 +597,8 @@ const TOOL_PROFILES = {
   text_to_sketch: { designTool: true, medium: "sketch", maxExplore: 3 },
   image_to_sketch: { designTool: true, medium: "sketch", maxExplore: 3 },
   cleaning: { designTool: false, medium: "photo", maxExplore: 1 },
+  // The CAD is the piece that will be made, so it is never redesigned.
+  cad_to_render: { designTool: false, medium: "photo", maxExplore: 1 },
   life_style: { designTool: false, medium: "scene", maxExplore: 3 },
   marketing_kit: { designTool: false, medium: "scene", maxExplore: 1 },
 };

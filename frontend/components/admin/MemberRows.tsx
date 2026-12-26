@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { ArrowRightLeft, Mail, Minus, Monitor, Plus, Shield, SlidersHorizontal, Trash2, Loader2 } from "lucide-react";
+import { Mail, Minus, Monitor, Plus, Shield, SlidersHorizontal, Trash2, Loader2 } from "lucide-react";
 import type { GrantGroup, Member, DataScope, updateMember } from "@/lib/api";
 import { Modal } from "@/components/admin/Modal";
 import { DailyAllowanceControl } from "@/components/admin/DailyAllowanceControl";
@@ -52,7 +52,6 @@ export function MemberRows({
   groups,
   onPatch,
   onRemove,
-  onMove,
   onGrantCredits,
   onSendUpdate,
   onReclaimCredits,
@@ -66,8 +65,6 @@ export function MemberRows({
   groups: GrantGroup[];
   onPatch: (id: string, patch: Parameters<typeof updateMember>[1]) => Promise<void>;
   onRemove: (member: Member) => Promise<void>;
-  /** Opens "Move to another organization". Super admins only. */
-  onMove?: (member: Member) => void;
   /** Opens the grant dialog for this person. Optional so other callers need not offer it. */
   onGrantCredits?: (member: Member) => void;
   /** Opens "Send an update" for this one person. */
@@ -149,7 +146,6 @@ export function MemberRows({
               onToggle={() => setOpenId(openId === member.id ? null : member.id)}
               onPatch={(patch) => onPatch(member.id, patch)}
               onRemove={() => onRemove(member)}
-              onMove={onMove}
               onGrantCredits={onGrantCredits}
               onSendUpdate={onSendUpdate}
               onReclaimCredits={onReclaimCredits}
@@ -174,7 +170,6 @@ function MemberRow({
   onToggle,
   onPatch,
   onRemove,
-  onMove,
   onGrantCredits,
   onSendUpdate,
   onReclaimCredits,
@@ -191,7 +186,6 @@ function MemberRow({
   onToggle: () => void;
   onPatch: (patch: Parameters<typeof updateMember>[1]) => Promise<void>;
   onRemove: () => Promise<void>;
-  onMove?: (member: Member) => void;
   onGrantCredits?: (member: Member) => void;
   onSendUpdate?: (member: Member) => void;
   onReclaimCredits?: (member: Member) => void;
@@ -465,15 +459,6 @@ function MemberRow({
 
         <td className={cn(CELL, "text-right")}>
           <div className="inline-flex items-center gap-1">
-            {onMove && (
-              <button
-                onClick={() => onMove(member)}
-                title={`Move ${member.name || member.email} to another organization`}
-                className="rounded border border-white/10 p-1 text-muted transition-colors hover:bg-white/[0.07] hover:text-cream"
-              >
-                <ArrowRightLeft size={12} />
-              </button>
-            )}
             {onSendUpdate && (
               <button
                 onClick={() => onSendUpdate(member)}

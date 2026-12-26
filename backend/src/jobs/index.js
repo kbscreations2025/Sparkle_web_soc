@@ -15,4 +15,5 @@ require("./marketingKit");
 require("./presentation");
 require("./productBackground");
 require("./productViews");
+require("./cadToRender");
 require("./replacement");

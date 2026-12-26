@@ -59,7 +59,7 @@ const MODES: CleaningMode[] = [
   {
     id: "views",
     label: "Views Generator",
-    description: "Rings, bracelets, earrings or pendants — drop the angles you have, the missing views are made",
+    description: "Rings, bangles, bracelets, necklaces, earrings or pendants — drop the angles you have, the missing views are made",
     icon: Rotate3d,
     href: "/cleaning/views",
   },

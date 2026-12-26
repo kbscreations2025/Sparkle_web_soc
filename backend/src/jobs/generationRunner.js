@@ -135,7 +135,8 @@ async function runGenerationJob({
    * `async ({ output, shot, regenerate }) => output` — for a tool whose image
    * isn't finished when the model answers: Replacement puts the photo's own
    * pixels back around the new piece. `regenerate()` asks the model again,
-   * for an answer that can't be used. First-run shots only; runs before the
+   * for an answer that can't be used, with anything passed to it added to the
+   * prompt. First-run shots only; runs before the
    * live preview, so what arrives on screen is what is stored.
    */
   finishImage,
@@ -262,19 +263,19 @@ async function runGenerationJob({
   const settled = await withProgress({ from: 20, to: 85, phase: "generating", steps: count }, ({ stepDone }) =>
     Promise.allSettled(
       shots.map(async (shot) => {
-        const call = () =>
+        const call = (added = "") =>
           routeProviderCall({
             tenant,
             provider,
             modelId: model,
-            prompt: shot.prompt,
+            prompt: shot.prompt + added,
             quality,
             aspectRatio: data.aspectRatio || null,
             images: shot.images.map(({ mimeType, base64 }) => ({ mimeType, base64 })),
           });
         let result = await call();
         if (finishImage) {
-          const output = await finishImage({ output: result.output, shot, regenerate: async () => (await call()).output });
+          const output = await finishImage({ output: result.output, shot, regenerate: async (added) => (await call(added)).output });
           result = { ...result, output };
         }
 

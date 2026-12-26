@@ -172,8 +172,6 @@ export const TOOLS: Tool[] = [
     image: "/dashboard/cad-to-render.svg",
     href: "/cad-to-render",
     permission: "tool.cad_to_render.run",
-    // Nothing runs there yet. Goes once it does, with the key added to backend/src/generations.js.
-    inHistory: false,
   },
 ];
 
@@ -260,6 +258,7 @@ const TOOL_COLORS: Record<string, string> = {
   marketing_kit: "20 70% 58%",
   chat_to_edit: "285 50% 62%",
   product_background: "330 45% 60%",
+  cad_to_render: "160 50% 38%",
   // Image Cleaning's own cards, in hues no other tool is near.
   shank_retouch: "190 55% 48%",
   views_generator: "60 55% 42%",
@@ -311,6 +310,7 @@ export const TOOL_WORKSPACE_PATHS: Record<string, string> = {
   // so the picker is the honest place to send someone back to.
   marketing_kit: "/marketing-kit",
   product_background: "/chat-to-edit",
+  cad_to_render: "/cad-to-render",
 };
 
 /**
