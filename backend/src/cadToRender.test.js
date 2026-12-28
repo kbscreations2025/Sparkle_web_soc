@@ -57,3 +57,11 @@ test("the page offers exactly the views the server knows", () => {
   const offered = [...page.matchAll(/\{ id: "([\w-]+)", label: "([^"]+)", hint:/g)].map(([, id, label]) => `${id}|${label}`);
   assert.deepEqual(offered.sort(), kinds.flatMap(([, { views }]) => views.map(({ id, label }) => `${id}|${label}`)).sort());
 });
+
+test("the check knows the view and the jeweller's notes, so neither is counted as a mistake", async () => {
+  let asked;
+  const call = async ({ prompt }) => ((asked = prompt), { wrong: [] });
+  const upright = CAD_CATEGORIES.bridal.views.find(({ id }) => id === "bridal-upright");
+  await finishExactly({ output: "photo", shot: { viewId: upright.id, camera: upright.camera }, details: "Wedding band: 9 round stones", notes: "six prongs", call });
+  assert.match(asked, /ONLY the engagement ring[^]*view leaves out is not wrong[^]*wins over the list: six prongs/);
+});

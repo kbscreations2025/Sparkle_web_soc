@@ -169,6 +169,7 @@ async function runChatToEditJob({ job, data, setProgress, withProgress }) {
           modelId: model,
           prompt,
           quality,
+          keepShape: true,
           images: images.map(({ mimeType, base64 }) => ({ mimeType, base64 })),
         });
         const output = await matchColour(result.output, colourAnchors, instruction);

@@ -7,8 +7,7 @@ const { resolveSketchMode, variationCountFor, describeSketchMode } = require("..
 const { drawingTypeOf } = require("../prompts/sketch");
 const { queueGeneration, parseImages, readRefinement, MAX_REFERENCE_PHOTOS } = require("./queueGeneration");
 const { readTrendCues } = require("../services/trends");
-const { nearestAspectRatio } = require("../services/cutout");
-const sharp = require("sharp");
+const { aspectOf } = require("../services/cutout");
 
 /**
  * The three sketch tools' entry points. Each validates what only it knows —
@@ -22,16 +21,6 @@ const sharp = require("sharp");
 /** Photo-driven tools default to a single result; text-driven ones to four. */
 const PHOTO_DEFAULT_COUNT = 1;
 const TEXT_DEFAULT_COUNT = 2;
-
-/** The supported ratio nearest a CAD sheet's own shape; null (the model's default) if it can't be read. */
-async function sketchAspect(image) {
-  try {
-    const { width, height } = await sharp(Buffer.from(image.base64, "base64")).metadata();
-    return width && height ? nearestAspectRatio(width, height) : null;
-  } catch {
-    return null;
-  }
-}
 
 const router = express.Router();
 router.use(requireAuth);
@@ -133,7 +122,7 @@ router.post("/sketch-to-image", requirePermission("tool.sketch_to_image.run"), a
   // default 1:1 can't stay stacked. A hand sketch, and any variation (a new
   // single piece), keeps the model's default.
   const drawingType = drawingTypeOf(body.drawingType);
-  const aspectRatio = drawingType === "cad" && mode !== "variations" ? await sketchAspect(sketches[0]) : null;
+  const aspectRatio = drawingType === "cad" && mode !== "variations" ? await aspectOf(sketches[0]) : null;
 
   return queueGeneration(req, res, {
     type: SKETCH_TO_IMAGE_JOB,

@@ -73,3 +73,22 @@ test("sizes are told as proportions, on a first run too", async () => {
   assert.match(requestNote("bands of 2, 3 and 4 mm"), /gives 3, in this order: 2 mm.*4 mm, 2 times/s);
   for (const text of ["make the band 2mm", "ring size 7, 2mm band", "18k, 1.5ct", "make it bigger"]) assert.equal(requestNote(text), "", text);
 });
+
+test("what a message says to keep is never read as the change", () => {
+  const { detectIntent, applyIntentToPrompt } = require("./prompts/intent");
+  const kinds = (text) => detectIntent(text).kinds;
+  for (const text of ["maintain metal yellow gold", "don't change the diamonds, close the hole", "yellow gold also keep same", "preserve the diamond shape in the halo"]) {
+    assert.deepEqual(kinds(text), [], text);
+  }
+  assert.deepEqual(detectIntent("keep the design but make it rose gold").metals, ["rose_gold"]);
+  assert.equal(detectIntent("keep the design as it is and just replace the diamonds with rubies").gem, "rubies");
+  assert.equal(detectIntent("keep the band, centre stone to 1.5ct").carat, "1.5ct");
+
+  // One jeweller asked ten times, and was told "change to diamond" and "recolour ALL metal parts".
+  const text = "do selected areas diamond in to metal but kept diamond sharp shape. Don't change setting and background white,maintain metal yellow gold";
+  const prompt = applyIntentToPrompt({ basePrompt: "EDIT", instruction: text, intent: detectIntent(text), tool: "chat_to_edit" });
+  assert.match(prompt, /STONES INTO METAL/);
+  assert.doesNotMatch(prompt, /STONE CHANGE|METAL CHANGE/);
+  for (const plain of ["change the diamonds to rubies", "set the diamonds in gold", "change the diamonds to gold prongs"]) assert.ok(!detectIntent(plain).intoMetal, plain);
+  assert.match(requestNote("close the hole in selected area", { pictures: true }), /MARKS:/);
+});

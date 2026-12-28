@@ -89,7 +89,7 @@ export function CampaignKitDeck({
                 aria-label={`Preview ${shot.label}`}
                 className="absolute inset-0 cursor-zoom-in"
               >
-                <Image src={shot.thumbnailUrl || shot.url} alt={shot.label} fill sizes="(max-width: 640px) 100vw, 380px" className="object-cover" />
+                <Image src={shot.thumbnailUrl || shot.url} alt={shot.label} fill sizes="(max-width: 640px) 100vw, 380px" className="object-contain" />
               </button>
               <button
                 type="button"

@@ -2823,6 +2823,10 @@ export type LookbookSummary = {
   hasUnpublishedChanges: boolean;
   coverUrl: string | null;
   publishedAt: string | null;
+  /** Visitors type a PIN first. */
+  hasPin?: boolean;
+  /** When the public link stops opening. */
+  expiresAt?: string | null;
   firstPublishedAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -2987,6 +2991,11 @@ export function renameLookbookSlug(id: string, slug: string) {
     method: "POST",
     body: JSON.stringify({ slug }),
   });
+}
+
+/** Who the public link opens for, at once: a PIN of 4 to 8 digits and its last moment. Null takes one away. */
+export function setLookbookAccess(id: string, access: { pin?: string | null; expiresAt?: string | null }) {
+  return apiRequest<{ lookbook?: Lookbook }>(`/api/lookbooks/${id}/access`, { method: "POST", body: JSON.stringify(access) });
 }
 
 export function publishLookbook(id: string) {

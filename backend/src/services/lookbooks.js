@@ -160,6 +160,8 @@ function toSummary(doc, viewer = null) {
     hasUnpublishedChanges: doc.status === "published" && Boolean(doc.published) && doc.published.revision !== doc.revision,
     coverUrl: doc.coverUrl ?? null,
     publishedAt: doc.published?.publishedAt ?? null,
+    hasPin: Boolean(doc.access?.pinHash),
+    expiresAt: doc.access?.expiresAt ?? null,
     firstPublishedAt: doc.firstPublishedAt ?? null,
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt,
@@ -295,6 +297,32 @@ async function renameSlug({ dbUser, id, slug: input }) {
   doc.slug = slug;
   await doc.save();
   return { lookbook: await toOwnerLookbook(doc), changedSlugs: [previous, slug].filter(Boolean) };
+}
+
+const hashPin = (pin, salt = crypto.randomBytes(16).toString("hex")) => `${salt}:${crypto.scryptSync(pin, salt, 32).toString("hex")}`;
+
+function pinMatches(pin, stored) {
+  const [salt] = stored.split(":");
+  return crypto.timingSafeEqual(Buffer.from(hashPin(String(pin), salt)), Buffer.from(stored));
+}
+
+/**
+ * Sets the page's PIN and its last moment; null takes one away, and one left
+ * out stays as it is. Both count for the published page from now on.
+ */
+async function setAccess({ dbUser, id, pin, expiresAt }) {
+  const doc = await findOwn(dbUser, id);
+  if (pin !== undefined) {
+    if (pin !== null && !/^\d{4,8}$/.test(String(pin))) throw new LookbookError(400, "invalid_pin", "Use 4 to 8 digits for the PIN.");
+    doc.access.pinHash = pin === null ? null : hashPin(String(pin));
+  }
+  if (expiresAt !== undefined) {
+    const date = expiresAt === null ? null : new Date(expiresAt);
+    if (date && !(date > new Date())) throw new LookbookError(400, "invalid_date", "Pick a date that hasn't passed.");
+    doc.access.expiresAt = date;
+  }
+  await doc.save();
+  return toOwnerLookbook(doc);
 }
 
 /**
@@ -532,12 +560,7 @@ async function buildSocialImage(doc) {
 
 /* ── The public read ────────────────────────────────────────────────────── */
 
-/** The access rules of later phases, honoured already so an early write can't open a page wider than meant. */
-function isOpenToPublic(doc) {
-  if (doc.access?.pinHash) return false;
-  if (doc.access?.expiresAt && new Date(doc.access.expiresAt) <= new Date()) return false;
-  return true;
-}
+const isExpired = (doc) => Boolean(doc.access?.expiresAt) && new Date(doc.access.expiresAt) <= new Date();
 
 /**
  * A published page by its link name, for anyone.
@@ -547,8 +570,11 @@ function isOpenToPublic(doc) {
  * An old name, or one typed in different case, comes back as a redirect to
  * the current name. Only the published snapshot is returned, never the
  * working copy, and nothing about who owns it.
+ *
+ * A page with a PIN answers only `locked`, without so much as its title, until
+ * `pin` is right; a wrong one comes back as `wrongPin`.
  */
-async function readPublished(rawSlug) {
+async function readPublished(rawSlug, pin) {
   const typed = String(rawSlug || "").slice(0, 200);
   const slug = normalizeSlug(typed);
   if (slug.length < SLUG_MIN) return null;
@@ -558,9 +584,14 @@ async function readPublished(rawSlug) {
   const doc = await Lookbook.findOne({ _id: claim.lookbookId, deletedAt: null, status: "published" })
     .select("slug title published access")
     .lean();
-  if (!doc?.published || !isOpenToPublic(doc)) return null;
+  if (!doc?.published || isExpired(doc)) return null;
 
   if (!claim.current || doc.slug !== typed) return { redirect: doc.slug };
+  const expiresAt = doc.access?.expiresAt ?? null;
+  if (doc.access?.pinHash) {
+    if (pin === undefined) return { locked: true, expiresAt };
+    if (!pinMatches(pin, doc.access.pinHash)) return { wrongPin: true };
+  }
 
   const { design } = doc.published;
   const lead = firstMedia(design);
@@ -571,6 +602,7 @@ async function readPublished(rawSlug) {
       description: design.meta?.description || "",
       design,
       publishedAt: doc.published.publishedAt,
+      expiresAt,
       // The made-for-previews JPEG, or the lead photo's thumbnail until it exists.
       shareImage: doc.published.ogImageUrl
         ? { url: doc.published.ogImageUrl, width: SOCIAL_WIDTH, height: SOCIAL_HEIGHT, type: "image/jpeg" }
@@ -591,6 +623,7 @@ module.exports = {
   createLookbook,
   saveLookbook,
   renameSlug,
+  setAccess,
   publishLookbook,
   unpublishLookbook,
   duplicateLookbook,

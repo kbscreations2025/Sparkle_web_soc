@@ -670,6 +670,18 @@ function nearestAspectRatio(width, height) {
   return best;
 }
 
+/** The supported ratio nearest an `{ base64 }` image's own shape; null (the model's default) if it can't be read. */
+async function aspectOf(image) {
+  try {
+    const { width, height, orientation } = await sharp(Buffer.from(image.base64, "base64")).metadata();
+    if (!width || !height) return null;
+    // A phone photo stored on its side is shown upright.
+    return orientation >= 5 ? nearestAspectRatio(height, width) : nearestAspectRatio(width, height);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * The cutout itself: an RGBA PNG at the photo's own size (up to MAX_SIDE),
  * plus what compositing it again needs — the alpha and the shadow the
@@ -810,4 +822,4 @@ async function composite(cut, { background, shadow = "none", framing = "original
     : encodeOutput(out, "image/png");
 }
 
-module.exports = { analyse, cutOut, composite, nearestAspectRatio };
+module.exports = { analyse, cutOut, composite, nearestAspectRatio, aspectOf };

@@ -18,7 +18,7 @@ const MARKS =
 const COLOUR = "(?:red|green|blue|yellow|orange|purple)";
 /** A message about marks on a picture: "the green marked lines", "where I circled". Not a hallmark, or "add a red line". */
 const MARKS_RE = new RegExp(
-  String.raw`\b(?:marked|circled|highlighted|annotated|arrows? (?:shows?|points?|pointing)|(?:my|the|these|those) (?:${COLOUR} (?:marks?|lines?|circles?|arrows?|box(?:es)?|pen)|marks|arrows))\b`,
+  String.raw`\b(?:marked|circled|highlighted|annotated|select(?:ed|ion) (?:areas?|parts?|portions?|regions?)|arrows? (?:shows?|points?|pointing)|(?:my|the|these|those) (?:${COLOUR} (?:marks?|lines?|circles?|arrows?|box(?:es)?|pen)|marks|arrows))\b`,
   "i"
 );
 

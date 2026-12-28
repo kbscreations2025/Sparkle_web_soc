@@ -186,6 +186,7 @@ async function runCleaningJob({ job, data, setProgress, withProgress }) {
         modelId: model,
         prompt,
         quality,
+        keepShape: isRefinement,
         images: [
           { mimeType: image.mimeType, base64: image.base64 },
           // Second, where the note says it is. Sent to the model only — it is

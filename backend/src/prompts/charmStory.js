@@ -1,4 +1,4 @@
-const { ASPECT_TEXT } = require("./textToImage");
+const { ASPECT_TEXT, ASPECT_RATIOS: CHARM_ASPECT_RATIOS } = require("./textToImage");
 const { buildReferenceNote } = require("./shared");
 const { HANDS_NOTE } = require("./lifestyle");
 
@@ -161,8 +161,6 @@ function shuffled(list) {
   }
   return copy;
 }
-
-const CHARM_ASPECT_RATIOS = { square: "1:1", portrait: "4:5", landscape: "16:9", story: "9:16" };
 
 /** Every image: the one necklace, built from the real charms, hanging the way real charms hang. */
 function necklaceBlock(count, metal) {

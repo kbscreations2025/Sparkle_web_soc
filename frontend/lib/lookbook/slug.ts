@@ -21,3 +21,6 @@ export function slugify(input: string): string {
 export function publicUrl(slug: string, origin = typeof window === "undefined" ? "" : window.location.origin) {
   return `${origin}/l/${slug}`;
 }
+
+/** Past its last day: the public link no longer opens, though the page is still published. */
+export const isLookbookExpired = ({ expiresAt }: { expiresAt?: string | null }) => Boolean(expiresAt) && new Date(expiresAt!) <= new Date();

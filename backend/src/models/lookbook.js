@@ -68,13 +68,10 @@ const lookbookSchema = new mongoose.Schema(
     /** A small picture for the list of lookbooks, taken from the page's first photo. */
     coverUrl: { type: String, default: null },
 
-    /*
-     * Room for the next phases, not built yet: a PIN to open the page and a
-     * date it stops opening. Nothing writes these today. When something does,
-     * the public read (services/lookbooks.js, `isOpenToPublic`) already refuses
-     * a page past its date and one with a PIN, so a half-built phase can't
-     * leave a page more open than its owner set. Analytics belong in a
-     * collection of their own, keyed by lookbook, rather than on this document.
+    /**
+     * Who the link opens for: a PIN to type first (kept only as a salted hash)
+     * and a date it stops opening. Apart from `published`, so a change counts
+     * at once, without publishing again. Honoured by `readPublished`.
      */
     access: {
       pinHash: { type: String, default: null },

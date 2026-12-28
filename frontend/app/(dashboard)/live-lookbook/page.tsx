@@ -31,7 +31,7 @@ import { whatsappShareHref } from "@/lib/lookbook/media";
 import type { LookbookDesign } from "@/lib/lookbook/types";
 import { useAuth } from "@/lib/auth-context";
 import { LOOKBOOK_PERMISSION } from "@/lib/lookbook/access";
-import { publicUrl } from "@/lib/lookbook/slug";
+import { isLookbookExpired, publicUrl } from "@/lib/lookbook/slug";
 import { can } from "@/lib/permissions";
 import { usePageActions, usePageToolbar } from "@/lib/page-toolbar-context";
 import { useEscapeKey } from "@/lib/useEscapeKey";
@@ -360,12 +360,14 @@ function LookbookTile({
       ? "Publishing…"
       : "Unpublishing…"
     : live
-      ? lookbook.hasUnpublishedChanges
-        ? "Live · edits pending"
-        : "Live"
+      ? isLookbookExpired(lookbook)
+        ? "Expired"
+        : lookbook.hasUnpublishedChanges
+          ? "Live · edits pending"
+          : "Live"
       : "Draft";
-  // Green for live, amber for live with edits waiting, stone for a draft.
-  const dot = live ? (lookbook.hasUnpublishedChanges ? "#F59E0B" : "#10B981") : "#A8A29E";
+  // Green for live, amber for live with edits waiting or past its last day, stone for a draft.
+  const dot = live ? (lookbook.hasUnpublishedChanges || isLookbookExpired(lookbook) ? "#F59E0B" : "#10B981") : "#A8A29E";
   const initial = (lookbook.ownerName || "?").trim().charAt(0).toUpperCase();
 
   return (
@@ -522,7 +524,7 @@ function LookbookPreview({ lookbook, onClose }: { lookbook: LookbookSummary; onC
         <div className="flex items-center gap-3 border-b border-white/[0.08] px-4 py-2.5">
           <span className="flex items-center gap-1 rounded-full bg-gold/10 px-2 py-0.5 text-[10.5px] font-semibold text-gold">
             {lookbook.status === "published" ? <Globe size={10} /> : <Pencil size={10} />}
-            {lookbook.status === "published" ? "Live" : "Draft"}
+            {lookbook.status !== "published" ? "Draft" : isLookbookExpired(lookbook) ? "Expired" : "Live"}
           </span>
           <div className="min-w-0 flex-1">
             <p className="truncate text-[13px] font-semibold text-cream">{lookbook.title}</p>

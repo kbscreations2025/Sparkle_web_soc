@@ -284,6 +284,10 @@ export default function ChatToEditPage() {
     const instruction = (instructionOverride ?? chatInput).trim() || "Enhance this image.";
     const asked = readSkill(instruction, skills, { attached: referenceImages.length, marked: Boolean(annotatedPhoto) });
     if (asked && "problem" in asked) return setError(asked.problem);
+    // Marks go with one message only, and "the selected area" with none is a guess that costs credits.
+    if (/\bselected (?:areas?|parts?|portions?|regions?)\b/i.test(instruction) && !annotatedPhoto && !referenceImages.length) {
+      return setError("Nothing is marked for this message. Mark the area on the picture again, or say in words where it is.");
+    }
 
     const refsThisTurn = annotatedPhoto ? [annotatedPhoto, ...referenceImages] : referenceImages;
     // A marked-up copy of the photo only shows where — every other image goes

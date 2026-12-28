@@ -35,6 +35,9 @@ function styleGuideFor(style) {
   return `${colour} velvet background with a soft plush texture, dramatic moody lighting, deep shadows`;
 }
 
+/** The Aspect Ratio chips as the image API takes them. The words below alone don't set the frame. */
+const ASPECT_RATIOS = { square: "1:1", portrait: "4:5", landscape: "16:9", story: "9:16" };
+
 /** Maps the Aspect Ratio chip to the framing instruction Gemini responds to. */
 const ASPECT_TEXT = {
   square: "square 1:1 aspect ratio",
@@ -131,4 +134,4 @@ function buildTextToImageRefinePrompt({ instruction, referenceCount = 0 }) {
   );
 }
 
-module.exports = { buildTextToImagePrompt, buildTextToImageVariationPrompt, VARIATION_FOCI, buildTextToImageRefinePrompt, STYLE_GUIDE, ASPECT_TEXT, referenceNote };
+module.exports = { buildTextToImagePrompt, buildTextToImageVariationPrompt, VARIATION_FOCI, buildTextToImageRefinePrompt, STYLE_GUIDE, ASPECT_TEXT, ASPECT_RATIOS, referenceNote };

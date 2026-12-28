@@ -1,4 +1,4 @@
-const { ASPECT_TEXT } = require("./textToImage");
+const { ASPECT_TEXT, ASPECT_RATIOS: FESTIVE_ASPECT_RATIOS } = require("./textToImage");
 const { buildReferenceNote } = require("./shared");
 
 /**
@@ -91,9 +91,6 @@ const FESTIVE_EVENTS = {
 };
 
 const FESTIVE_EVENT_IDS = Object.keys(FESTIVE_EVENTS);
-
-/** Real frame shapes for the image API, by the aspect ids the page sends. */
-const FESTIVE_ASPECT_RATIOS = { square: "1:1", portrait: "4:5", landscape: "16:9", story: "9:16" };
 
 /** Nudges parallel posters apart without changing the pieces or the event. */
 const POSTER_DIRECTIONS = [

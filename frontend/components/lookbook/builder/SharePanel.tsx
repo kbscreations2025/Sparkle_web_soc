@@ -5,7 +5,7 @@ import { Check, Copy, ExternalLink, Globe, Link2, Loader2, RotateCcw, Undo2, X }
 import { WhatsAppIcon } from "../WhatsAppIcon";
 import { checkLookbookSlug } from "@/lib/api";
 import { whatsappShareHref } from "@/lib/lookbook/media";
-import { publicUrl, slugify } from "@/lib/lookbook/slug";
+import { isLookbookExpired, publicUrl, slugify } from "@/lib/lookbook/slug";
 import type { LookbookMeta } from "@/lib/lookbook/types";
 import type { EditorSummary } from "@/lib/lookbook/useLookbookEditor";
 import { cn } from "@/lib/utils";
@@ -19,6 +19,7 @@ type SharePanelProps = {
   setMeta: (patch: Partial<LookbookMeta>) => void;
   shareImage: string | null;
   renameSlug: (slug: string) => Promise<{ ok: boolean; message?: string; suggestion?: string }>;
+  setAccess: (access: { pin?: string | null; expiresAt?: string | null }) => Promise<{ ok: boolean; message?: string }>;
   publish: () => Promise<{ ok: boolean; message?: string }>;
   unpublish: () => Promise<{ ok: boolean; message?: string }>;
   busy: "publish" | "unpublish" | null;
@@ -30,7 +31,7 @@ type SlugCheck = { state: "idle" | "checking" | "free" | "taken" | "short" | "er
  * The link and everything about sharing it: its name, whether it's live,
  * copying it, sending it on WhatsApp, and how its preview reads in a chat.
  */
-export function SharePanel({ lookbookId, summary, title, meta, setMeta, shareImage, renameSlug, publish, unpublish, busy }: SharePanelProps) {
+export function SharePanel({ lookbookId, summary, title, meta, setMeta, shareImage, renameSlug, setAccess, publish, unpublish, busy }: SharePanelProps) {
   const [draft, setDraft] = useState(summary.slug ?? "");
   const [check, setCheck] = useState<SlugCheck>({ state: "idle", slug: summary.slug ?? "" });
   const [saving, setSaving] = useState(false);
@@ -89,6 +90,7 @@ export function SharePanel({ lookbookId, summary, title, meta, setMeta, shareIma
   }
 
   const live = summary.status === "published";
+  const expired = live && isLookbookExpired(summary);
   const url = summary.slug ? publicUrl(summary.slug, origin) : "";
   const shareText = `${meta.title || title}\n${url}`;
 
@@ -108,10 +110,14 @@ export function SharePanel({ lookbookId, summary, title, meta, setMeta, shareIma
     if (!result.ok) setError(result.message || "Something went wrong.");
   }
 
-  const statusNote = live
+  const statusNote = expired
+    ? "The link's last day has passed, so it shows “page not available”. Pick a later day below to open it again."
+    : live
     ? summary.hasUnpublishedChanges
       ? "Clients still see the last published version. Update the page to show your latest edits."
-      : "Anyone with the link can open the page. No sign-in needed."
+      : summary.hasPin
+        ? "Anyone with the link and the PIN can open the page. No sign-in needed."
+        : "Anyone with the link can open the page. No sign-in needed."
     : "Publish to make the link work. Until then it shows “page not available”.";
 
   return (
@@ -121,9 +127,9 @@ export function SharePanel({ lookbookId, summary, title, meta, setMeta, shareIma
       {/* Status and the big buttons. On a phone the explanation moves into the ⓘ beside the status. */}
       <div className="space-y-2 rounded-xl border border-white/[0.08] bg-white/[0.02] p-2.5 sm:space-y-3 sm:p-3.5">
         <div className="flex items-center gap-2">
-          <span className={cn("h-2 w-2 shrink-0 rounded-full", live ? (summary.hasUnpublishedChanges ? "bg-amber-400" : "bg-emerald-400") : "bg-white/25")} />
+          <span className={cn("h-2 w-2 shrink-0 rounded-full", live ? (expired || summary.hasUnpublishedChanges ? "bg-amber-400" : "bg-emerald-400") : "bg-white/25")} />
           <p className="text-[12px] font-semibold text-cream sm:text-[13px]">
-            {live ? (summary.hasUnpublishedChanges ? "Live · changes not published yet" : "Live") : "Draft · only you can see it"}
+            {expired ? "Expired · the link is closed" : live ? (summary.hasUnpublishedChanges ? "Live · changes not published yet" : "Live") : "Draft · only you can see it"}
           </p>
           <span className="sm:hidden">
             <Hint text={statusNote} />
@@ -243,6 +249,8 @@ export function SharePanel({ lookbookId, summary, title, meta, setMeta, shareIma
       </div>
       </div>
 
+      <AccessSettings summary={summary} setAccess={setAccess} />
+
       {/* How it looks in a chat: the preview card beside the words it shows */}
       <div className="space-y-3 border-t border-white/[0.06] pt-4">
         <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Link preview</p>
@@ -273,6 +281,92 @@ export function SharePanel({ lookbookId, summary, title, meta, setMeta, shareIma
       {error && (
         <p className="flex items-start gap-1.5 text-[12px] text-red-400">
           <X size={13} className="mt-0.5 shrink-0" /> {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** The day a moment falls on here, as a date field wants it. */
+const dayOf = (moment: Date) => new Date(moment.getTime() - moment.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+
+/** Who the link opens for: a PIN, and a last day. Both count at once, without publishing again. */
+function AccessSettings({ summary, setAccess }: Pick<SharePanelProps, "summary" | "setAccess">) {
+  const [pin, setPin] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const lastDay = summary.expiresAt ? dayOf(new Date(summary.expiresAt)) : "";
+  const today = dayOf(new Date());
+  /** A date still being typed: "2027" passes through the years 2, 20 and 202 on its way. */
+  const [typing, setTyping] = useState<string | null>(null);
+
+  async function save(access: Parameters<SharePanelProps["setAccess"]>[0], done: string) {
+    setSaving(true);
+    const result = await setAccess(access);
+    setSaving(false);
+    if (result.ok) setPin("");
+    setNote({ ok: result.ok, text: result.ok ? done : result.message || "Couldn't change that." });
+  }
+
+  const small = "h-7 shrink-0 rounded-md px-2.5 text-[11.5px] font-semibold transition-colors disabled:opacity-40";
+  return (
+    <div className="space-y-3 border-t border-white/[0.06] pt-4">
+      <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Who can open it</p>
+      <div className={HALVES}>
+        <Field label={summary.hasPin ? "PIN · on" : "PIN"} hint="4 to 8 digits that visitors type before the page opens. It can't be shown again later, so note it down; you can always set a new one.">
+          <form
+            className="flex flex-wrap items-center gap-1.5"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (pin.length >= 4 && !saving) void save({ pin }, `PIN set to ${pin}. Send it along with the link.`);
+            }}
+          >
+            <input
+              value={pin}
+              onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 8))}
+              inputMode="numeric"
+              autoComplete="off"
+              aria-label="PIN"
+              placeholder={summary.hasPin ? "New PIN" : "No PIN"}
+              className="h-7 min-w-24 flex-1 rounded-md border border-white/[0.08] bg-white/[0.03] px-2 text-[11.5px] text-cream outline-none placeholder:text-faint focus:border-gold/40"
+            />
+            <button type="submit" disabled={pin.length < 4 || saving} className={cn(small, "bg-gold/15 text-gold hover:bg-gold/25")}>
+              {summary.hasPin ? "Change" : "Set"}
+            </button>
+            {summary.hasPin && (
+              <button type="button" disabled={saving} onClick={() => void save({ pin: null }, "PIN removed. Anyone with the link can open the page.")} className={cn(small, "text-muted hover:text-cream")}>
+                Remove
+              </button>
+            )}
+          </form>
+        </Field>
+        <Field label="Last day" hint="The link works to the end of this day, then shows “page not available”.">
+          <div className="flex items-center gap-1.5">
+            <input
+              type="date"
+              value={typing ?? lastDay}
+              min={today}
+              disabled={saving}
+              aria-label="Last day"
+              onBlur={() => setTyping(null)}
+              onChange={(event) => {
+                const day = event.target.value;
+                setTyping(day);
+                if (day >= today) void save({ expiresAt: new Date(`${day}T23:59:59.999`).toISOString() }, "Saved. The link closes after that day.").then(() => setTyping(null));
+              }}
+              className="h-7 min-w-0 flex-1 rounded-md border border-white/[0.08] bg-white/[0.03] px-2 text-[11.5px] text-cream outline-none focus:border-gold/40"
+            />
+            {summary.expiresAt && (
+              <button type="button" disabled={saving} onClick={() => void save({ expiresAt: null }, "Saved. The link stays open.")} className={cn(small, "text-muted hover:text-cream")}>
+                Remove
+              </button>
+            )}
+          </div>
+        </Field>
+      </div>
+      {note && (
+        <p role="status" className={cn("text-[11.5px]", note.ok ? "text-emerald-500" : "text-red-400")}>
+          {note.text}
         </p>
       )}
     </div>

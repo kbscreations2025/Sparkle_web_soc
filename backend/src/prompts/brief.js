@@ -27,7 +27,8 @@ const TERMS = [
   [/\bstatement\b/, "oversized and dramatic"],
   [/\bsignet\b/, "a solid band that widens into one flat, smooth face on top"],
   [/\beternity\b/, "matching stones side by side all the way round the band"],
-  [/\b(?:three|3)[\s-]stone\b/, "three stones in a row across the top, the middle one largest"],
+  // Not in "a 5-stone pendant to match the attached 3-stone one": that is the piece they already have.
+  [/(?<!\b(?:attached|reference|existing|uploaded) )\b(?:three|3)[\s-]stone\b(?! (?:pendants?|necklaces?|bracelets?|earrings?)\b)/, "three stones in a row across the top, the middle one largest"],
   [/\bsolitaire\b/, "one main stone on its own, with no halo"],
   [/\bsplit shank\b/, "the band divides into two strands as it nears the stone"],
   [/\bknife[\s-]edge\b/, "a band that comes to a ridge along its middle"],
@@ -143,8 +144,20 @@ function meaningsIn(part, explained) {
   return meanings;
 }
 
-/** A description's parts, as commas and full stops divide it. "1.8mm" stays whole. */
-const partsOf = (description) => description.split(/\s*(?:[,;\n]|\.(?=\s|$))\s*(?:and\s+)?/).filter((part) => /[a-z0-9]/i.test(part));
+const says = (part) => /[a-z0-9]/i.test(part);
+
+/**
+ * A description's parts. Several sentences or lines are taken one by one, since
+ * a comma inside one only lists ("arrangements, sizes, proportions"). A single
+ * one, as the builder writes it, is divided at its commas. "1.8mm" stays whole.
+ */
+function partsOf(description) {
+  const sentences = description.split(/\s*(?:[;\n]|\.(?=\s|$))\s*/).map((part) => part.replace(/^[-•*]\s+/, "")).filter(says);
+  return sentences.length > 1 ? sentences : description.split(/\s*(?:[,;\n]|\.(?=\s|$))\s*(?:and\s+)?/).filter(says);
+}
+
+/** Asks for more than one design. */
+const SEVERAL_RE = /\b(?:variations?|variants?|versions|options|alternatives|designs)\b/i;
 
 /** Longer than this and the list would say little the description doesn't: then only its terms are explained. */
 const MAX_PARTS = 24;
@@ -170,6 +183,8 @@ function briefNote(description, { drawn = false, coloured = false } = {}) {
     `\n\nTHE DESCRIPTION DECIDES THE DESIGN, over everything above about style, trend or layout. ${whole ? "It asks for:" : `Follow it sentence by sentence.${list.length ? " Its terms mean:" : ""}`}`,
     ...list,
     "Everything it asks for must be plain to see in the picture. Leave nothing out, swap nothing and make nothing simpler than it says; choose only what it leaves open. Numbers are exact: count them.",
+    SEVERAL_RE.test(brief) &&
+      "Where it asks for several designs or versions, each is a separate, complete piece of its own: never mix what belongs to two of them in one piece.",
     drawn &&
       "Loose lines, soft edges, unfinished corners and small irregularities belong to the hand that draws, never to the design: stones and motifs that match in the description match in the drawing, and every part of it is drawn clearly in the main drawing.",
     drawn &&

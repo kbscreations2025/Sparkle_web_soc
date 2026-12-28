@@ -84,7 +84,7 @@ const REAL_PHOTO_NOTE =
 
 /** Over the list read from the drawing (services/cadDetails.js) and corrected by the jeweller. */
 const EXACT_NOTE =
-  "EXACT DETAILS, checked by the jeweller. These numbers and places are right, even where the drawing is hard to read. Set out the stones by them first, evenly spaced, then draw. A stone partly under a prong still counts, and what this camera angle hides stays hidden:";
+  "EXACT DETAILS, checked by the jeweller. These numbers and places are right, even where the drawing is hard to read. Set out the stones by them first, evenly spaced, then draw. A stone partly under a prong still counts, and what this camera angle hides, or this view leaves out, stays out. For a pair, the counts are for each of the two:";
 
 /** One photograph: the whole sheet as the truth about the piece, this one camera position. */
 function buildCadViewPrompt({ category, viewId, sheetCount = 1, notes, details }) {

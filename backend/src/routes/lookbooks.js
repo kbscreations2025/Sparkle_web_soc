@@ -165,6 +165,15 @@ router.post(
   })
 );
 
+/** `{ pin?, expiresAt? }`: who the public link opens for. Null takes one away. */
+router.post(
+  "/:id/access",
+  run(async (req, res) => {
+    const { pin, expiresAt } = req.body || {};
+    res.json({ status: "success", lookbook: await lookbooks.setAccess({ dbUser: req.dbUser, id: req.params.id, pin, expiresAt }) });
+  })
+);
+
 router.post(
   "/:id/publish",
   run(async (req, res) => {

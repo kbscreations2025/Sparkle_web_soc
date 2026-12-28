@@ -4,6 +4,7 @@ const gemini = require("./providers/gemini");
 const openai = require("./providers/openai");
 const openrouter = require("./providers/openrouter");
 const { openrouterEquivalentFor } = require("./providers/modelEquivalents");
+const { aspectOf } = require("./services/cutout");
 
 /** One entry per provider this router knows how to call — see `candidatesFor`. */
 const PROVIDER_MODULES = { gemini, openai, openrouter };
@@ -220,8 +221,12 @@ function noKeyMessage(provider) {
 /**
  * An image out. `images` is `[{ mimeType, base64 }]`, sent in that order with
  * the prompt last — see `generateImage` in each provider module.
+ *
+ * `keepShape` is for a follow-up: the result takes the shape of the picture it
+ * edits. Left unsaid, a 4:5 result came back square from its first follow-up.
  */
-async function routeProviderCall({ tenant, provider, modelId, prompt, images, quality, aspectRatio }) {
+async function routeProviderCall({ tenant, provider, modelId, prompt, images, quality, aspectRatio, keepShape = false }) {
+  const ownShape = keepShape && !aspectRatio ? await aspectOf(images[0]) : null;
   return runOnCandidates(tenant, candidatesFor(tenant, provider, modelId), noKeyMessage(provider), ({ mod, apiKey, modelId: resolvedModelId }) =>
     mod.generateImage({
       apiKey,
@@ -229,7 +234,8 @@ async function routeProviderCall({ tenant, provider, modelId, prompt, images, qu
       prompt,
       images,
       quality: mod.qualityFor(resolvedModelId, quality),
-      aspectRatio,
+      // The photo editors take fewer shapes, and pick the photo's nearest among them on their own.
+      aspectRatio: aspectRatio || (mod.keepsShape?.(resolvedModelId) ? null : ownShape),
     })
   );
 }

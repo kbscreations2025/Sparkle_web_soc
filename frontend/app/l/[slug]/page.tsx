@@ -4,6 +4,7 @@ import { normalizeDesign } from "@/lib/lookbook/defaults";
 import { safeColor } from "@/lib/lookbook/media";
 import { PublicLookbook } from "./PublicLookbook";
 import { PageUnavailable } from "./PageUnavailable";
+import { PinGate } from "./PinGate";
 import { readLookbook, requestOrigin } from "./data";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -26,6 +27,7 @@ export default async function PublicLookbookPage({ params }: Props) {
   if (result.kind === "redirect") redirect(`/l/${result.slug}`);
   if (result.kind === "missing") notFound();
   if (result.kind === "unavailable") return <PageUnavailable busy />;
+  if (result.kind === "locked") return <PinGate slug={slug} />;
 
   const design = normalizeDesign(result.lookbook.design);
   return <PublicLookbook design={design} slug={result.lookbook.slug} />;
@@ -35,7 +37,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const result = await readLookbook(slug);
   if (result.kind !== "found") {
-    return { title: "Page not available", robots: { index: false, follow: false } };
+    // A page with a PIN gives nothing of itself away in a link preview.
+    return { title: result.kind === "locked" ? "Private lookbook" : "Page not available", description: null, robots: { index: false, follow: false } };
   }
 
   const { lookbook } = result;

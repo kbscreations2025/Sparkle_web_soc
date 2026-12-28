@@ -1,4 +1,4 @@
-const { ASPECT_TEXT } = require("./textToImage");
+const { ASPECT_TEXT, ASPECT_RATIOS } = require("./textToImage");
 const { buildReferenceNote } = require("./shared");
 const { ANATOMY_NOTE, REALISM_NOTE, SCALE_NOTE, HANDS_NOTE } = require("./lifestyle");
 
@@ -210,9 +210,6 @@ function posesFor(types, pieceCount, count) {
   const ranked = shuffled(POSES).sort((a, b) => covers(b) - covers(a));
   return Array.from({ length: count }, (_, index) => ranked[index % ranked.length]);
 }
-
-/** Real frame shapes for the image API, by the aspect ids the page sends. */
-const ASPECT_RATIOS = { square: "1:1", portrait: "4:5", landscape: "16:9", story: "9:16" };
 
 /**
  * The list of pieces, with any type the person gave, so nothing is dropped or

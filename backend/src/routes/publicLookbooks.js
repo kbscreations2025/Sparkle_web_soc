@@ -24,22 +24,28 @@ const router = express.Router();
 const MINUTE = 60_000;
 const MAX_MISSES = 60;
 
+/** Wrong PINs: a few per visitor, and a cap per page for guesses spread over many addresses. */
+const PIN_WINDOW = 15 * MINUTE;
+const MAX_WRONG_PINS = 10;
+const MAX_WRONG_PINS_PER_PAGE = 200;
+
 router.use(rateLimit({ windowMs: MINUTE, max: 600, key: (req) => `read:${req.ip}` }));
 
-/** address → { count, resetAt }, for misses only. */
+/** key → { count, resetAt }, for misses and wrong PINs only: an address, or "pin:" and what was guessed at. */
 const misses = new Map();
 
-function tooManyMisses(ip) {
-  const entry = misses.get(ip);
-  return Boolean(entry) && entry.resetAt > Date.now() && entry.count >= MAX_MISSES;
+function tooManyMisses(key, max = MAX_MISSES) {
+  const entry = misses.get(key);
+  return Boolean(entry) && entry.resetAt > Date.now() && entry.count >= max;
 }
 
-function countMiss(ip) {
+function countMiss(key, windowMs = MINUTE) {
   const now = Date.now();
   if (misses.size > 50_000) misses.clear();
-  const entry = misses.get(ip);
-  if (!entry || entry.resetAt <= now) misses.set(ip, { count: 1, resetAt: now + MINUTE });
-  else entry.count += 1;
+  let entry = misses.get(key);
+  if (!entry || entry.resetAt <= now) misses.set(key, (entry = { count: 0, resetAt: now + windowMs }));
+  entry.count += 1;
+  return entry;
 }
 
 /**
@@ -71,9 +77,37 @@ router.get("/:slug", async (req, res) => {
       return res.status(404).json({ status: "error", code: "not_found", message: "This page isn't available." });
     }
     if (result.redirect) return res.json({ status: "redirect", slug: result.redirect });
+    if (result.locked) return res.json({ status: "locked", expiresAt: result.expiresAt });
     return res.json({ status: "success", lookbook: result.lookbook });
   } catch (err) {
     console.error("[lookbook] public read failed:", err);
+    return res.status(500).json({ status: "error", message: "Something went wrong. Try again in a moment." });
+  }
+});
+
+/** The page behind a PIN: `{ pin }`, sent from the visitor's own browser, so guesses are counted against them. */
+router.post("/:slug/unlock", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  // One spelling per page, or "Bridal" and "bridal" would each get their own guesses.
+  const page = `pin:${lookbooks.normalizeSlug(req.params.slug.slice(0, 200))}`;
+  const visitor = `${page}:${req.ip}`;
+  if (tooManyMisses(visitor, MAX_WRONG_PINS) || tooManyMisses(page, MAX_WRONG_PINS_PER_PAGE)) {
+    res.set("Retry-After", String(PIN_WINDOW / 1000));
+    return res.status(429).json({ status: "error", code: "rate_limited", message: "Too many wrong PINs. Try again in 15 minutes." });
+  }
+  // Counted before it is checked, so a burst of guesses at once can't get past the limit; a right one is taken back.
+  const counted = [visitor, page].map((key) => countMiss(key, PIN_WINDOW));
+  const takeBack = () => counted.forEach((entry) => (entry.count -= 1));
+  try {
+    const result = await lookbooks.readPublished(req.params.slug, String(req.body?.pin ?? "").slice(0, 20));
+    if (result?.wrongPin) return res.status(403).json({ status: "error", code: "wrong_pin", message: "That PIN isn't right." });
+    takeBack();
+    if (result?.lookbook) return res.json({ status: "success", lookbook: result.lookbook });
+    countMiss(req.ip);
+    return res.status(404).json({ status: "error", code: "not_found", message: "This page isn't available any more." });
+  } catch (err) {
+    takeBack();
+    console.error("[lookbook] unlock failed:", err);
     return res.status(500).json({ status: "error", message: "Something went wrong. Try again in a moment." });
   }
 });

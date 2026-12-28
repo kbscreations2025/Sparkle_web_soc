@@ -174,6 +174,9 @@ async function photoAspect(image) {
   }
 }
 
+/** Whether a model is asked for the edited photo's own shape anyway (`photoAspect`). */
+const keepsShape = (modelId) => EDIT_STYLE_MODELS.includes(modelId);
+
 /**
  * One call to any of OpenRouter's image models through its `images/generations`
  * endpoint. Editing an existing photo goes through `input_references` — an
@@ -487,6 +490,7 @@ async function generateVideo({ apiKey, modelId, prompt, views, frames, generateA
 }
 
 module.exports = {
+  keepsShape,
   OPENROUTER_VIDEO_MODELS,
   isKnownVideoModel,
   videoLabelFor,

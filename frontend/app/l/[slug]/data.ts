@@ -12,12 +12,15 @@ export type PublishedLookbook = {
   description: string;
   design: unknown;
   publishedAt: string;
+  expiresAt?: string | null;
   shareImage: { url: string; width: number | null; height: number | null; type: string | null } | null;
 };
 
 export type LookbookRead =
   | { kind: "found"; lookbook: PublishedLookbook }
   | { kind: "redirect"; slug: string }
+  /** Opens only with its PIN: the visitor's browser asks for the page itself (PinGate.tsx). */
+  | { kind: "locked" }
   | { kind: "missing" }
   /** The API couldn't answer (asleep, busy, rate limited): try again, rather than "gone". */
   | { kind: "unavailable" };
@@ -43,6 +46,10 @@ export const readLookbook = cache(async (slug: string): Promise<LookbookRead> =>
     if (!response.ok) return { kind: "unavailable" };
     const body = await response.json();
     if (body?.status === "redirect" && typeof body.slug === "string") return { kind: "redirect", slug: body.slug };
+    // Next can hand out a kept answer once more after its minute, which may be past the page's last day.
+    const expiresAt = body?.lookbook?.expiresAt ?? body?.expiresAt;
+    if (expiresAt && new Date(expiresAt) <= new Date()) return { kind: "missing" };
+    if (body?.status === "locked") return { kind: "locked" };
     if (body?.status === "success" && body.lookbook) return { kind: "found", lookbook: body.lookbook as PublishedLookbook };
     return { kind: "missing" };
   } catch {

@@ -234,16 +234,21 @@ const CHECK_SCHEMA = {
   required: ["working", "wrong"],
 };
 
-const checkPrompt = (details) => `This is a photo of a finished piece of jewellery. It must match this list, taken from its CAD drawing:
+const checkPrompt = ({ details, camera, notes }) => `This is a photo of a finished piece of jewellery. It must match this list, taken from its CAD drawing:
 ${details}
-
+${camera ? `
+The photo was asked to show only this: ${camera}
+A line about a piece or a part this view leaves out is not wrong. For a pair, the counts are for one of the two.
+` : ""}${notes ? `
+The jeweller also asked for this, and it wins over the list: ${notes}
+` : ""}
 In "working", go through the list line by line. Count what the photo shows, stone by stone: round a halo, clockwise from 12 o'clock, giving each stone its clock position. Say where each prong sits.
 Judge only the number, shape and place of stones, the number and place of prongs, and whether a named feature such as milgrain is there. Do not judge style words about the band or shoulders.
 In "wrong", list only the lines the photo plainly breaks, each as what it shows and what it should show ("Halo has 13 stones, should have 16"). A line about a part this camera angle hides, or shows only partly, is not wrong: a clock position can only be judged when the stone faces the camera. Empty when nothing is wrong.`;
 
 /** What a photo gets wrong about the list; empty when it matches. */
-async function checkPhoto({ photo, details, call }) {
-  const { wrong, working } = await call({ prompt: checkPrompt(details), images: [photo], responseSchema: CHECK_SCHEMA });
+async function checkPhoto({ photo, details, camera, notes, call }) {
+  const { wrong, working } = await call({ prompt: checkPrompt({ details, camera, notes }), images: [photo], responseSchema: CHECK_SCHEMA });
   return { wrong: wrong.map((line) => line.trim()).filter(Boolean), working };
 }
 

@@ -93,3 +93,12 @@ test("nothing typed adds nothing, and a very long description isn't listed twice
   assert.match(long, /sentence by sentence\. Its terms mean:\n1\. milgrain edge/);
   assert.doesNotMatch(long, /detail 3/);
 });
+
+test("sentences are taken whole, and the piece they already have isn't explained as the one they want", () => {
+  const several = briefNote("Create diamond bands. Explore arrangements, sizes and proportions, each with a bold, diamond-intensive look.\n- Pear, marquise and emerald-cut versions");
+  assert.match(several, /1\. Create diamond bands\n2\. Explore arrangements, sizes and proportions, each[^\n]*\n3\. Pear, marquise and emerald-cut versions \(/);
+  assert.match(several, /each is a separate, complete piece/);
+  const matching = briefNote("Generate matching 5-stone ring design for the attached 3-stone ring design.");
+  assert.doesNotMatch(matching, /three stones in a row/);
+  assert.match(briefNote("a three-stone ring"), /three stones in a row/);
+});

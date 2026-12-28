@@ -557,6 +557,7 @@ export function LookbookBuilder({ initial }: { initial: Lookbook }) {
             setMeta={setMeta}
             shareImage={shareImage}
             renameSlug={editor.renameSlug}
+            setAccess={editor.setAccess}
             publish={publish}
             unpublish={unpublish}
             busy={busy}

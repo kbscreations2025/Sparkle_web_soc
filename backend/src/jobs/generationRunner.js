@@ -2,6 +2,7 @@ const { resolveProviderModel, routeProviderCall } = require("../aiRouting");
 const { recordGeneration } = require("../generationService");
 const { createLivePreview } = require("../storage/thumbnail");
 const { buildReferenceNote } = require("../prompts/shared");
+const { ASPECT_RATIOS } = require("../prompts/textToImage");
 const { requestNote } = require("../prompts/request");
 const { matchColour } = require("../services/colorMatch");
 const {
@@ -181,7 +182,7 @@ async function runGenerationJob({
     const settled = await withProgress({ from: 20, to: 85, phase: "generating", steps: variations }, ({ stepDone }) =>
       Promise.allSettled(
         prompts.map(async (variationPrompt) => {
-          const result = await routeProviderCall({ tenant, provider, modelId: model, prompt: variationPrompt, quality, images });
+          const result = await routeProviderCall({ tenant, provider, modelId: model, prompt: variationPrompt, quality, images, keepShape: true });
           // Every redraw comes back a little pinker than the picture it edits, and the next one starts from it.
           const output = await matchColour(result.output, refineImage, instruction);
 
@@ -270,7 +271,8 @@ async function runGenerationJob({
             modelId: model,
             prompt: shot.prompt + added,
             quality,
-            aspectRatio: data.aspectRatio || null,
+            // The shape picked on the page. In the prompt alone it is ignored, and the picture comes back square.
+            aspectRatio: data.aspectRatio || ASPECT_RATIOS[data.aspect ?? data.options?.aspect] || null,
             images: shot.images.map(({ mimeType, base64 }) => ({ mimeType, base64 })),
           });
         let result = await call();

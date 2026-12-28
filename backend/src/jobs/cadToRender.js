@@ -16,10 +16,10 @@ const CAD_TO_RENDER_JOB = "cadToRender.generate";
  * shortcut: the second try is paid for by the organization's AI key and not
  * charged in coins; price it in if redos turn out to be common.
  */
-async function finishExactly({ output, shot, regenerate, details, call }) {
+async function finishExactly({ output, shot, regenerate, details, notes, call }) {
   const mistakes = async (photo) => {
     try {
-      return (await checkPhoto({ photo, details, call })).wrong;
+      return (await checkPhoto({ photo, details, camera: shot.camera, notes, call })).wrong;
     } catch (err) {
       console.warn("[cadToRender] could not check a photo:", err.message);
       return null;
@@ -60,10 +60,11 @@ registerJobHandler(CAD_TO_RENDER_JOB, async (context) => {
     buildShots: () =>
       data.views.map((viewId) => ({
         viewId,
+        camera: CAD_CATEGORIES[category].views.find((view) => view.id === viewId).camera,
         images,
         prompt: buildCadViewPrompt({ category, viewId, sheetCount: images.length, notes: data.notes, details }),
       })),
-    finishImage: details ? (result) => finishExactly({ ...result, details, call }) : undefined,
+    finishImage: details ? (result) => finishExactly({ ...result, details, notes: data.notes, call }) : undefined,
     // A failed view drops out of the results, so the chat names only the ones that came back, in order.
     persist: async ({ saved, delivered }) => {
       const outputViews = delivered.map((shot) => shot.viewId);

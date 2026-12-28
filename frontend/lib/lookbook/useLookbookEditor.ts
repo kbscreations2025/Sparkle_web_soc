@@ -6,6 +6,7 @@ import {
   publishLookbook,
   renameLookbookSlug,
   saveLookbook,
+  setLookbookAccess,
   unpublishLookbook,
   type Lookbook,
   type LookbookSummary,
@@ -265,6 +266,17 @@ export function useLookbookEditor(initial: Lookbook) {
     [applyLookbook, id]
   );
 
+  const setAccess = useCallback(
+    async (access: { pin?: string | null; expiresAt?: string | null }) => {
+      const result = await setLookbookAccess(id, access);
+      if (result.status !== "success" || !result.lookbook) return { ok: false, message: result.message || "Couldn't change that. Try again." };
+      applyLookbook(result.lookbook);
+      if (result.lookbook.slug) void refreshPublicLookbooks([result.lookbook.slug]).catch(() => {});
+      return { ok: true };
+    },
+    [applyLookbook, id]
+  );
+
   /** After a refused save: keep this copy (it overwrites the other) or load the other. */
   const resolveConflict = useCallback(
     (keep: "mine" | "theirs") => {
@@ -297,6 +309,7 @@ export function useLookbookEditor(initial: Lookbook) {
     publish,
     unpublish,
     renameSlug,
+    setAccess,
     resolveConflict,
   };
 }

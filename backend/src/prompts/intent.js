@@ -144,9 +144,37 @@ const TYPE_CHANGE_RES = [
   new RegExp(String.raw`\b(${TYPE_ALTERNATION})\s+(?:version|instead)\b`),
 ];
 
-/** Negations that protect an attribute rather than change it: "keep the gold", "don't change the metal". */
-const KEEP_METAL_RE =
-  /\b(?:keep|same|retain|don'?t\s+change|do\s+not\s+change|without\s+changing|leave)\b[^.,;!?]*\b(?:metal|gold|silver|platinum|colou?r|tone)\b/;
+/** "The same yellow gold" names a metal without asking for a change of it. */
+const KEEP_METAL_RE = /\bsame\b[^.,;!?]*\b(?:metal|gold|silver|platinum|colou?r|tone)\b/;
+
+/** Words that protect what follows them rather than change it: "keep the gold", "maintain metal yellow gold", "don't change the stones". */
+const KEEP_VERB_RE =
+  /\b(?:keep(?:ing)?|maintain(?:ed|ing)?|retain(?:ed|ing)?|preserv(?:e|ed|ing)|remains?|leave|(?:don'?t|do not|never|without) (?:chang\w*|chag\w*|touch\w*|alter\w*|modif\w*))\b/;
+/** Where one part of a message ends and the next begins: "keep the design but make it rose gold". */
+const NEXT_PART_RE =
+  /\.(?!\d)|[,;!?]|\bbut\b|\b(?:and|then)\b(?=\s+(?:(?:please|just|only|also)\s+)*(?:change|make|turn|convert|replace|swap|switch|add|remove|use|give|put)\b)/;
+
+/** A message without the parts that say what must stay, so a metal or stone named there isn't taken for the one wanted. */
+function withoutKept(t) {
+  return t
+    .split(NEXT_PART_RE)
+    .map((part) => {
+      const kept = KEEP_VERB_RE.exec(part);
+      if (!kept) return part;
+      // "yellow gold also keep same" keeps what comes before it.
+      const after = part.slice(kept.index + kept[0].length);
+      return /^\s*(?:(?:it|them|this|the|same|as|is|are|unchanged)\b\s*)*$/.test(after) ? "" : part.slice(0, kept.index);
+    })
+    .join(", ");
+}
+
+/** "Diamonds into metal", "replace the stones with metal", "metallic diamonds": the stone goes, and metal takes its place. */
+const STONE = String.raw`(?:diamonds?|stones?|gems?(?:tones?)?|sapphires?|rub(?:y|ies)|emeralds?|pearls?)`;
+const INTO_METAL_RE = new RegExp(
+  String.raw`\b${STONE}\b(?:\s+[\w-]+){0,2}?\s+(?:in\s?to|to)\s+(?:(?:an?|the|plain|solid|full|polished|yellow|white|rose)\s+)*(?:metal(?:lic)?|gold|silver|platinum)\b(?!\s+(?:prongs?|claws?|setting|bezel|halo|band|chain))` +
+    String.raw`|\breplace\b[^.,;!?]*\b${STONE}\s+(?:with|by)\s+(?:(?:plain|solid)\s+)*metal\b` +
+    String.raw`|\bmetallic\s+(?:[\w-]+\s+)?${STONE}\b|\b${STONE}\s+metallic\b`
+);
 
 // ── Detection ───────────────────────────────────────────────────────────────
 
@@ -264,10 +292,15 @@ function detectIntent(text) {
   const t = normalise(text);
   if (!t) return intent;
 
+  // What must stay is no change, and a stone turned into gold doesn't make the rest of the piece gold.
+  const changes = withoutKept(t);
+  const intoMetal = INTO_METAL_RE.test(changes);
+  const wanted = changes.replace(INTO_METAL_RE, " ");
+
   // A colour that belongs to the background is not a metal: "gold background",
   // "background in pink". Removed before the metal pass, still seen by the
   // background pass.
-  const withoutBackgroundColours = t
+  const withoutBackgroundColours = wanted
     .replace(/\b(?:[\w-]+\s+){0,2}(?:background|backdrop|bg)\b/g, " ")
     .replace(/\b(?:background|backdrop|bg)\s+(?:in|to|of|as|colou?r)?\s*(?:[\w-]+\s*){0,2}/g, " ");
 
@@ -297,7 +330,7 @@ function detectIntent(text) {
   if (intent.targetType) intent.kinds.push("type_change");
 
   // ── metal colour
-  if (!KEEP_METAL_RE.test(t)) {
+  if (!KEEP_METAL_RE.test(wanted)) {
     const metals = [];
     let rest = withoutBackgroundColours;
     for (const [metal, re] of METALS) {
@@ -307,7 +340,7 @@ function detectIntent(text) {
         rest = rest.replace(new RegExp(re.source, "g"), " ");
       }
     }
-    const twoTone = /\b(?:two|2|tri|three|3)[\s-]?(?:tone|toned|colou?r(?:ed)?)\b|\bmixed[\s-]?metals?\b/.test(t);
+    const twoTone = /\b(?:two|2|tri|three|3)[\s-]?(?:tone|toned|colou?r(?:ed)?)\b|\bmixed[\s-]?metals?\b/.test(wanted);
 
     // "white and yellow gold" names two golds with one "gold": the bare colours count too.
     if (twoTone || /\b(?:white|yellow|rose|pink)\s+(?:and|&|\+|with)\s+(?:white|yellow|rose|pink)\s+gold\b/.test(rest + " " + withoutBackgroundColours)) {
@@ -325,7 +358,7 @@ function detectIntent(text) {
       const saidOfMetal = withoutBackgroundColours.match(
         /\b(?:metal|medal|mettle|metals|band|shank|gold)\b(?:\s+[\w-]+){0,3}?\s+(?:to|in|into|as|=|->)?\s*(rose|pink|yellow|white)\b/
       );
-      const colourOnly = /\b(?:metal|medal|mettle|colou?r|tone|plating|plated|finish)\b/.test(t) && !GEM_RE.test(t);
+      const colourOnly = /\b(?:metal|medal|mettle|colou?r|tone|plating|plated|finish)\b/.test(wanted) && !GEM_RE.test(t);
       const colour = saidOfMetal?.[1] ?? (colourOnly ? withoutBackgroundColours.match(/\b(rose|pink|yellow|white)\b/)?.[1] : null);
       if (colour === "rose" || colour === "pink") metals.push("rose_gold");
       else if (colour === "yellow") metals.push("yellow_gold");
@@ -342,14 +375,17 @@ function detectIntent(text) {
   // ── stones: a gem/cut/carat plus a sign of change. "add more diamonds" stays a plain edit.
   // The stone wanted is the one after "with/to/into/for" — "replace the
   // diamonds with rubies" wants rubies — or else the last one named.
-  const gemAfterVerb = t.match(new RegExp(String.raw`\b(?:with|to|into|for|use|using)\s+(?:an?\s+|the\s+|some\s+)?(${GEM_RE.source.slice(2, -2)})\b`));
-  const allGems = t.match(new RegExp(GEM_RE.source, "g"));
+  const gemAfterVerb = wanted.match(new RegExp(String.raw`\b(?:with|to|into|for|use|using)\s+(?:an?\s+|the\s+|some\s+)?(${GEM_RE.source.slice(2, -2)})\b`));
+  const allGems = wanted.match(new RegExp(GEM_RE.source, "g"));
   const gem = gemAfterVerb?.[1] ?? allGems?.[allGems.length - 1] ?? null;
-  const cut = /\b(?:cut|shape|shaped|stone|stones|diamond|cent(?:er|re))\b/.test(t) ? t.match(CUT_RE)?.[0] ?? null : null;
-  const carat = t.match(/\b\d+(?:\.\d+)?\s*(?:ct|cts|carat|carats)\b/)?.[0] ?? null;
+  const cut = /\b(?:cut|shape|shaped|stone|stones|diamond|cent(?:er|re))\b/.test(wanted) ? wanted.match(CUT_RE)?.[0] ?? null : null;
+  const carat = wanted.match(/\b\d+(?:\.\d+)?\s*(?:ct|cts|carat|carats)\b/)?.[0] ?? null;
   const isAdding = /\b(?:add|adding|more)\b/.test(t) && !/\b(?:replace|instead|change|swap|switch)\b/.test(t);
   // A named cut is a request on its own ("emerald cut centre stone"); a gem needs a verb.
-  if (((gem || carat) && CHANGE_VERB_RE.test(t) && !isAdding) || (cut && !isAdding)) {
+  if (intoMetal) {
+    intent.intoMetal = true;
+    intent.kinds.push("stone");
+  } else if (((gem || carat) && CHANGE_VERB_RE.test(wanted) && !isAdding) || (cut && !isAdding)) {
     intent.gem = gem;
     intent.cut = cut;
     intent.carat = carat;
@@ -798,7 +834,12 @@ function attributeBlocks(intent, { medium, newView }) {
         `Do NOT change the ${keep(["design", "shape", "stones", "stone colours", "setting", "proportions", "background", "lighting", "composition"])}.`
     );
   }
-  if (kinds.has("stone")) {
+  if (kinds.has("stone") && intent.intoMetal) {
+    blocks.push(
+      "STONES INTO METAL: turn ONLY the stones the request refers to into solid polished metal, the same metal as the piece around them. Each keeps its place, size, outline and sharp facet edges, but it is opaque metal all through: no longer a gemstone, with no transparency, white fire or diamond sparkle. Whatever is said of diamonds elsewhere is not about these. Every other stone stays a real stone, exactly as it is. " +
+        `Do NOT change the ${keep(["design", "metal", "setting", "presentation"])}.`
+    );
+  } else if (kinds.has("stone")) {
     blocks.push(
       `STONE CHANGE: change to ${stoneDescription(intent)} ONLY the stones the request refers to. If it points at particular stones — circled or marked on the image, or named ("the centre stone", "the side stones") — change those and leave every other stone exactly as it is; change all the stones only when the request clearly means all of them. Keep the number of stones, their positions, sizes and settings exactly as they are unless the request says otherwise. ` +
         `Do NOT change the ${keep(["design", "metal", "presentation"])}.`
@@ -919,7 +960,7 @@ function describeIntent(intent, tool, count = 1) {
       : METAL_NAMES[scoped.metals[0]] ?? "new metal";
     parts.push(`Metal → ${name}`);
   }
-  if (kinds.has("stone")) parts.push(`Stones → ${stoneDescription(scoped)}`);
+  if (kinds.has("stone")) parts.push(`Stones → ${scoped.intoMetal ? "metal" : stoneDescription(scoped)}`);
   if (kinds.has("finish")) parts.push("Finish changed");
   if (kinds.has("view")) {
     const named = (scoped.views ?? []).join(" & ");
