@@ -12,6 +12,7 @@ import type { LifestyleModel } from "@/lib/api";
 import { MODEL_ATTRS, outfitsFor } from "@/lib/lifestyleOptions";
 import type { ModelLibraryState } from "@/lib/useModelLibrary";
 import { useEscapeKey } from "@/lib/useEscapeKey";
+import { ThumbImage } from "@/components/studio/ThumbImage";
 import { cn } from "@/lib/utils";
 
 /**
@@ -534,7 +535,7 @@ function ModelTile({
             : "border-white/10 hover:border-white/25"
         )}
       >
-        <Image src={src} alt={label} fill sizes="140px" className="object-cover" />
+        <ThumbImage src={src} alt={label} sizes="140px" className="object-cover" />
         {owner && (
           <span
             title={`${owner}'s model`}

@@ -1,6 +1,7 @@
 "use client";
 
-import { memo, useState } from "react";
+import { memo, useCallback, useEffect, useImperativeHandle, useState, type ReactNode, type Ref, type RefObject } from "react";
+import { useVirtualizer, type Virtualizer } from "@tanstack/react-virtual";
 import Link from "next/link";
 import { Copy, Download, Loader2, MessageCircle, Newspaper, Trash2 } from "lucide-react";
 import type { HistoryItem, MarketingKitSummary } from "@/lib/api";
@@ -8,7 +9,7 @@ import { downloadImage, downloadName } from "@/lib/image";
 import { TOOL_SHORT_LABELS, historyToolOf, toolBadgeStyle } from "@/lib/nav";
 import { KIT_SHORT_LABEL, describeKit, kitBadgeStyle, kitHref } from "@/lib/marketingKits";
 import { cn } from "@/lib/utils";
-import { AssetThumb } from "@/components/studio/AssetThumb";
+import { AssetThumb, TileImage } from "@/components/studio/AssetThumb";
 import { TILE_PILL, TILE_PILL_BUTTON, TileActionsMenu, firstName } from "@/components/studio/TileActionsMenu";
 
 /*
@@ -44,7 +45,107 @@ export const MIN_TILE_WIDTH_PHONE = 100;
 
 /** The small dark chips over a picture — size, name, count. */
 const TILE_CHIP =
-  "rounded-full bg-black/55 px-[0.6em] py-[0.2em] text-[clamp(6px,6cqw,11px)] font-medium leading-tight text-white/85 backdrop-blur-sm";
+  "rounded-full bg-black/55 px-[0.6em] py-[0.2em] text-[clamp(6px,6cqw,11px)] font-medium leading-tight text-white/85";
+
+/** A badge's faint tint over a pale ground, so its colour reads on any photo without blurring what is behind it. */
+const onPhoto = <T extends { background: string }>(style: T) => ({
+  ...style,
+  background: `linear-gradient(${style.background}, ${style.background}), rgb(255 255 255 / 0.8)`,
+});
+
+/** Rows kept ready past the screen: mounted, and their results already fetched, so their pictures have a head start. */
+const PREFETCH_ROWS = 6;
+
+export type RowVirtualizer = Virtualizer<HTMLDivElement, Element>;
+
+/**
+ * The results grid's rows, only those near the screen mounted.
+ *
+ * A component of its own so that scrolling re-renders the rows and nothing
+ * else: the virtualizer re-renders whichever component holds it, and in the
+ * page that was every filter and the header too, at each row scrolled past.
+ */
+export function VirtualRows({
+  ref,
+  count,
+  columns,
+  gridWidth,
+  scrollRef,
+  flush,
+  onNearEnd,
+  renderRow,
+}: {
+  ref: Ref<RowVirtualizer>;
+  count: number;
+  columns: number;
+  gridWidth: number;
+  scrollRef: RefObject<HTMLDivElement | null>;
+  /**
+   * Re-render synchronously as it scrolls. Off while a jump or a new tile
+   * size settles: those mount and measure rows inside React's commit, where
+   * a synchronous re-render is refused.
+   */
+  flush: boolean;
+  /** The bottom of the screen is within PREFETCH_ROWS of the end. */
+  onNearEnd: () => void;
+  renderRow: (index: number) => ReactNode;
+}) {
+  /*
+   * Rows are keyed by size as well as position: row 12 at eight to a row is
+   * a different row from row 12 at five, and keying them apart means a new
+   * size starts the virtualizer afresh — the rows on screen re-mount and are
+   * measured at once, the rest are estimated for the new size — instead of
+   * placing rows by heights measured at the old one.
+   */
+  const getRowKey = useCallback((index: number) => `${columns}:${index}`, [columns]);
+
+  const rowVirtualizer = useVirtualizer<HTMLDivElement, Element>({
+    count,
+    getItemKey: getRowKey,
+    getScrollElement: () => scrollRef.current,
+    // A row is one square tile tall, and a tile's width follows from the
+    // grid's width and the column count — so rows not yet measured are
+    // placed where they will actually be, now that the count can change
+    // under the reader.
+    estimateSize: () => (gridWidth > 0 ? (gridWidth - GRID_GAP * (columns - 1)) / columns : 200),
+    overscan: PREFETCH_ROWS,
+    gap: GRID_GAP,
+    useFlushSync: flush,
+  });
+  const virtualRows = rowVirtualizer.getVirtualItems();
+  useImperativeHandle(ref, () => rowVirtualizer, [rowVirtualizer]);
+
+  // Infinite scroll driven by the virtualizer itself, rather than a separate
+  // sentinel/IntersectionObserver.
+  //
+  // The visible range, not the rendered one. The virtualizer also mounts
+  // rows past the screen (overscan), and counting those made opening History
+  // chain pages 2–4 straight away on a wide screen. Those requests and their
+  // thumbnails competed with the first screen's, on exactly the slow
+  // connections where that hurts.
+  useEffect(() => {
+    const visibleEnd = rowVirtualizer.range?.endIndex ?? virtualRows[virtualRows.length - 1]?.index;
+    if (visibleEnd === undefined || visibleEnd < count - PREFETCH_ROWS) return;
+    onNearEnd();
+  }, [virtualRows, count, onNearEnd, rowVirtualizer]);
+
+  return (
+    <div style={{ position: "relative", height: rowVirtualizer.getTotalSize() }}>
+      {virtualRows.map((virtualRow) => (
+        <div
+          key={virtualRow.key}
+          data-index={virtualRow.index}
+          ref={rowVirtualizer.measureElement}
+          style={{ position: "absolute", top: 0, left: 0, width: "100%", transform: `translateY(${virtualRow.start}px)` }}
+        >
+          <div className="grid" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gap: GRID_GAP }}>
+            {renderRow(virtualRow.index)}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 /**
  * What a tile shows when the run produced words instead of pictures.
@@ -100,12 +201,15 @@ export function KitsGrid({
   kits,
   loading,
   columns,
+  large,
   onDelete,
   ...actions
 }: {
   kits: MarketingKitSummary[] | null;
   loading: boolean;
   columns: number;
+  /** Tiles too wide for the small copies of the pictures. */
+  large: boolean;
   onDelete: (kit: MarketingKitSummary) => void;
 } & KitResultActions) {
   if (loading || kits === null) return <SkeletonGrid rows={2} columns={columns} />;
@@ -122,7 +226,7 @@ export function KitsGrid({
   return (
     <div className="grid" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gap: GRID_GAP }}>
       {kits.map((kit) => (
-        <KitTile key={kit.id} kit={kit} onDelete={onDelete} {...actions} />
+        <KitTile key={kit.id} kit={kit} large={large} onDelete={onDelete} {...actions} />
       ))}
     </div>
   );
@@ -130,27 +234,23 @@ export function KitsGrid({
 
 function KitTile({
   kit,
+  large,
   onDelete,
   items,
   canContinue,
   canView,
   onOpen,
   onContinue,
-}: { kit: MarketingKitSummary; onDelete: (kit: MarketingKitSummary) => void } & KitResultActions) {
+}: { kit: MarketingKitSummary; large: boolean; onDelete: (kit: MarketingKitSummary) => void } & KitResultActions) {
   // Campaign Kit and Festive Poster open the results viewer once their run
   // has loaded; until then (and for every other kind) the tile opens the kit.
   const item = OPENS_AS_RESULT.has(kit.kind) ? items[kit.id] : undefined;
   const cover = item?.outputs[0];
   const chat = Boolean(item && (canContinue(item) || canView(item)));
   const picture = kit.previewUrl ? (
-    /* eslint-disable-next-line @next/next/no-img-element -- small grid tile, lazy-loaded natively; next/image adds no value at this size */
-    <img
-      src={kit.previewUrl}
-      alt=""
-      loading="lazy"
-      decoding="async"
-      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.05]"
-    />
+    <span className="block h-full w-full bg-white/[0.06]">
+      <TileImage src={kit.previewUrl} large={large} className="group-hover:scale-[1.05]" />
+    </span>
   ) : (
     /* A kit whose save failed has no picture to show. */
     <span className="flex h-full w-full items-center justify-center bg-white/[0.04]">
@@ -184,8 +284,8 @@ function KitTile({
         <span className="flex min-w-0 items-center">
           <span
             title={describeKit(kit)}
-            className="min-w-0 truncate rounded-full px-[0.55em] py-[0.15em] text-[clamp(6px,6cqw,11px)] font-semibold leading-tight backdrop-blur-sm"
-            style={kitBadgeStyle(kit.kind)}
+            className="min-w-0 truncate rounded-full px-[0.55em] py-[0.15em] text-[clamp(6px,6cqw,11px)] font-semibold leading-tight"
+            style={onPhoto(kitBadgeStyle(kit.kind))}
           >
             {KIT_SHORT_LABEL[kit.kind] ?? describeKit(kit)}
           </span>
@@ -356,6 +456,8 @@ type HistoryTileProps = {
   /** Their own result, or a colleague's with org.results.delete. */
   canDelete: boolean;
   deleting: boolean;
+  /** Too wide for the small copy of its picture. */
+  large: boolean;
   onOpen: (item: HistoryItem) => void;
   onContinue: (item: HistoryItem) => void;
   onDelete: (item: HistoryItem) => void;
@@ -376,6 +478,7 @@ export const HistoryTile = memo(
     canView,
     canDelete,
     deleting,
+    large,
     onOpen,
     onContinue,
     onDelete,
@@ -389,7 +492,7 @@ export const HistoryTile = memo(
         className="group relative aspect-square cursor-pointer [container-type:inline-size] rounded-lg border border-white/[0.06] transition-colors hover:border-white/20 md:rounded-xl"
         onClick={() => onOpen(item)}
       >
-        <div className="absolute inset-0 overflow-hidden rounded-[inherit]">
+        <div className={cn("absolute inset-0 overflow-hidden rounded-[inherit]", cover && "bg-white/[0.06]")}>
         {/* The small copy, not the original: a full page of results is tens
             of megabytes at full size and under a megabyte here. The original
             is still what the download link and the lightbox below point at.
@@ -404,7 +507,8 @@ export const HistoryTile = memo(
           <AssetThumb
             output={cover}
             alt={toolLabel}
-            className="transition-transform duration-500 group-hover:scale-[1.05]"
+            large={large}
+            className="group-hover:scale-[1.05]"
           />
         ) : (
           <TextResultCover text={item.text} />
@@ -419,8 +523,8 @@ export const HistoryTile = memo(
           <span className="relative flex min-w-0">
             <span
               title={toolLabel}
-              className="min-w-0 truncate rounded-full px-[0.55em] py-[0.15em] text-[clamp(6px,6cqw,11px)] font-semibold leading-tight backdrop-blur-sm"
-              style={toolBadgeStyle(historyToolOf(item))}
+              className="min-w-0 truncate rounded-full px-[0.55em] py-[0.15em] text-[clamp(6px,6cqw,11px)] font-semibold leading-tight"
+              style={onPhoto(toolBadgeStyle(historyToolOf(item)))}
             >
               {TOOL_SHORT_LABELS[historyToolOf(item)] ?? toolLabel}
             </span>
@@ -499,7 +603,7 @@ export const HistoryTile = memo(
           {item.designNo && (
             <span
               title={`Design no. ${item.designNo}`}
-              className="pointer-events-auto ml-auto block min-w-0 truncate rounded-md bg-black/70 px-[0.55em] py-[0.2em] text-[clamp(7px,7.8cqw,14px)] font-semibold leading-tight text-white shadow-sm ring-1 ring-white/15 backdrop-blur-md"
+              className="pointer-events-auto ml-auto block min-w-0 truncate rounded-md bg-black/70 px-[0.55em] py-[0.2em] text-[clamp(7px,7.8cqw,14px)] font-semibold leading-tight text-white shadow-sm ring-1 ring-white/15"
             >
               {item.designNo}
             </span>
@@ -514,5 +618,6 @@ export const HistoryTile = memo(
     prev.canContinue === next.canContinue &&
     prev.canView === next.canView &&
     prev.canDelete === next.canDelete &&
-    prev.deleting === next.deleting
+    prev.deleting === next.deleting &&
+    prev.large === next.large
 );

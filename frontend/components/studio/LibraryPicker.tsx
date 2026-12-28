@@ -10,6 +10,7 @@ import { libraryItemsToFiles } from "@/lib/library";
 import { TOOLS, TOOL_LABELS, toolBadgeStyle } from "@/lib/nav";
 import { can } from "@/lib/permissions";
 import { useEscapeKey } from "@/lib/useEscapeKey";
+import { useThumbnail } from "@/lib/thumbnail";
 import { cn } from "@/lib/utils";
 
 const PAGE_SIZE = 48;
@@ -694,6 +695,7 @@ function Tile({
   showOwner: boolean;
   onToggle: () => void;
 }) {
+  const [shown, onError] = useThumbnail(item.thumbnailUrl);
   const label = [
     `${TOOL_LABELS[item.tool] ?? item.tool} ${item.role === "generated" ? "result" : "upload"}`,
     new Date(item.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }),
@@ -719,7 +721,8 @@ function Tile({
       >
         {/* eslint-disable-next-line @next/next/no-img-element -- small grid tile, lazy-loaded natively; same as AssetThumb */}
         <img
-          src={item.thumbnailUrl}
+          src={shown}
+          onError={onError}
           alt=""
           loading="lazy"
           decoding="async"

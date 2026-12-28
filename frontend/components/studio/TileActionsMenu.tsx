@@ -254,20 +254,23 @@ export function TileActionsMenu({
 }
 
 /**
+ * No backdrop blur on anything a tile draws: with four or five to a tile, a
+ * grid of them cut scrolling to about 15 frames a second.
+ *
  * The round dark button a tile's controls are drawn as — the ⋮, and any one
  * action common enough to sit beside it. A finger-sized target on a phone, a
  * small one where there is a mouse and the tile is mostly picture.
  */
 export const TILE_ROUND_BUTTON =
-  "flex h-[1.9em] w-[1.9em] shrink-0 items-center justify-center rounded-full border border-white/20 bg-black/55 text-[clamp(11.5px,8.5cqw,18px)] text-white/90 backdrop-blur-sm transition-colors hover:bg-black/75 disabled:opacity-70";
+  "flex h-[1.9em] w-[1.9em] shrink-0 items-center justify-center rounded-full border border-white/20 bg-black/55 text-[clamp(11.5px,8.5cqw,18px)] text-white/90 transition-colors hover:bg-black/75 disabled:opacity-70";
 
 /**
- * Several of a tile's controls in one dark pill — one border, one blur — for
+ * Several of a tile's controls in one dark pill — one border — for
  * when more than one sits in the corner: two circles side by side cost twice
  * the chrome and a gap between, over a small picture.
  */
 export const TILE_PILL =
-  "flex h-[1.9em] shrink-0 items-center rounded-full border border-white/20 bg-black/55 px-[0.15em] text-[clamp(11.5px,8.5cqw,18px)] text-white/90 backdrop-blur-sm";
+  "flex h-[1.9em] shrink-0 items-center rounded-full border border-white/20 bg-black/55 px-[0.15em] text-[clamp(11.5px,8.5cqw,18px)] text-white/90";
 
 /** One button inside a TILE_PILL. */
 export const TILE_PILL_BUTTON =

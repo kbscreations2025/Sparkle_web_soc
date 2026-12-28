@@ -1,8 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useVirtualizer } from "@tanstack/react-virtual";
 import { acquireSocket, releaseSocket } from "@/lib/socket";
 import { ArrowUp, History, Newspaper } from "lucide-react";
 import {
@@ -38,8 +37,9 @@ import {
   withinRange,
   type DateRange,
 } from "./HistoryFilters";
+import { SMALL_TILE_WIDTH } from "@/components/studio/AssetThumb";
 import { TileSizeSlider } from "@/components/studio/TileSizeSlider";
-import { GRID_GAP, HistoryTile, KitsGrid, MIN_TILE_WIDTH, MIN_TILE_WIDTH_PHONE, OPENS_AS_RESULT, SkeletonGrid } from "./HistoryTiles";
+import { GRID_GAP, HistoryTile, KitsGrid, MIN_TILE_WIDTH, MIN_TILE_WIDTH_PHONE, OPENS_AS_RESULT, SkeletonGrid, VirtualRows, type RowVirtualizer } from "./HistoryTiles";
 
 const HISTORY_PERMISSION = "result.read.own";
 /** Opening a colleague's chat, read-only — see grants.js. */
@@ -155,6 +155,9 @@ type HistorySnapshot = {
   canReadTeam: boolean;
   correctedSearch?: string | null;
 };
+
+/** Results per further page: twice the first, so scrolling stays ahead with half the requests. The server allows 60. */
+const MORE_ITEMS = 48;
 
 /**
  * How much of a grid is kept on the device: about two screens. That's enough
@@ -347,6 +350,7 @@ export default function HistoryPage() {
   const columnsStorageKey = tabletUp ? COLUMNS_STORAGE_KEY : PHONE_COLUMNS_STORAGE_KEY;
   const [pickedColumns, setPickedColumns] = useState<number | null>(null);
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- storage can only be read after mount
     setPickedColumns(readStoredColumns(columnsStorageKey, columnsMin));
   }, [columnsStorageKey, columnsMin]);
 
@@ -356,7 +360,8 @@ export default function HistoryPage() {
    * tall a row will be before it is measured. Zero until first measured.
    */
   const [gridWidth, setGridWidth] = useState(0);
-  useEffect(() => {
+  // Before the paint, so a revisit's cached rows are drawn in the first frame.
+  useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
     const measure = () => {
@@ -377,6 +382,7 @@ export default function HistoryPage() {
   /** The slider's choice, once it applies — held to what fits, and the skeletons take its shape too. */
   const chosenColumns = pickedColumns ? Math.max(columnsMin, Math.min(pickedColumns, maxColumns)) : undefined;
   const columns = chosenColumns ?? responsiveColumns;
+  const largeTiles = gridWidth / columns > SMALL_TILE_WIDTH;
 
   /**
    * Set when the slider changes the size: the tile at the top of the screen
@@ -497,6 +503,7 @@ export default function HistoryPage() {
     const cached = getPersistedPageCache<HistorySnapshot>(key);
     if (cached) {
       dataKeyRef.current = key;
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the copy kept on the device can only be read after mount
       setItems(cached.items);
       setNextCursor(cached.nextCursor);
       setServerTotal(cached.serverTotal);
@@ -588,17 +595,21 @@ export default function HistoryPage() {
     );
   }, [loading, items, nextCursor, serverTotal, canReadTeam, correctedSearch]);
 
+  // The state above reaches `loadMore` only on the next render; two calls before it would fetch and add the same page twice.
+  const loadingMoreRef = useRef(false);
   const loadMore = useCallback(async () => {
-    if (!nextCursor || loadingMore) return;
+    if (!nextCursor || loadingMore || loadingMoreRef.current) return;
+    loadingMoreRef.current = true;
     setLoadingMore(true);
     const id = requestId.current;
-    const res = await fetchHistory({ ...historyQuery, before: nextCursor });
+    const res = await fetchHistory({ ...historyQuery, before: nextCursor, limit: MORE_ITEMS });
     // The filters changed while this page was in flight — its rows belong to
     // a query nobody is looking at any more.
     if (id === requestId.current && res.status === "success") {
       setItems((current) => [...current, ...(res.items ?? [])]);
       setNextCursor(res.nextCursor ?? null);
     }
+    loadingMoreRef.current = false;
     setLoadingMore(false);
   }, [nextCursor, loadingMore, historyQuery]);
 
@@ -622,6 +633,7 @@ export default function HistoryPage() {
     if (!cachedFacets) {
       const persisted = getPersistedPageCache<{ members: string[]; qualities: string[] }>(facetsKey);
       if (persisted) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- the copy kept on the device can only be read after mount
         setFacetMembers(persisted.members);
         setFacetQualities(persisted.qualities);
       }
@@ -676,33 +688,8 @@ export default function HistoryPage() {
   const pendingAnchor = useRef(restoreAnchor);
   const [restoring, setRestoring] = useState(Boolean(restoreAnchor));
 
-  /*
-   * Rows are keyed by size as well as position: row 12 at eight to a row is
-   * a different row from row 12 at five, and keying them apart means a new
-   * size starts the virtualizer afresh — the rows on screen re-mount and are
-   * measured at once, the rest are estimated for the new size — instead of
-   * placing rows by heights measured at the old one.
-   */
-  const getRowKey = useCallback((index: number) => `${columns}:${index}`, [columns]);
-
-  const rowVirtualizer = useVirtualizer({
-    count: rows.length,
-    getItemKey: getRowKey,
-    getScrollElement: () => scrollRef.current,
-    // A row is one square tile tall, and a tile's width follows from the
-    // grid's width and the column count — so rows not yet measured are
-    // placed where they will actually be, now that the count can change
-    // under the reader.
-    estimateSize: () => (gridWidth > 0 ? (gridWidth - GRID_GAP * (columns - 1)) / columns : 200),
-    overscan: 6,
-    gap: GRID_GAP,
-    // A jump to a row far down mounts and measures that row's tiles inside
-    // React's commit, where the virtualizer's synchronous re-render is
-    // refused. Off only for the jump, and while a new tile size settles;
-    // ordinary scrolling keeps it.
-    useFlushSync: !restoring && !reshaping,
-  });
-  const virtualRows = rowVirtualizer.getVirtualItems();
+  /** The grid's virtualizer, held by VirtualRows. Null while the grid isn't on screen. */
+  const virtualizerRef = useRef<RowVirtualizer>(null);
 
   /** The size slider: remembers the choice, and the tile to keep on screen. */
   function changeColumns(next: number) {
@@ -715,7 +702,7 @@ export default function HistoryPage() {
     } else {
       const el = scrollRef.current;
       const top =
-        el && el.scrollTop >= 48 ? rowVirtualizer.getVirtualItems().find((row) => row.end > el.scrollTop) : undefined;
+        el && el.scrollTop >= 48 ? virtualizerRef.current?.getVirtualItems().find((row) => row.end > el.scrollTop) : undefined;
       keep = top ? (rows[top.index]?.[0]?.id ?? null) : null;
     }
     lastKeptRef.current = { id: keep, at: now };
@@ -732,7 +719,7 @@ export default function HistoryPage() {
    * A new size reshapes every row; the tile that was at the top of the
    * screen is brought back there. A frame later, for the same reason as the
    * restore below — the virtualizer re-renders synchronously as it scrolls.
-   * (No re-measure here: the rows are keyed by size — see getRowKey — and
+   * (No re-measure here: the rows are keyed by size — see VirtualRows — and
    * clearing the virtualizer's measurements would also throw away the new
    * heights it has just taken, leaving every row placed by its estimate.)
    */
@@ -743,7 +730,7 @@ export default function HistoryPage() {
     if (!pending.keep) return;
     const index = rows.findIndex((row) => row.some((item) => item.id === pending.keep));
     if (index < 0) return;
-    const frame = requestAnimationFrame(() => rowVirtualizer.scrollToIndex(index, { align: "start" }));
+    const frame = requestAnimationFrame(() => virtualizerRef.current?.scrollToIndex(index, { align: "start" }));
     return () => cancelAnimationFrame(frame);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the size alone: `rows` changes with every page loaded, and re-running then would re-measure and jump on every scroll-triggered fetch
   }, [columns]);
@@ -775,9 +762,9 @@ export default function HistoryPage() {
     if (index < 0) return;
     // Next frame, not here: the virtualizer re-renders synchronously
     // (`flushSync`) as it scrolls, which React refuses mid-commit.
-    const frame = requestAnimationFrame(() => rowVirtualizer.scrollToIndex(index, { align: "start" }));
+    const frame = requestAnimationFrame(() => virtualizerRef.current?.scrollToIndex(index, { align: "start" }));
     return () => cancelAnimationFrame(frame);
-  }, [rows, view, rowVirtualizer]);
+  }, [rows, view]);
 
   // The reader taking over, or a moment passing, ends the restore.
   useEffect(() => {
@@ -801,10 +788,8 @@ export default function HistoryPage() {
 
   // Read by the scroll handler below, which outlives any one render.
   const rowsRef = useRef(rows);
-  const virtualizerRef = useRef(rowVirtualizer);
   useEffect(() => {
     rowsRef.current = rows;
-    virtualizerRef.current = rowVirtualizer;
   });
 
   /*
@@ -825,7 +810,7 @@ export default function HistoryPage() {
         setPageCache<ScrollAnchor | null>(key, null);
         return;
       }
-      const top = virtualizerRef.current.getVirtualItems().find((row) => row.end > el.scrollTop);
+      const top = virtualizerRef.current?.getVirtualItems().find((row) => row.end > el.scrollTop);
       const tile = top ? rowsRef.current[top.index]?.[0] : undefined;
       if (tile) setPageCache<ScrollAnchor | null>(key, { id: tile.id });
     };
@@ -838,25 +823,6 @@ export default function HistoryPage() {
       if (frame) cancelAnimationFrame(frame);
     };
   }, []);
-
-  // Infinite scroll driven by the virtualizer itself, rather than a separate
-  // sentinel/IntersectionObserver. Once the bottom of the screen comes within
-  // three rows of the end, the next page is already loading.
-  //
-  // The visible range, not the rendered one. The virtualizer also mounts six
-  // rows past the screen (overscan), and counting those made opening History
-  // chain pages 2–4 straight away on a wide screen. Those requests and their
-  // thumbnails competed with the first screen's, on exactly the slow
-  // connections where that hurts.
-  useEffect(() => {
-    // Only while the grid is the thing on screen: the virtualizer's last
-    // rendered range survives a switch to the kits tab, and acting on it
-    // there would fetch another page nobody is looking at.
-    if (view !== "history") return;
-    const visibleEnd = rowVirtualizer.range?.endIndex ?? virtualRows[virtualRows.length - 1]?.index;
-    if (visibleEnd === undefined || visibleEnd < rows.length - 3) return;
-    loadMore();
-  }, [view, virtualRows, rows.length, loadMore, rowVirtualizer]);
 
   const loadedImages = useMemo(
     () => visibleItems.reduce((sum, item) => sum + item.outputs.length, 0),
@@ -1041,6 +1007,7 @@ export default function HistoryPage() {
   useEffect(() => {
     itemsRef.current = items;
     pendingRef.current = pendingNew;
+    // eslint-disable-next-line react-hooks/immutability -- a ref, written after render on purpose: see above
     queryRef.current = historyQuery;
   });
 
@@ -1090,6 +1057,7 @@ export default function HistoryPage() {
    */
   const fetchNewerRef = useRef<() => void>(() => {});
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/immutability -- a ref, written after render on purpose: read by the socket handler
     fetchNewerRef.current = async () => {
       const id = requestId.current;
       const newest = [...pendingRef.current, ...itemsRef.current].reduce<string | undefined>(
@@ -1121,6 +1089,7 @@ export default function HistoryPage() {
     let cancelled = false;
     const hadCache = getPageCache(kitsKey) !== undefined;
 
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- marks the request started just below
     if (!hadCache) setKitsLoading(true);
     // Same reach as the grid, so the Members filter carries across the two
     // tabs — the server narrows `team` back to own work for anyone without
@@ -1455,6 +1424,7 @@ export default function HistoryPage() {
               kits={visibleKits}
               loading={kitsLoading}
               columns={columns}
+              large={largeTiles}
               onDelete={setPendingKitDelete}
               items={kitItems}
               canContinue={continuable}
@@ -1469,43 +1439,41 @@ export default function HistoryPage() {
               {search ? `No results for “${correctedSearch ?? search}”.` : "Nothing generated yet."}
             </p>
           ) : (
-            <div style={{ position: "relative", height: rowVirtualizer.getTotalSize() }}>
-              {virtualRows.map((virtualRow) => (
-                <div
-                  key={virtualRow.key}
-                  data-index={virtualRow.index}
-                  ref={rowVirtualizer.measureElement}
-                  style={{ position: "absolute", top: 0, left: 0, width: "100%", transform: `translateY(${virtualRow.start}px)` }}
-                >
-                  <div
-                    className="grid"
-                    style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gap: GRID_GAP }}
-                  >
-                    {rows[virtualRow.index].map((item) => (
-                      <HistoryTile
-                        key={item.id}
-                        item={item}
-                        toolLabel={TOOL_LABELS[historyToolOf(item)] || item.tool}
-                        canContinue={continuable(item)}
-                        canView={viewable(item)}
-                        canDelete={deletable(item)}
-                        deleting={deletingId === item.id}
-                        onOpen={openItem}
-                        onContinue={handleContinue}
-                        onDelete={requestDelete}
-                      />
+            <VirtualRows
+              ref={virtualizerRef}
+              count={rows.length}
+              columns={columns}
+              gridWidth={gridWidth}
+              scrollRef={scrollRef}
+              flush={!restoring && !reshaping}
+              onNearEnd={loadMore}
+              renderRow={(index) => (
+                <>
+                  {rows[index].map((item) => (
+                    <HistoryTile
+                      key={item.id}
+                      item={item}
+                      toolLabel={TOOL_LABELS[historyToolOf(item)] || item.tool}
+                      canContinue={continuable(item)}
+                      canView={viewable(item)}
+                      canDelete={deletable(item)}
+                      deleting={deletingId === item.id}
+                      large={largeTiles}
+                      onOpen={openItem}
+                      onContinue={handleContinue}
+                      onDelete={requestDelete}
+                    />
+                  ))}
+                  {/* While the next page loads, the placeholders carry on
+                      from the last tile — into this row's empty cells —
+                      rather than starting a new line below it. */}
+                  {loadingMore && index === rows.length - 1 &&
+                    Array.from({ length: lastRowGap }).map((_, i) => (
+                      <div key={`gap-${i}`} className="aspect-square animate-pulse rounded-lg bg-white/[0.04] md:rounded-xl" />
                     ))}
-                    {/* While the next page loads, the placeholders carry on
-                        from the last tile — into this row's empty cells —
-                        rather than starting a new line below it. */}
-                    {loadingMore && virtualRow.index === rows.length - 1 &&
-                      Array.from({ length: lastRowGap }).map((_, i) => (
-                        <div key={`gap-${i}`} className="aspect-square animate-pulse rounded-lg bg-white/[0.04] md:rounded-xl" />
-                      ))}
-                  </div>
-                </div>
-              ))}
-            </div>
+                </>
+              )}
+            />
           )}
 
           {/* Two full rows of placeholders, below the cells above that carry on

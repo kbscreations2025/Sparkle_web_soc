@@ -7,6 +7,7 @@ const Asset = require("./models/asset");
 const { uploadObject, buildAssetKey, variantKeyFor, publicUrlFor } = require("./storage/r2");
 const { isOwnPublicUrl } = require("./storage/ownUrl");
 const { createThumbnail, THUMB_EXTENSION } = require("./storage/thumbnail");
+const { saveSmallCopy } = require("./storage/smallCopy");
 const { makeLiteCopy } = require("./video/lite");
 const { purifyWhiteBackground } = require("./storage/whiteBackground");
 const { toPublicAsset } = require("./generations");
@@ -353,6 +354,7 @@ async function createAsset({
     const thumb = await createThumbnail(thumbnailSource);
     const thumbKey = variantKeyFor(key, "thumb", THUMB_EXTENSION);
     await uploadObject(thumbKey, thumb.buffer, thumb.mimeType);
+    await saveSmallCopy(thumbKey, thumb.buffer);
     thumbnail = {
       s3Key: thumbKey,
       mimeType: thumb.mimeType,

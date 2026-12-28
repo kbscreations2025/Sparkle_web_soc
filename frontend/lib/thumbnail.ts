@@ -23,17 +23,25 @@ export function thumbnailUrlFor<T extends string | null | undefined>(url: T): T 
 }
 
 /**
- * The thumbnail to show for `src`, and an `onError` that falls back to the
- * original. A few older images, or ones whose resize failed when they were
- * saved, have no thumbnail; for those this costs one failed request, never a
- * broken picture.
+ * The 320px copy beside a thumbnail (backend/src/storage/smallCopy.js), for
+ * anything drawn up to about that size. Any other address comes back unchanged.
+ */
+export const smallUrlFor = (thumbUrl: string) => thumbUrl.replace(/_thumb\.webp$/, "_small.webp");
+
+/**
+ * The small copy to show for `src`, and an `onError` that falls back to the
+ * thumbnail, then the original. A few images have no copies, their resize
+ * having failed when they were saved; for those this costs a failed request,
+ * never a broken picture.
  */
 export function useThumbnail(src: string | null | undefined) {
-  const [failed, setFailed] = useState<string | null>(null);
+  const [failed, setFailed] = useState<{ src: string; url: string } | null>(null);
   const thumb = thumbnailUrlFor(src);
-  const shown = src && failed === src ? src : thumb;
+  const small = thumb && smallUrlFor(thumb);
+  const failedUrl = failed && failed.src === src ? failed.url : null;
+  const shown = !failedUrl ? small : failedUrl === small ? thumb : src;
   const onError = useCallback(() => {
-    if (src && shown !== src) setFailed(src);
+    if (src && shown && shown !== src) setFailed({ src, url: shown });
   }, [src, shown]);
   return [shown ?? undefined, onError] as const;
 }

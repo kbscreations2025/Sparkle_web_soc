@@ -1,5 +1,6 @@
 const { buildLibraryKey, variantKeyFor, uploadObject, publicUrlFor } = require("./r2");
 const { createThumbnail, THUMB_EXTENSION } = require("./thumbnail");
+const { saveSmallCopy } = require("./smallCopy");
 
 const EXTENSION_BY_MIME = { "image/png": "png", "image/webp": "webp", "image/gif": "gif" };
 
@@ -29,6 +30,7 @@ async function uploadLibraryImage({ tenantId, userId, collection, id, image, log
     const thumb = await createThumbnail(buffer);
     const thumbKey = variantKeyFor(key, "thumb", THUMB_EXTENSION);
     await uploadObject(thumbKey, thumb.buffer, thumb.mimeType);
+    await saveSmallCopy(thumbKey, thumb.buffer);
     thumbnail = { key: thumbKey, url: publicUrlFor(thumbKey), sourceWidth: thumb.sourceWidth, sourceHeight: thumb.sourceHeight };
   } catch (err) {
     console.error(`[${logTag}] could not build a thumbnail for ${key}:`, err.message);

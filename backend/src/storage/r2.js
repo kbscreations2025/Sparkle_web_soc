@@ -1,4 +1,4 @@
-const { S3Client, PutObjectCommand, DeleteObjectCommand, GetObjectCommand } = require("@aws-sdk/client-s3");
+const { S3Client, PutObjectCommand, DeleteObjectCommand, GetObjectCommand, ListObjectsV2Command } = require("@aws-sdk/client-s3");
 const config = require("../config");
 
 /**
@@ -110,6 +110,18 @@ async function getObject(key) {
   return Buffer.from(await result.Body.transformToByteArray());
 }
 
+/** Every key this app has stored, a page at a time. For the backfill scripts. */
+async function* listKeys() {
+  let token;
+  do {
+    const page = await getClient().send(
+      new ListObjectsV2Command({ Bucket: getBucket(), Prefix: PREFIX, ContinuationToken: token })
+    );
+    for (const { Key } of page.Contents ?? []) yield Key;
+    token = page.NextContinuationToken;
+  } while (token);
+}
+
 async function deleteObject(key) {
   assertOwnKey(key);
   await getClient().send(new DeleteObjectCommand({ Bucket: getBucket(), Key: key }));
@@ -127,6 +139,7 @@ module.exports = {
   variantKeyFor,
   uploadObject,
   getObject,
+  listKeys,
   deleteObject,
   publicUrlFor,
 };
