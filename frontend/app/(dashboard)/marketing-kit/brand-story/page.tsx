@@ -18,6 +18,7 @@ import {
   type BrandStoryTone,
   type MarketingKit,
 } from "@/lib/api";
+import { PasteImages } from "@/components/studio/PasteImages";
 import { cn } from "@/lib/utils";
 import { makeThumbnail } from "@/lib/image";
 import { filesToUploadItems, uploadErrorMessage } from "@/lib/uploads";
@@ -312,6 +313,7 @@ function BrandStoryWorkspace() {
                 what the piece looks like, and — optionally — what it was
                 meant to be. Each says what goes in it, so the empty page
                 explains itself. */}
+            <PasteImages onFiles={(images, box) => void (box === "sheet" ? addSheets(images) : addPhoto(images[0]))} />
             <div className="flex flex-wrap gap-3">
               <UploadSquare
                 icon={ImagePlus}
@@ -442,6 +444,7 @@ function UploadSquare({
 
   return (
     <div
+      data-paste-box={single ? "photo" : "sheet"}
       onDrop={handleDrop}
       onDragOver={(event) => {
         event.preventDefault();

@@ -3,6 +3,7 @@
 import { useCallback, useRef, useState } from "react";
 import { AlignCenter, AlignLeft, AlignRight, Blend, Check, ChevronDown, EyeOff, ImagePlus, RefreshCw, Square, Sun, X } from "lucide-react";
 import { FONT_LIST, fontOf } from "@/lib/lookbook/fonts";
+import { LOOKS } from "@/lib/lookbook/looks";
 import type { ResolvedTheme } from "@/lib/lookbook/theme";
 import type { FontId, LookbookTheme } from "@/lib/lookbook/types";
 import { useDismissable } from "@/lib/useEscapeKey";
@@ -25,6 +26,29 @@ export function PageSettings({ theme, resolved, setTheme, pickLogo }: PageSettin
 
   return (
     <div>
+      <Section title="Ready-made looks">
+        <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6 lg:grid-cols-3">
+          {LOOKS.map((look) => {
+            const active = (Object.keys(look.theme) as (keyof typeof look.theme)[]).every((key) => theme[key] === look.theme[key]);
+            return (
+              <button
+                key={look.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => !active && setTheme(look.theme)}
+                style={{ background: look.theme.bgColor, color: look.theme.headingColor }}
+                className={cn("flex h-12 flex-col items-center justify-center gap-1 rounded-md border transition-colors", active ? "border-gold ring-2 ring-gold" : "border-white/[0.08] hover:border-gold/60")}
+              >
+                <span className="text-[17px] leading-none" style={{ fontFamily: fontOf(look.theme.displayFont).family }}>
+                  A<span style={{ color: look.theme.accentColor }}>a</span>
+                </span>
+                <span className="text-[10px] font-medium leading-none">{look.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </Section>
+
       <Section title="Brand">
         <div className={HALVES}>
           <Field label="Logo" hint="A PNG with a clear background works best.">

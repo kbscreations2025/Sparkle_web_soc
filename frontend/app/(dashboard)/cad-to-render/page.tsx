@@ -29,6 +29,7 @@ import { useLibraryPicker } from "@/lib/library";
 import { can } from "@/lib/permissions";
 import { useGenerationWorkspace } from "@/lib/useGenerationWorkspace";
 import { useModelQuality } from "@/lib/useModelQuality";
+import { PasteImages } from "@/components/studio/PasteImages";
 import { cn } from "@/lib/utils";
 
 const PERMISSION = "tool.cad_to_render.run";
@@ -257,6 +258,7 @@ export default function CadToRenderPage() {
               event.target.value = "";
             }}
           />
+          <PasteImages onFiles={(images) => void accept(images)} />
           <LibraryPicker open={library.open} onClose={library.close} onFiles={accept} room={MAX_SHEETS - sheets.length} />
 
           <section className="flex flex-col gap-2">

@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { PrefetchKind } from "next/dist/client/components/router-reducer/router-reducer-types";
 import { useNavItems } from "./nav";
 
 /**
@@ -50,7 +51,8 @@ export function usePreloadRoutes() {
 
     const run = async () => {
       if (process.env.NODE_ENV === "production") {
-        routes.forEach((href) => router.prefetch(href));
+        // In full: the default fetches a dynamic page only down to its loading screen, and every click then waited for the rest.
+        routes.forEach((href) => router.prefetch(href, { kind: PrefetchKind.FULL }));
         return;
       }
       for (const href of routes) {

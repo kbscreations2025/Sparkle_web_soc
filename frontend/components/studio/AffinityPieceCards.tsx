@@ -7,6 +7,7 @@ import { UploadSlotFace, uploadFrame } from "@/components/studio/UploadPrompt";
 import { hasProductionSheet, newPiece, type AffinityPiece } from "@/lib/affinity";
 import { compressImage } from "@/lib/image";
 import { readSheetFiles, SHEET_FILE_ACCEPT } from "@/lib/sheetFiles";
+import { PasteImages } from "@/components/studio/PasteImages";
 import { cn } from "@/lib/utils";
 
 /**
@@ -34,8 +35,20 @@ export function AffinityPieceCards({
     onChange(pieces.map((piece) => (piece.id === id ? { ...piece, ...patch } : piece)));
   }
 
+  /** To the piece under the pointer, or the first still without a photo. */
+  async function paste(image: File, box?: string) {
+    const piece = pieces.find((entry) => entry.id === box) ?? pieces.find((entry) => !entry.image);
+    if (!piece) return;
+    try {
+      update(piece.id, { image: await compressImage(image) });
+    } catch (err) {
+      onError(err instanceof Error ? err.message : "Could not read that photo");
+    }
+  }
+
   return (
     <div className="space-y-5">
+      <PasteImages onFiles={(images, box) => void paste(images[0], box)} />
       {pieces.map((piece, index) => (
         <PieceCard
           key={piece.id}
@@ -103,7 +116,7 @@ function PieceCard({
   }
 
   return (
-    <div className="rounded-xl border border-white/[0.08] bg-surface-raised p-4 md:p-5">
+    <div data-paste-box={piece.id} className="rounded-xl border border-white/[0.08] bg-surface-raised p-4 md:p-5">
       <div className="mb-4 flex items-center justify-between gap-2">
         <p className="text-xs font-semibold uppercase tracking-wider text-cream">Piece {index + 1}</p>
         <div className="flex items-center gap-2">

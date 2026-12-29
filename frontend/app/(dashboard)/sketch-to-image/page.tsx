@@ -32,6 +32,7 @@ import { useAuth } from "@/lib/auth-context";
 import { useModelQuality } from "@/lib/useModelQuality";
 import { can } from "@/lib/permissions";
 import { ToolAccessNotice } from "@/components/studio/ToolAccessNotice";
+import { PasteImages } from "@/components/studio/PasteImages";
 import { cn } from "@/lib/utils";
 
 const PERMISSION = "tool.sketch_to_image.run";
@@ -241,6 +242,7 @@ export default function SketchToImagePage() {
               event.target.value = "";
             }}
           />
+          <PasteImages onFiles={(images) => void accept(images)} />
           <LibraryPicker
             open={library.open}
             onClose={library.close}

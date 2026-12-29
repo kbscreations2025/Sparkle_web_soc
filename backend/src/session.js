@@ -135,8 +135,18 @@ function safeVerify(accessToken) {
   return promise;
 }
 
-async function safeRefresh(refreshToken) {
-  if (!refreshToken) return INVALID;
+/** refresh token → the refresh under way: a page opening asks for several things at once, and one refresh serves them all. */
+const refreshing = new Map();
+
+function safeRefresh(refreshToken) {
+  if (!refreshToken) return Promise.resolve(INVALID);
+  if (!refreshing.has(refreshToken)) {
+    refreshing.set(refreshToken, askRefresh(refreshToken).finally(() => refreshing.delete(refreshToken)));
+  }
+  return refreshing.get(refreshToken);
+}
+
+async function askRefresh(refreshToken) {
   try {
     const result = await callCentral(() => loginApi.refreshToken(refreshToken));
     return result?.status === "success" && result.access_token

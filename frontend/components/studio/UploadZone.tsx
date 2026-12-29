@@ -3,6 +3,7 @@
 import { useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 import Image from "next/image";
 import { Maximize2, Plus, X } from "lucide-react";
+import { PasteImages } from "@/components/studio/PasteImages";
 import { cn } from "@/lib/utils";
 import { useLibraryPicker } from "@/lib/library";
 import { Lightbox } from "@/components/studio/Lightbox";
@@ -125,12 +126,15 @@ export function UploadZone({
     />
   );
   const picker = (
-    <LibraryPicker
-      open={library.open}
-      onClose={library.close}
-      onFiles={accept}
-      room={room}
-    />
+    <>
+      <PasteImages onFiles={accept} disabled={disabled || full} />
+      <LibraryPicker
+        open={library.open}
+        onClose={library.close}
+        onFiles={accept}
+        room={room}
+      />
+    </>
   );
 
   // The input and the dialog come first in both layouts. Neither takes up any

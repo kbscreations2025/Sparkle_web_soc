@@ -24,6 +24,7 @@ import {
   type ShapeKind,
 } from "@/lib/deckDesign";
 import { compressGraphic } from "@/lib/image";
+import { PasteImages } from "@/components/studio/PasteImages";
 import { cn } from "@/lib/utils";
 import type { EditorApi } from "./DeckEditor";
 import { BackgroundPanel } from "./BackgroundPanel";
@@ -65,6 +66,14 @@ export function EditorPanels({
     // it, so the page keeps the full width. Desktop (1024px and up): the rail
     // down the left with its panel beside it, always open.
     <div className="relative z-20 flex shrink-0 border-t border-black/10 bg-white text-[#2B2620] lg:border-r lg:border-t-0">
+      <PasteImages
+        onFiles={async (images) => {
+          for (const image of images) {
+            const src = await compressGraphic(image);
+            await placePicture(api, { src }, src);
+          }
+        }}
+      />
       <div className="slim-scrollbar flex w-full flex-row items-center justify-around gap-0.5 overflow-x-auto bg-[#FAF8F5] px-1 py-1 lg:w-[52px] lg:flex-col lg:justify-start lg:border-r lg:border-black/5 lg:px-0 lg:py-1.5">
         {TABS.map(({ id, label, icon: Icon }) => (
           <button
@@ -1052,10 +1061,28 @@ function TemplatesPanel({ api, onTab }: { api: EditorApi; onTab: (tab: PanelTab)
 
 /* ── Images ────────────────────────────────────────────────────────────── */
 
+/** Places a picture at its own proportions — or, with an image selected, swaps that one's picture. */
+async function placePicture(api: EditorApi, source: { pieceIndex?: number; src?: string }, url: string) {
+  const { w: SLIDE_W, h: SLIDE_H } = slideSize(api.design);
+  const selectedImage = api.selectedElements.length === 1 && api.selectedElements[0].type === "image" ? api.selectedElements[0] : null;
+  if (selectedImage) {
+    api.update([selectedImage.id], { pieceIndex: source.pieceIndex, src: source.src } as Partial<DesignElement>);
+    return;
+  }
+  const ratio = await new Promise<number>((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img.naturalWidth / Math.max(1, img.naturalHeight));
+    img.onerror = () => resolve(1);
+    img.src = url;
+  });
+  const w = ratio >= 1 ? 420 : Math.round(420 * ratio);
+  const h = ratio >= 1 ? Math.round(420 / ratio) : 420;
+  api.addElements([imageElement({ x: (SLIDE_W - w) / 2, y: (SLIDE_H - h) / 2, w, h, fit: "contain", ...source })]);
+}
+
 function ImagesPanel({ api, pieces }: { api: EditorApi; pieces: AffinityPiece[] }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
-  const { w: SLIDE_W, h: SLIDE_H } = slideSize(api.design);
   const selectedImage = api.selectedElements.length === 1 && api.selectedElements[0].type === "image" ? api.selectedElements[0] : null;
 
   // Pictures the person has added this deck, so one can be placed again.
@@ -1065,22 +1092,7 @@ function ImagesPanel({ api, pieces }: { api: EditorApi; pieces: AffinityPiece[] 
     ),
   ];
 
-  /** Places a picture at its own proportions — or, with an image selected, swaps that one's picture. */
-  async function place(source: { pieceIndex?: number; src?: string }, url: string) {
-    if (selectedImage) {
-      api.update([selectedImage.id], { pieceIndex: source.pieceIndex, src: source.src } as Partial<DesignElement>);
-      return;
-    }
-    const ratio = await new Promise<number>((resolve) => {
-      const img = new Image();
-      img.onload = () => resolve(img.naturalWidth / Math.max(1, img.naturalHeight));
-      img.onerror = () => resolve(1);
-      img.src = url;
-    });
-    const w = ratio >= 1 ? 420 : Math.round(420 * ratio);
-    const h = ratio >= 1 ? Math.round(420 / ratio) : 420;
-    api.addElements([imageElement({ x: (SLIDE_W - w) / 2, y: (SLIDE_H - h) / 2, w, h, fit: "contain", ...source })]);
-  }
+  const place = (source: { pieceIndex?: number; src?: string }, url: string) => placePicture(api, source, url);
 
   async function upload(files: FileList | null) {
     if (!files?.length) return;

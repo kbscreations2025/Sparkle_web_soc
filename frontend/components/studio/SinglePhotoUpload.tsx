@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { LibraryPicker } from "@/components/studio/LibraryPicker";
 import { UploadPrompt, uploadFrame } from "@/components/studio/UploadPrompt";
 import { useLibraryPicker } from "@/lib/library";
+import { PasteImages } from "@/components/studio/PasteImages";
 import { cn } from "@/lib/utils";
 
 /**
@@ -62,6 +63,7 @@ export function SinglePhotoUpload({
   return (
     <>
       {picker.inputs}
+      <PasteImages onFiles={(images) => onFile(images[0])} />
       <button
         type="button"
         onClick={picker.show}

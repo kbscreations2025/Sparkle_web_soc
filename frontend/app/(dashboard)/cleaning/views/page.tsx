@@ -28,6 +28,7 @@ import { useAuth } from "@/lib/auth-context";
 import { useModelQuality } from "@/lib/useModelQuality";
 import { can } from "@/lib/permissions";
 import { ToolAccessNotice } from "@/components/studio/ToolAccessNotice";
+import { PasteImages } from "@/components/studio/PasteImages";
 import { cn } from "@/lib/utils";
 import { ThumbImage } from "@/components/studio/ThumbImage";
 
@@ -311,6 +312,15 @@ export default function ProductViewsPage() {
       <div className="flex-1 overflow-y-auto px-4 py-6 md:px-8 md:py-8">
         <div className="mx-auto max-w-4xl space-y-5">
           {picker.inputs}
+          <PasteImages
+            disabled={locked}
+            onFiles={([image], box) => {
+              // The box under the pointer, or the first empty one that is open: the lesser angles wait for a key photo.
+              const open = views.filter((view) => view.key || hasKeyPhoto);
+              const view = open.find((entry) => entry.id === box) ?? open.find((entry) => !photos[entry.id]);
+              if (view) void place(view.id, image);
+            }}
+          />
 
           <p className="flex items-start gap-2 rounded-lg border border-gold/30 bg-gold/[0.08] px-3 py-2 text-[12px] leading-snug text-cream">
             <Lightbulb size={14} aria-hidden className="mt-px shrink-0 text-gold" />
@@ -357,6 +367,7 @@ export default function ProductViewsPage() {
                 return (
                   <div
                     key={view.id}
+                    data-paste-box={view.id}
                     onDragOver={(event) => {
                       event.preventDefault();
                       // Refused here, or the browser would leave the page to open the dropped file.

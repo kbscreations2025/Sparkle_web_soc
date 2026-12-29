@@ -11,6 +11,7 @@ import { TOOLS, TOOL_LABELS, toolBadgeStyle } from "@/lib/nav";
 import { can } from "@/lib/permissions";
 import { useEscapeKey } from "@/lib/useEscapeKey";
 import { useThumbnail } from "@/lib/thumbnail";
+import { PasteImages } from "@/components/studio/PasteImages";
 import { cn, dimWhile } from "@/lib/utils";
 
 const PAGE_SIZE = 48;
@@ -379,7 +380,7 @@ function LibraryDialog({ onClose, onFiles, onItems, room }: PickerProps) {
   }
 
   /** Off the disk — through the button, or dropped onto the dialog. */
-  function addFromDisk(list: FileList | null | undefined) {
+  function addFromDisk(list: FileList | File[] | null | undefined) {
     const images = [...(list ?? [])].filter((file) => file.type.startsWith("image/"));
     if (images.length === 0) return;
     onFiles(images);
@@ -430,6 +431,7 @@ function LibraryDialog({ onClose, onFiles, onItems, room }: PickerProps) {
         }}
         className="animate-drawer-up relative flex h-[88dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-white/[0.08] bg-surface-deep shadow-2xl sm:h-[min(46rem,calc(100dvh-3rem))] sm:max-w-3xl sm:rounded-2xl md:max-w-4xl"
       >
+        <PasteImages onFiles={(images) => addFromDisk(images)} />
         <input
           ref={input}
           type="file"

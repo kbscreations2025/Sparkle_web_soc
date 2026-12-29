@@ -41,6 +41,7 @@ import { useAuth } from "@/lib/auth-context";
 import { can } from "@/lib/permissions";
 import { doubleTap } from "@/lib/doubleTap";
 import { Lightbox } from "@/components/studio/Lightbox";
+import { PasteImages } from "@/components/studio/PasteImages";
 import { cn } from "@/lib/utils";
 
 const PERMISSION = "tool.marketing_kit.run";
@@ -902,6 +903,7 @@ export function PresentationWorkspace() {
                   />
                 )}
               </div>
+              <PasteImages onFiles={(images) => void addFiles(images)} disabled={reading} />
               <input ref={fileInput} type="file" multiple accept={PRESENTATION_FILE_ACCEPT} onChange={onPick} className="hidden" />
               {shownNotice && <p className="text-[11px] text-faint">{shownNotice}</p>}
 

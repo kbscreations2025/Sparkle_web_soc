@@ -26,13 +26,13 @@ export const metadata: Metadata = {
 };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  // Set by the proxy, which has already verified the session — so the app can
-  // render signed-in on first paint instead of asking the backend again.
+  // Set by the proxy: who this is, or who it was last time ("unverified"),
+  // so the app can render signed-in on first paint.
   const requestHeaders = await headers();
   const initialUser = decodeUser(requestHeaders.get(USER_HEADER));
   // The proxy couldn't reach the backend to check: the app opens saying it's
   // reconnecting, rather than blank, while it keeps trying from the browser.
-  const sessionUnreachable = requestHeaders.get(SESSION_STATE_HEADER) === "unreachable";
+  const sessionState = requestHeaders.get(SESSION_STATE_HEADER);
 
   // The theme lives in a cookie rather than localStorage so the server can
   // stamp it onto <html> directly — no inline script, no flash of the default.
@@ -42,7 +42,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en" data-theme={theme} className={`${inter.variable} ${playfair.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col bg-void text-cream font-sans">
         <ThemeProvider initialTheme={theme}>
-          <AuthProvider initialUser={initialUser} initialUnreachable={sessionUnreachable}>
+          <AuthProvider initialUser={initialUser} initialUnreachable={sessionState === "unreachable"} initialUnverified={sessionState === "unverified"}>
             {children}
           </AuthProvider>
         </ThemeProvider>

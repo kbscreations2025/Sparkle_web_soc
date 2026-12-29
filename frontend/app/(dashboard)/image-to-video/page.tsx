@@ -42,6 +42,8 @@ import { useAuth } from "@/lib/auth-context";
 import { LIBRARY_PERMISSION } from "@/lib/library";
 import { can } from "@/lib/permissions";
 import { ToolAccessNotice } from "@/components/studio/ToolAccessNotice";
+import { PasteImages } from "@/components/studio/PasteImages";
+import { Select } from "@/components/ui/Select";
 import { cn } from "@/lib/utils";
 
 const PERMISSION = "tool.image_to_video.run";
@@ -78,6 +80,7 @@ const NAMED_VIEWS = [
 ] as const;
 
 type NamedViewId = (typeof NAMED_VIEWS)[number]["id"];
+const VIEW_OPTIONS = NAMED_VIEWS.map(({ id, label }) => ({ value: id, label }));
 
 const EMPTY_SLOTS: Record<NamedViewId, string | null> = { front: null, side: null, back: null, "other-side": null };
 
@@ -390,6 +393,7 @@ export default function ImageToVideoPage() {
                   return (
                     <div
                       key={view.id}
+                      data-paste-box={view.id}
                       className={cn("relative overflow-hidden rounded-lg", src ? "border border-white/10 bg-white/[0.03]" : uploadFrame({ dragging: dropSlot === view.id }))}
                     >
                       <button
@@ -467,9 +471,15 @@ export default function ImageToVideoPage() {
                             <Maximize2 size={11} />
                           </button>
                           {/* Bottom-left, so a long name like "Other side" never runs under the remove button. */}
-                          <span className="pointer-events-none absolute bottom-1.5 left-1.5 max-w-[calc(100%-0.75rem)] truncate rounded-full bg-black/55 px-1.5 py-0.5 text-[10px] font-medium text-white/85 backdrop-blur-sm">
-                            {view.label}
-                          </span>
+                          <Select
+                            value={view.id}
+                            // Trades places with whatever is there, so putting a photo right never loses one.
+                            onChange={(to) => setSlots((current) => ({ ...current, [view.id]: current[to as NamedViewId], [to]: src }))}
+                            options={VIEW_OPTIONS}
+                            ariaLabel={`${view.label} view. Move this photo to another view`}
+                            title="Wrong view? Move this photo"
+                            className="absolute bottom-1.5 left-1.5 min-h-6 max-w-[calc(100%-0.75rem)] gap-1 rounded-full bg-black/55 px-2 text-[10px] font-medium text-white/85 backdrop-blur-sm transition-colors hover:bg-black/75"
+                          />
                           <button
                             type="button"
                             onClick={() => setSlots((current) => ({ ...current, [view.id]: null }))}
@@ -497,6 +507,7 @@ export default function ImageToVideoPage() {
                   );
                 })}
               </div>
+              <PasteImages onFiles={(images, box) => (box ? void acceptSlot(box as NamedViewId, images) : acceptPasted(images[0]))} />
               <LibraryPicker
                 open={librarySlot !== null}
                 onClose={() => setLibrarySlot(null)}

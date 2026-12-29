@@ -8,6 +8,7 @@ import { LibraryPicker } from "@/components/studio/LibraryPicker";
 import { UploadBadge, uploadFrame } from "@/components/studio/UploadPrompt";
 import { compressImage } from "@/lib/image";
 import { useLibraryPicker } from "@/lib/library";
+import { PasteImages } from "@/components/studio/PasteImages";
 import { cn } from "@/lib/utils";
 
 /** Reference photos per run — several views of a piece, or pieces to combine. */
@@ -79,6 +80,7 @@ export function ReferencePhotoField({
           event.target.value = "";
         }}
       />
+      <PasteImages onFiles={(images) => images.forEach((image) => onPick(image))} />
       <LibraryPicker
         open={library.open}
         onClose={library.close}

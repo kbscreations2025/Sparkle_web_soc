@@ -7,6 +7,7 @@ import { SuggestingTextarea } from "./SuggestingTextarea";
 import { InlineDropdown } from "./InlineDropdown";
 import type { ChatSkill } from "@/lib/chatSkills";
 import type { Ideas } from "@/lib/ideas";
+import { PasteImages } from "@/components/studio/PasteImages";
 import { cn } from "@/lib/utils";
 
 /**
@@ -89,6 +90,7 @@ export function ChatInputBar<TModel extends string>({
 
   return (
     <div className="group/composer relative rounded-xl border border-white/[0.08] bg-surface-raised transition-colors focus-within:border-gold/30">
+      <PasteImages onFiles={(images) => onAttachFiles(images)} disabled={busy} />
       <AttachmentChips
         attachments={attachments}
         onOpen={onOpenAttachment}

@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import type { ApiUser } from "@/lib/api";
-import { SESSION_STATE_HEADER, USER_HEADER, encodeUser } from "@/lib/session-header";
+import { SESSION_STATE_HEADER, USER_COOKIE, USER_HEADER, decodeUser, encodeUser } from "@/lib/session-header";
 import { SESSION_CHECK_TIMEOUT_MS, readSessionResponse, timeoutSignal, type SessionCheck } from "@/lib/session-check";
-import { LOGIN_PATH, homeFor, isPublicPath, isWrongShell } from "@/lib/shell";
+import { LOGIN_PATH, homeFor, isAdminPath, isPublicPath, isWrongShell } from "@/lib/shell";
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:4000";
 
@@ -43,11 +43,11 @@ function withCookies(response: NextResponse, setCookies: string[]) {
  * Lets the page render, carrying the verified user through to the root layout
  * — or, when the session couldn't be checked, word that it couldn't.
  */
-function allow(request: NextRequest, user: ApiUser | null, { unreachable = false } = {}) {
+function allow(request: NextRequest, user: ApiUser | null, state: "unreachable" | "unverified" | null = null) {
   const headers = new Headers(request.headers);
   if (user) headers.set(USER_HEADER, encodeUser(user));
   else headers.delete(USER_HEADER);
-  if (unreachable) headers.set(SESSION_STATE_HEADER, "unreachable");
+  if (state) headers.set(SESSION_STATE_HEADER, state);
   else headers.delete(SESSION_STATE_HEADER);
   return NextResponse.next({ request: { headers } });
 }
@@ -76,6 +76,12 @@ export async function proxy(request: NextRequest) {
     return isLoginPage ? allow(request, null) : redirectTo(LOGIN_PATH, request);
   }
 
+  // Someone who was here before gets their page now, and the browser checks
+  // the session behind it (lib/auth-context.tsx). Waiting for the check here
+  // was one to two seconds of blank screen. Not for the admin console.
+  const last = decodeUser(request.cookies.get(USER_COOKIE)?.value ?? null);
+  if (last?.user_id && !last.isSuperAdmin && !isLoginPage && !isAdminPath(pathname)) return allow(request, last, "unverified");
+
   const check = await checkSession(request);
 
   // Couldn't find out: the backend or the central login is slow, asleep or
@@ -84,7 +90,7 @@ export async function proxy(request: NextRequest) {
   // page goes through without a user, and the app retries from the browser,
   // showing that it's reconnecting, until the backend answers.
   if (check.kind === "unreachable") {
-    return withCookies(allow(request, null, { unreachable: true }), check.setCookies);
+    return withCookies(allow(request, null, "unreachable"), check.setCookies);
   }
 
   if (check.kind === "signed_out") {

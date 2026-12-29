@@ -429,8 +429,8 @@ export function DeckEditor({
         api.copy();
         api.removeSelected();
       } else if (mod && key === "v") {
-        event.preventDefault();
-        api.paste();
+        // Nothing copied in the editor: left to the browser, whose paste may hold a picture (EditorPanels).
+        if (api.paste()) event.preventDefault();
       } else if (mod && key === "d") {
         event.preventDefault();
         api.duplicateSelected();
@@ -943,10 +943,11 @@ function useEditorApi(initial: DeckDesign) {
   }
 
   function paste() {
-    if (!clipboard.current.length) return;
+    if (!clipboard.current.length) return false;
     const pasted = cloneElements(clipboard.current, 20);
     clipboard.current = pasted;
     addElements(pasted);
+    return true;
   }
 
   function duplicateSelected() {

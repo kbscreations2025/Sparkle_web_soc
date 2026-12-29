@@ -13,6 +13,7 @@ import { MODEL_ATTRS, outfitsFor } from "@/lib/lifestyleOptions";
 import type { ModelLibraryState } from "@/lib/useModelLibrary";
 import { useEscapeKey } from "@/lib/useEscapeKey";
 import { ThumbImage } from "@/components/studio/ThumbImage";
+import { PasteImages } from "@/components/studio/PasteImages";
 import { cn } from "@/lib/utils";
 
 /**
@@ -180,6 +181,7 @@ export function ModelLibrary({
       )}
 
       <ul
+        aria-busy={!loaded}
         className="grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-6"
         // Holds the first place while the pointer is here — see `held`.
         onPointerEnter={() => {
@@ -203,6 +205,12 @@ export function ModelLibrary({
         {generating && <PendingModelTile percent={pendingJob?.progress ?? 0} />}
 
         {rest.map((model, index) => modelTile(model, restStart + index))}
+
+        {/* Two rows of placeholders until the library answers, so nothing below jumps when it does. */}
+        {!loaded &&
+          Array.from({ length: TWO_ROWS.lg }, (_, index) => (
+            <li key={index} aria-hidden className={cn("aspect-[3/4] animate-pulse rounded-lg bg-white/[0.06]", beyondTwoRows(restStart + index))} />
+          ))}
 
         {/* Nothing to pick yet — a new organization, or every model deleted. */}
         {loaded && models.length === 0 && !generating && choice?.kind !== "upload" && (
@@ -252,6 +260,15 @@ export function ModelLibrary({
           — in either direction: sharing exposes her to the whole
           organization, and unsharing pulls her out of everyone else's
           picker, including runs they were about to make. */}
+      {/* A paste here is a person's photo; with this closed it is the page's jewellery. */}
+      {uploadNotice && (
+        <PasteImages
+          onFiles={(images) => {
+            setUploadNotice(false);
+            library.upload(images[0]);
+          }}
+        />
+      )}
       {uploadNotice && (
         <ConfirmDialog
           title="Upload a plain model photo"
@@ -528,7 +545,7 @@ function ModelTile({
         aria-pressed={active}
         title={onPreview ? `${label} — double-click or double-tap to enlarge` : label}
         className={cn(
-          "relative block aspect-[3/4] w-full overflow-hidden rounded-lg border transition-[border-color,box-shadow]",
+          "relative block aspect-[3/4] w-full overflow-hidden rounded-lg border bg-white/[0.06] transition-[border-color,box-shadow]",
           // The picked one: a solid gold outline with a soft gold glow, so it reads at a glance.
           active
             ? "border-gold shadow-[0_0_0_2px_var(--color-gold),0_10px_22px_-10px_var(--color-gold)]"

@@ -28,6 +28,7 @@ import { useAuth } from "@/lib/auth-context";
 import { useModelQuality } from "@/lib/useModelQuality";
 import { can } from "@/lib/permissions";
 import { ToolAccessNotice } from "@/components/studio/ToolAccessNotice";
+import { PasteImages } from "@/components/studio/PasteImages";
 import { cn } from "@/lib/utils";
 
 const PERMISSION = "tool.cleaning.run";
@@ -237,6 +238,7 @@ export default function ReplacementPage() {
       <div className="flex-1 overflow-y-auto px-4 py-6 md:px-8 md:py-8">
         <div className="mx-auto max-w-3xl space-y-6">
           {picker.inputs}
+          <PasteImages disabled={locked} onFiles={([image], box) => void place((box as Slot | undefined) ?? (photo ? "piece" : "photo"), image)} />
 
           <section className="space-y-2">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-cream">Jewellery</h2>
@@ -254,6 +256,7 @@ export default function ReplacementPage() {
                 <div key={slot.id} className="contents">
                   {index === 1 && <ArrowRight size={16} className="text-faint" aria-hidden />}
                   <div
+                    data-paste-box={slot.id}
                     onDragOver={(event) => {
                       if (locked) return;
                       event.preventDefault();

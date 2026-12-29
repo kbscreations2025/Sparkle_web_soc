@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // A page fetched once stays ready in the tab for an hour. It is code only: what is on it comes from the API, fresh on each visit.
+  experimental: { staleTimes: { dynamic: 3600, static: 3600 } },
   images: {
     // Generated jewellery photos are served straight from R2's public bucket
     // domain (see backend/src/storage/r2.js's publicUrlFor) — next/image

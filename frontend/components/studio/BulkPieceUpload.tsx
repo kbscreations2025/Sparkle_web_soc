@@ -22,6 +22,7 @@ import {
   type SheetFields,
 } from "@/lib/sheetFields";
 import { readSheetFiles, SHEET_FILE_ACCEPT } from "@/lib/sheetFiles";
+import { PasteImages } from "@/components/studio/PasteImages";
 import { cn } from "@/lib/utils";
 
 /** Fetched once per page load and shared — it is the same 600-row table for everyone. */
@@ -583,6 +584,7 @@ export function BulkPieceUpload({
         }}
       />
 
+      <PasteImages disabled={Boolean(rows)} onFiles={(images) => accept(images.map((file) => ({ file, path: file.name })))} />
       {!rows && (
         <div
           onDragOver={(event) => {

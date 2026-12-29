@@ -4,9 +4,10 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import { usePathname, useRouter } from "next/navigation";
 import { checkCurrentUser, logout as apiLogout, clearLocalSession, type ApiUser } from "./api";
 import { acquireSocket, releaseSocket } from "./socket";
-import { LOGIN_PATH, isPublicPath } from "./shell";
+import { LOGIN_PATH, homeFor, isPublicPath, isWrongShell } from "./shell";
 import { clearPageCache } from "./pageCache";
 import { releasePush, syncPush } from "./push";
+import { rememberUser } from "./session-header";
 
 type AuthContextValue = {
   user: ApiUser | null;
@@ -40,11 +41,14 @@ const MAX_RETRY_MS = 15_000;
 export function AuthProvider({
   initialUser,
   initialUnreachable = false,
+  initialUnverified = false,
   children,
 }: {
   initialUser: ApiUser | null;
   /** The proxy couldn't reach the backend to check the session for this page. */
   initialUnreachable?: boolean;
+  /** `initialUser` is who was here last time; the session is still to be checked. */
+  initialUnverified?: boolean;
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -53,14 +57,15 @@ export function AuthProvider({
   const [liveConnected, setLiveConnected] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [sessionUnreachable, setSessionUnreachable] = useState(initialUnreachable && !initialUser);
+  const [unverified, setUnverified] = useState(initialUnverified);
   // Bumped by "Try again" to run the check below straight away.
   const [retryKey, setRetryKey] = useState(0);
 
   // Normally the user is already here: the proxy passes it in with the HTML, and
   // signing in seeds it from the login response. This covers the gaps where
   // neither did. One is a client-side navigation into the app from a
-  // signed-out page. The other is a page the proxy let through because it
-  // couldn't reach the backend to check.
+  // signed-out page. The others are pages the proxy let through unchecked: it
+  // couldn't reach the backend, or it showed who was here last time at once.
   //
   // Only a definite "signed out" sends anyone to the login page. A check that
   // couldn't get through (offline, timed out, a server asleep or erroring) is
@@ -70,7 +75,7 @@ export function AuthProvider({
   useEffect(() => {
     // A shared Live Lookbook is opened by clients with no account: no session
     // to look for, and no login page to send them to.
-    if (user || loggingOut || pathname === LOGIN_PATH || isPublicPath(pathname)) return;
+    if ((user && !unverified) || loggingOut || pathname === LOGIN_PATH || isPublicPath(pathname)) return;
 
     let cancelled = false;
     let checking = false;
@@ -87,9 +92,15 @@ export function AuthProvider({
 
       if (result.kind === "user") {
         setSessionUnreachable(false);
+        setUnverified(false);
         setUser(result.user);
+        // A super admin's place is the console, which the proxy decides.
+        if (isWrongShell(result.user, pathname)) router.replace(homeFor(result.user));
       } else if (result.kind === "signed_out") {
         setSessionUnreachable(false);
+        setUnverified(false);
+        setUser(null);
+        rememberUser(null);
         clearPageCache();
         router.replace(result.deniedCode ? `${LOGIN_PATH}?denied=${result.deniedCode}` : LOGIN_PATH);
       } else {
@@ -115,15 +126,22 @@ export function AuthProvider({
       window.removeEventListener("online", checkNow);
       document.removeEventListener("visibilitychange", checkNow);
     };
-  }, [user, loggingOut, pathname, router, retryKey]);
+  }, [user, unverified, loggingOut, pathname, router, retryKey]);
+
+  // For the next visit, and kept current with any change to their tools.
+  useEffect(() => {
+    if (user && !unverified) rememberUser(user);
+  }, [user, unverified]);
 
   // Reaching the login page means no one is signed in here (the proxy sends a
   // signed-in visitor straight on). So whatever the last person left on this
   // device goes too, including when their session simply ran out rather than
   // ending with Logout.
   useEffect(() => {
-    if (pathname === LOGIN_PATH) clearPageCache();
-  }, [pathname]);
+    if (pathname !== LOGIN_PATH || user) return;
+    clearPageCache();
+    rememberUser(null);
+  }, [pathname, user]);
 
   // Keyed on the id, not the object: every /me response is a fresh object, and
   // depending on it would drop and re-dial the socket for the same person.
@@ -156,6 +174,7 @@ export function AuthProvider({
     // token. A sweep that couldn't reach central sends nothing.
     const onRevoked = () => {
       setUser(null);
+      rememberUser(null);
       clearPageCache();
       // Clearing the cookies is what actually ends it here. The access token
       // stays valid at the central login for up to 15 minutes after the
@@ -187,6 +206,7 @@ export function AuthProvider({
       await apiLogout();
     } finally {
       setUser(null);
+      rememberUser(null);
       clearPageCache();
       // Must be cleared: the recovery effect above is gated on it, so leaving
       // it true would disable the "no user → re-fetch me" fallback for the
