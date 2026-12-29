@@ -60,4 +60,7 @@ function requestNote(text, { edit = false, pictures = edit, marked = false } = {
     .join("");
 }
 
-module.exports = { requestNote };
+/** A picture shape the message asks for, "resize this 1:1", among those every model takes. Null when it names none. */
+const askedShape = (text) => String(text || "").match(/(?<![\d:.])(?:1:1|4:5|4:3|3:2|2:3|16:9|9:16)(?![\d:])/)?.[0] ?? null;
+
+module.exports = { requestNote, askedShape };

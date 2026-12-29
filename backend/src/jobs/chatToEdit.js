@@ -14,7 +14,7 @@ const {
 const { buildImageToSketchRefinePrompt } = require("../prompts/sketch");
 const { loadGoldSwatch } = require("../services/goldSwatch");
 const { detectIntent, intentForTool, refineCountFor, applyIntentToPrompt, describeIntent, buildViewPrompt } = require("../prompts/intent");
-const { requestNote } = require("../prompts/request");
+const { requestNote, askedShape } = require("../prompts/request");
 const { matchColour } = require("../services/colorMatch");
 const { resolveProviderModel, routeProviderCall } = require("../aiRouting");
 const { recordGeneration } = require("../generationService");
@@ -169,6 +169,7 @@ async function runChatToEditJob({ job, data, setProgress, withProgress }) {
           modelId: model,
           prompt,
           quality,
+          aspectRatio: askedShape(instruction),
           keepShape: true,
           images: images.map(({ mimeType, base64 }) => ({ mimeType, base64 })),
         });

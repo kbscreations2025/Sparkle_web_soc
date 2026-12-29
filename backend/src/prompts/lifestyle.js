@@ -41,14 +41,25 @@ const HANDS_NOTE = `REAL HANDS AND NAILS — CRITICAL, wherever a hand is in the
 - Never: long, pointed, stiletto, coffin or acrylic-extension nails; mirror-glossy, plastic, gel-shine or perfectly identical nails; nail art, chrome, glitter or bold colour; airbrushed, poreless or waxy fingers.
 - The nails stay quiet — the eye goes to the jewellery, never to the manicure.`;
 
+/** Without this, the jewellery and the scene come out equally crisp, which reads as a catalogue composite. */
+const FOCUS_NOTE = `FOCUS — CRITICAL: The jewelry is the sharpest thing in the frame: every facet, stone and metal edge crisp. The skin beside it is sharp too, and focus falls away gradually with distance, the way a real lens does it: what is just behind her is a little soft, what is far behind is softer. Never one even blur laid over the whole background, and never so blurred that the place can't be recognised.`;
+
 /**
- * Without this, a model shows the jewelry and the scene at equal weight —
- * every petal as crisp as the stones — which reads as a flat product-catalog
- * composite rather than a photograph someone actually stood behind a camera
- * for. Repeated on every prompt that places jewelry into a scene, same as
- * ANATOMY_NOTE and REALISM_NOTE above.
+ * What gave Lifestyle shots away as AI was the background (looked at Dec 2026):
+ * a curtain or plain wall right behind her, flowers spaced round the frame like
+ * a collage, everything in the jewellery's own colours, and her lit evenly from
+ * the front whatever the scene's light was, so she looked pasted in. The one
+ * that passed for a film still had a real room with one window.
  */
-const FOCUS_NOTE = `FOCUS HIERARCHY — CRITICAL: The jewelry is the single sharpest, most in-focus element in the entire frame — every facet, stone, and metal edge must be tack-sharp. Everything else exists only to make the shot feel real and alive, never to compete with the piece: shoot with a shallow depth of field (wide aperture, e.g. f/1.4–f/2.8) so the model's skin falls into gentle, natural focus and anything further back — flowers, foliage, furniture, drapery, other people, the wider environment — falls into soft, natural bokeh, exactly as a real lens would render it. The background must read as a genuine physical location caught candidly by the camera, not an arrangement staged and rendered for the shot — natural imperfections, uneven lighting, believable depth, never symmetrical, over-tidy, or suspiciously perfect. Anything in the background stays secondary and out-of-focus enough that the eye is never pulled away from the jewelry.`;
+const SCENE_NOTE = `REAL PLACE, SHOT LIKE A FILM STILL — CRITICAL: This is one frame from a well-photographed film, taken on location, not a studio composite.
+- A real place: a location that exists around her and goes on beyond the frame, its nearest wall or object about two to four metres behind her unless the scene says otherwise. No painted, draped or gradient backdrop, unless the scene asks for one.
+- One light for everything: the scene's light comes from one clear direction and falls on her face, skin, clothes, the jewelry and the place alike, with the shadow side left darker. The light and background of her original photo are gone: relight her for this place, so nothing looks cut out or pasted in. The metal and stones reflect this place.
+- Composed like cinema: she sits a little off-centre, seen from a natural eye or shoulder height, with depth in layers — sometimes a soft edge of something close to the camera, then her, then the place behind.
+- Lived in: a few ordinary things where people would really leave them, uneven and partly cut off by the frame. Nothing symmetrical, nothing arranged around her as a border, no flowers floating or evenly spaced. Real flowers stand in a vase, grow on a plant or lie where someone put them.
+- Film colour: natural, slightly muted colour with soft highlights, deep but readable shadows and a fine film grain. No haze, glow, sparkle or floating particles added, no HDR, no orange-and-teal filter. The place keeps its own ordinary colours: it is not matched to her clothes or the jewelry. The metal and stones keep their true colour.`;
+
+/** A longer lens for a close view, stopped down enough that the place behind her is still a place. */
+const CAMERA = "photographed on a full-frame cinema camera with a 75–100 mm lens at about f/2.8";
 
 /**
  * A product photo is taken from a few centimetres away, so the piece fills it
@@ -99,7 +110,7 @@ const FIDELITY_REMINDER = `REMINDER — the jewelry's DESIGN must come out ident
  * always resolves one of its theme options (including "Surprise Me") first.
  */
 const DEFAULT_SCENE =
-  "A softly diffused, elegant neutral setting with warm ambient light that flatters the jewelry without overpowering it — never a flat white or black backdrop.";
+  "A quiet, lived-in room in the late afternoon, lit by one window to the side, the far side of the room falling into soft shadow.";
 
 /** The frame shape line for the PHOTOGRAPHY block — absent when the client sent none. */
 function aspectLine(aspectRatio) {
@@ -274,11 +285,11 @@ ${MODESTY_NOTE}
 ${ANATOMY_NOTE}
 ${REALISM_NOTE}
 ${FOCUS_NOTE}
+${SCENE_NOTE}
 PHOTOGRAPHY:
-- Shot type: ${shotType || DEFAULT_SHOT_TYPE} with 85mm f/1.4 lens.
-- Scene: ${sceneInstruction || DEFAULT_SCENE}
+- Shot type: ${shotType || DEFAULT_SHOT_TYPE}, ${CAMERA}.
+- Scene: ${sceneInstruction || DEFAULT_SCENE} If the additional notes describe a setting of their own, that is the scene instead, photographed by the same rules.
 ${aspectLine(aspectRatio)}
-- Color harmony: the background tones and light's color temperature must complement the jewelry's metal color and gemstone hues, so the piece reads as naturally photographed in this environment — never composited or pasted on top of it.
 - Do NOT change the model's face, ethnicity, body proportions, or identity.
 
 PLACEMENT INSTRUCTION: ${placement}
@@ -321,11 +332,11 @@ ${MODESTY_NOTE}
 ${ANATOMY_NOTE}
 ${REALISM_NOTE}
 ${FOCUS_NOTE}
+${SCENE_NOTE}
 PHOTOGRAPHY:
-- Shot type: ${shotType || DEFAULT_SET_SHOT_TYPE} with 85mm f/1.4 lens.
-- Scene: ${sceneInstruction || DEFAULT_SCENE}
+- Shot type: ${shotType || DEFAULT_SET_SHOT_TYPE}, ${CAMERA}.
+- Scene: ${sceneInstruction || DEFAULT_SCENE} If the additional notes describe a setting of their own, that is the scene instead, photographed by the same rules.
 ${aspectLine(aspectRatio)}
-- Color harmony: the background tones and light's color temperature must complement the jewelry's metal color and gemstone hues, so the set reads as naturally photographed in this environment — never composited or pasted on top of it.
 - Do NOT change the model's face, ethnicity, body proportions, or identity.
 ${poseInstruction ? `POSE: ${poseInstruction}` : ""}
 ${description?.trim() ? `ADDITIONAL NOTES: ${description}` : ""}
@@ -385,11 +396,11 @@ ${MODESTY_NOTE}
 ${ANATOMY_NOTE}
 ${REALISM_NOTE}
 ${FOCUS_NOTE}
+${SCENE_NOTE}
 PHOTOGRAPHY:
-- Shot type: ${shotType || multiShotType(types)} with 85mm f/1.4 lens.
-- Scene: ${sceneInstruction || DEFAULT_SCENE}
+- Shot type: ${shotType || multiShotType(types)}, ${CAMERA}.
+- Scene: ${sceneInstruction || DEFAULT_SCENE} If the additional notes describe a setting of their own, that is the scene instead, photographed by the same rules.
 ${aspectLine(aspectRatio)}
-- Color harmony: the background tones and light's color temperature must complement the jewelry's metal color and gemstone hues, so the pieces read as naturally photographed in this environment — never composited or pasted on top of it.
 - Do NOT change the model's face, ethnicity, body proportions, or identity.
 ${poseInstruction ? `POSE: ${poseInstruction}` : ""}
 ${description?.trim() ? `ADDITIONAL NOTES: ${description}` : ""}
@@ -408,7 +419,7 @@ ${FIDELITY_REMINDER}`;
  * then the jewellery originals, then any style reference — and the wording
  * here is what tells the model which is which.
  */
-function buildLifestyleRefinePrompt({ instruction, referenceCount = 0, data = {} }) {
+function buildLifestyleRefinePrompt({ instruction, referenceCount = 0, data = {}, intent }) {
   const jewelryCount = data.jewelryCount ?? 0;
   // The style references are whatever is left after the jewellery originals.
   const styleCount = Math.max(0, referenceCount - jewelryCount);
@@ -421,7 +432,7 @@ function buildLifestyleRefinePrompt({ instruction, referenceCount = 0, data = {}
     ? ` ${styleCount > 1 ? `${styleCount} additional reference images are` : "A further reference image is"} also attached for the requested change. ${REFERENCE_USE}`
     : "";
 
-  return `Modify this lifestyle jewelry photograph (the first image): ${instruction}.${jewelryNote}${styleNote} PRESERVE EXACTLY: the model's identity, face, skin tone, hair, body proportions — do NOT change the model in any way. PRESERVE EXACTLY: the background, environment, lighting setup, and scene composition — do NOT alter the background. PRESERVE EXACTLY: the photo's colour — the same white balance, colour temperature, tint, saturation, contrast and exposure, and the same skin tone. The edited photo must match the first image's colours pixel-for-pixel wherever the change does not touch; never warm it, add a pink, red, orange or magenta cast, or regrade it in any way. PRESERVE EXACTLY: the jewelry structure, design, and placement — matching the original jewelry reference(s) exactly. Only apply the single specifically requested change and nothing else. ${MODESTY_NOTE} ${ANATOMY_NOTE}`;
+  return `Modify this lifestyle jewelry photograph (the first image): ${instruction}.${jewelryNote}${styleNote} PRESERVE EXACTLY: the model's identity, face, skin tone, hair, body proportions — do NOT change the model in any way. PRESERVE EXACTLY: the background, environment, lighting setup, and scene composition — do NOT alter the background. PRESERVE EXACTLY: the photo's colour — the same white balance, colour temperature, tint, saturation, contrast and exposure, and the same skin tone. The edited photo must match the first image's colours pixel-for-pixel wherever the change does not touch; never warm it, add a pink, red, orange or magenta cast, or regrade it in any way. PRESERVE EXACTLY: the jewelry structure, design, and placement — matching the original jewelry reference(s) exactly. Only apply the single specifically requested change and nothing else. ${MODESTY_NOTE} ${ANATOMY_NOTE}${intent?.kinds.includes("background") ? `\n\nFor the new background or light, unless the request says otherwise:\n${SCENE_NOTE}` : ""}`;
 }
 
 /*

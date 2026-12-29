@@ -195,20 +195,24 @@ export const POSES: { id: string; label: string; value: string; shot?: string }[
 /**
  * Scene and background themes, sent verbatim as `sceneInstruction`.
  *
- * Every option is deliberately warm or tinted, never a flat black or white
- * backdrop — "Dark Luxury" is charcoal/espresso for exactly that reason.
- * "Surprise Me" carries no value of its own; `resolveScene` picks a real
- * one at generate time.
+ * Each names a real place, one light with a direction, and what is behind her:
+ * a mood or a "backdrop" alone came back as a curtain or a blurred wall, which
+ * is what made shots look AI-made. The camera and film look are the backend's
+ * (prompts/lifestyle.js, SCENE_NOTE). "Surprise Me" carries no value of its
+ * own; `resolveScene` picks a real one at generate time.
  */
 export const THEMES: { id: string; label: string; value: string }[] = [
   { id: 'random', label: 'Surprise Me', value: '' },
-  { id: 'golden-hour', label: 'Golden Hour', value: 'Warm, low-angle natural sunlight streaming in, soft golden tones, with a gently blurred outdoor or window-lit setting behind the model.' },
-  { id: 'cozy-home', label: 'Cozy Home', value: 'A warm, softly lit indoor lifestyle setting — a sunlit breakfast table or reading nook — with gently blurred domestic props such as a mug, linen, or a book in the background.' },
-  { id: 'dewy-glow', label: 'Dewy Glow', value: 'Fresh, dewy, luminous skin, bright airy spa-like light, clean pale background.' },
-  { id: 'floral-editorial', label: 'Floral Editorial', value: 'Soft, out-of-focus flowers such as magnolia or baby\'s breath framing the shot, pastel tones, romantic natural light.' },
-  { id: 'silk-drape', label: 'Silk & Linen', value: 'A softly draped silk or linen backdrop in a muted neutral tone, with directional light that skims across the fabric\'s texture.' },
-  { id: 'dark-luxury', label: 'Dark Luxury', value: 'A rich, dark backdrop in deep charcoal or espresso brown — never a flat black — with a warm rim light that makes the metal and stones glow dramatically.' },
-  { id: 'studio-clean', label: 'Clean Studio', value: 'A seamless, softly graduated neutral studio backdrop in warm ivory to soft grey, with gentle diffused light that keeps the jewelry as the clear focal point.' },
+  { id: 'cinematic-room', label: 'Cinematic Room', value: 'An old, elegant sitting room in the late afternoon: worn wood, a heavy curtain half drawn, a lamp not yet lit. One tall window to the side is the only light, warm on her and gone by the far wall.' },
+  { id: 'city-night', label: 'City at Night', value: 'A city street just after dark, seen from a café doorway. Warm light from the café falls on one side of her; behind her are parked cars, a wet road and shop windows at different distances.' },
+  { id: 'rainy-window', label: 'Rainy Window', value: 'Beside a tall window on a grey, rainy day. Cool, soft daylight comes through the wet glass from one side only, and the room behind her is dim, with one small warm lamp far back.' },
+  { id: 'golden-hour', label: 'Golden Hour', value: 'A stone terrace or a quiet street in the last hour of sun. Low, warm sunlight comes from behind and to one side, catching the edge of her hair and shoulder, with an old wall and trees some way behind her.' },
+  { id: 'cozy-home', label: 'Cozy Home', value: 'A real kitchen or reading corner in the morning. Daylight from a window to one side, a used mug, an open book and a chair pushed back behind her.' },
+  { id: 'dewy-glow', label: 'Dewy Glow', value: 'A bright bathroom or bedroom early in the morning, white tiles or linen, a slightly open window. Clear, cool daylight from the side on fresh, clean skin with its real texture.' },
+  { id: 'floral-editorial', label: 'Floral Editorial', value: 'A flower shop or a garden room before opening. Magnolia branches and white flowers stand in buckets and old vases at different heights behind her, some past their best; overcast daylight comes from the open door on one side.' },
+  { id: 'silk-drape', label: 'Silk & Linen', value: 'A bedroom or dressing room with an unmade linen bed and a silk robe over a chair, creased from use. Low side light from a window skims across the fabric.' },
+  { id: 'dark-luxury', label: 'Dark Luxury', value: 'A dim hotel bar or private library in the evening: dark wood, leather, brass, bottles or books on shelves behind her. One warm lamp close to her on one side, the rest of the room in deep brown shadow that still shows detail.' },
+  { id: 'studio-clean', label: 'Clean Studio', value: 'A photographer\'s daylight studio with a plain, warm grey paper backdrop two metres behind her, its tone uneven where the light falls off. One large window to the side is the only light, with a soft shadow on the far side of her face and neck.' },
 ]
 
 /**

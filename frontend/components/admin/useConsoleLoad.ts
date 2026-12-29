@@ -3,7 +3,7 @@
 import { useEffect, useEffectEvent, useState } from "react";
 
 /**
- * A console page's first fetch: `loading` until it settles, and the page's
+ * A console page's fetch: `loading` until the current `request` settles, and the page's
  * `error` line, which later actions on the page set too.
  *
  * `apply` folds the response into the page's state and returns the message to
@@ -13,7 +13,8 @@ import { useEffect, useEffectEvent, useState } from "react";
  * stable — module-level or memoized — since a new one is a new fetch.
  */
 export function useConsoleLoad<T>(request: () => Promise<T>, apply: (result: T) => string | void) {
-  const [loading, setLoading] = useState(true);
+  /** The request last answered: a new one is loading until it is, with the old answer still on the page. */
+  const [settled, setSettled] = useState<typeof request | null>(null);
   const [error, setError] = useState("");
   const onLoaded = useEffectEvent(apply);
 
@@ -24,17 +25,17 @@ export function useConsoleLoad<T>(request: () => Promise<T>, apply: (result: T) 
         if (cancelled) return;
         const message = onLoaded(result);
         if (message) setError(message);
-        setLoading(false);
+        setSettled(() => request);
       })
       .catch(() => {
         if (cancelled) return;
         setError("Could not reach the server");
-        setLoading(false);
+        setSettled(() => request);
       });
     return () => {
       cancelled = true;
     };
   }, [request]);
 
-  return { loading, error, setError };
+  return { loading: settled !== request, error, setError };
 }

@@ -565,24 +565,13 @@ function toPublicImage(image) {
   };
 }
 
-/** The heavy parts of a kit no grid tile reads — see `toKitSummary`. */
-const LIST_EXCLUDED_FIELDS = [
-  "-affinity.design",
-  "-affinity.items",
-  "-affinity.originalItems",
-  "-affinity.pieces.sheetExcel",
-  "-affinity.pieces.sheetImages",
-  "-brandStory.analysis",
-  "-brandStory.originalAnalysis",
-  "-campaign.originalShots",
-  "-campaign.options",
-  "-presentation.outline",
-  "-presentation.originalOutline",
-  "-presentation.design",
-  "-presentation.redesign",
-  "-presentation.sources",
-  "-presentation.messages",
-  "-presentation.imageNotes",
+/** All a grid tile reads (see `toKitSummary`, `countFor`): a field they start using goes here too. The rest of a deck can be megabytes. */
+const LIST_FIELDS = [
+  "kind title status error generationId userId userName createdAt updatedAt presentation.slideCount",
+  ...["brandStory.images", "affinity.pieces.productImage", "campaign.shots", "campaign.sourceImages", "presentation.images"].flatMap((picture) => [
+    `${picture}.url`,
+    `${picture}.thumbnailUrl`,
+  ]),
 ].join(" ");
 
 /**
@@ -603,7 +592,7 @@ async function listKits({ dbUser, kind, cursor, limit, scope }) {
   // a tile shows is read: a deck's design and sheets made one Collection
   // Story kit alone 3.9 MB, and every page of the grid pulled it in full.
   const rows = await MarketingKit.find(query)
-    .select(LIST_EXCLUDED_FIELDS)
+    .select(LIST_FIELDS)
     .sort({ _id: -1 })
     .limit(size + 1)
     .lean();

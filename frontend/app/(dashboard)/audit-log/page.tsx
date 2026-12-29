@@ -20,7 +20,7 @@ import { COMPACT_CELL, HEAD_ROW } from "@/components/admin/table";
 import { ScrollEnds } from "@/components/admin/ScrollEnds";
 import { ErrorBanner } from "@/components/admin/ErrorBanner";
 import { ToolAccessNotice } from "@/components/studio/ToolAccessNotice";
-import { cn } from "@/lib/utils";
+import { cn, dimWhile } from "@/lib/utils";
 
 const PERMISSION = "org.audit.read";
 
@@ -252,6 +252,8 @@ function usePagedRows<T>(
         if (id !== requestId.current) return;
         if (result.status === "success") {
           setRows(result.entries ?? []);
+          // Another filter's rows start at the top, not where the last ones were scrolled to.
+          scrollerRef.current?.scrollTo({ top: 0 });
           setHasMore(Boolean(result.hasMore));
           setCursor(result.nextCursor ?? null);
           setError("");
@@ -270,7 +272,8 @@ function usePagedRows<T>(
   }, [fetchPage, failMessage, enabled]);
 
   const loadMore = useCallback(async () => {
-    if (!cursor || loadingMore) return;
+    // While a new filter is being answered, the cursor still belongs to the old one.
+    if (!cursor || loading || loadingMore) return;
     setLoadingMore(true);
     const id = requestId.current;
     try {
@@ -286,7 +289,7 @@ function usePagedRows<T>(
     } finally {
       setLoadingMore(false);
     }
-  }, [cursor, loadingMore, fetchPage]);
+  }, [cursor, loading, loadingMore, fetchPage]);
 
   /*
    * Loads the next page as the end of the list comes into view.
@@ -647,12 +650,12 @@ export default function AuditLogPage() {
  * next page's sentinel after the last row, and the jump arrows beside it.
  */
 function ScrollingRows({
-  pager: { hasMore, loadingMore, loadMore, sentinelRef, scrollerRef },
+  pager: { loading, hasMore, loadingMore, loadMore, sentinelRef, scrollerRef },
   children,
 }: {
   pager: Pick<
     ReturnType<typeof usePagedRows>,
-    "hasMore" | "loadingMore" | "loadMore" | "sentinelRef" | "scrollerRef"
+    "loading" | "hasMore" | "loadingMore" | "loadMore" | "sentinelRef" | "scrollerRef"
   >;
   children: ReactNode;
 }) {
@@ -667,7 +670,7 @@ function ScrollingRows({
         {/* 460 rather than 900: with the tighter cells and a relative
             timestamp the columns fit the pane without a horizontal
             scrollbar, which was hiding the IP column entirely. */}
-        <table className="w-full sm:min-w-[460px] border-collapse">{children}</table>
+        <table className={cn("w-full sm:min-w-[460px] border-collapse", dimWhile(loading))} aria-busy={loading}>{children}</table>
 
         {/* Inside the scroller, after the last row — it is the end of
             the list, so it belongs where scrolling actually ends

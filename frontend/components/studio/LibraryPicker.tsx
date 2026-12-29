@@ -11,7 +11,7 @@ import { TOOLS, TOOL_LABELS, toolBadgeStyle } from "@/lib/nav";
 import { can } from "@/lib/permissions";
 import { useEscapeKey } from "@/lib/useEscapeKey";
 import { useThumbnail } from "@/lib/thumbnail";
-import { cn } from "@/lib/utils";
+import { cn, dimWhile } from "@/lib/utils";
 
 const PAGE_SIZE = 48;
 
@@ -209,9 +209,9 @@ function LibraryDialog({ onClose, onFiles, onItems, room }: PickerProps) {
     viewRef.current = next;
     lastView = next;
     setView(next);
-    setPage({ items: [], cursor: null, status: "loading" });
+    // What is there stays, dimmed, until the new view's pictures arrive.
+    setPage((current) => ({ ...current, status: "loading" }));
     setMoreFailed(false);
-    scrollRef.current?.scrollTo({ top: 0 });
   }
 
   useEffect(() => {
@@ -252,6 +252,7 @@ function LibraryDialog({ onClose, onFiles, onItems, room }: PickerProps) {
           return;
         }
         setPage({ items: res.items, cursor: res.nextCursor, status: "ready" });
+        scrollRef.current?.scrollTo({ top: 0 });
         setCanReadTeam(res.canReadTeam);
       })
       .catch(() => {
@@ -557,7 +558,7 @@ function LibraryDialog({ onClose, onFiles, onItems, room }: PickerProps) {
             )}
           </div>
           <div ref={scrollRef} className="thin-scrollbar min-h-0 flex-1 overflow-y-auto px-4 pb-4 sm:px-5">
-            {page.status === "loading" ? (
+            {page.status === "loading" && page.items.length === 0 ? (
               <ul className="grid grid-cols-3 gap-1.5 pt-10 sm:grid-cols-4" style={gridStyle} aria-label="Loading">
                 {Array.from({ length: 15 }, (_, index) => (
                   <li key={index} className="aspect-square animate-pulse rounded-lg bg-white/[0.04]" />
@@ -589,7 +590,7 @@ function LibraryDialog({ onClose, onFiles, onItems, room }: PickerProps) {
                 }
               />
             ) : (
-              <>
+              <div className={dimWhile(page.status === "loading")} aria-busy={page.status === "loading"}>
                 {months.map((month) => (
                   <section key={month.key}>
                     <h3 className="sticky top-0 z-[1] flex items-center bg-surface-deep/95 py-2 text-[11px] font-medium text-muted backdrop-blur-sm md:min-h-10 md:py-0">
@@ -629,7 +630,7 @@ function LibraryDialog({ onClose, onFiles, onItems, room }: PickerProps) {
                       {loadingMore && <Loader2 size={16} className="animate-spin text-faint" />}
                     </div>
                   ))}
-              </>
+              </div>
             )}
           </div>
           </div>

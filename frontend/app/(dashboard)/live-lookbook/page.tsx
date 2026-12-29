@@ -35,7 +35,7 @@ import { isLookbookExpired, publicUrl } from "@/lib/lookbook/slug";
 import { can } from "@/lib/permissions";
 import { usePageActions, usePageToolbar } from "@/lib/page-toolbar-context";
 import { useEscapeKey } from "@/lib/useEscapeKey";
-import { cn } from "@/lib/utils";
+import { cn, dimWhile } from "@/lib/utils";
 import { refreshPublicLookbooks } from "./actions";
 
 /**
@@ -72,6 +72,8 @@ export default function LiveLookbookPage() {
   /** Whether the person may read colleagues' results, and whether they're looking at them now. */
   const [canReadTeam, setCanReadTeam] = useState(false);
   const [team, setTeam] = useState(false);
+  /** Whose list is on screen: after a switch, the last one stays, dimmed, until the other arrives. */
+  const [shownTeam, setShownTeam] = useState(false);
   const [members, setMembers] = useState<string[]>([]);
   /** Narrows the list by title, link name or owner, in the browser: it is already all here. */
   const [search, setSearch] = useState("");
@@ -90,6 +92,7 @@ export default function LiveLookbookPage() {
     let live = true;
     listLookbooks(team).then((result) => {
       if (!live) return;
+      setShownTeam(team);
       if (result.status === "success" && result.lookbooks) {
         setFailed(false);
         setLookbooks(result.lookbooks);
@@ -171,7 +174,7 @@ export default function LiveLookbookPage() {
       <div className="space-y-6">
         <section className="space-y-3">
           <h1 className="sr-only">{listName}</h1>
-          <ul className={GRID}>
+          <ul className={cn(GRID, dimWhile(shownTeam !== team))} aria-busy={shownTeam !== team}>
             {/* First: a clean slate to design from, nothing to undo. One cell, like the rest. */}
             <li>
               <button

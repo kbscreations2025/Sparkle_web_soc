@@ -15,7 +15,7 @@ const STALLS_BEFORE_LITE = 2;
  * Whether the browser says the connection is slow or the person asked to save data — where it says anything:
  * Chrome and Android do, Safari and Firefox do not (and then Auto starts on the original and relies on stalls).
  */
-function slowConnection() {
+export function slowConnection() {
   if (typeof navigator === "undefined") return false;
   const link = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string; downlink?: number } }).connection;
   if (!link) return false;

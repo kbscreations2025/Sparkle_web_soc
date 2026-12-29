@@ -21,7 +21,7 @@ import { usePageToolbar } from "@/lib/page-toolbar-context";
 import { useAuth } from "@/lib/auth-context";
 import { can } from "@/lib/permissions";
 import { getPageCache, getPersistedPageCache, pageCacheKey, setPageCache } from "@/lib/pageCache";
-import { cn } from "@/lib/utils";
+import { cn, dimWhile } from "@/lib/utils";
 import { HistoryLightbox } from "@/components/studio/HistoryLightbox";
 import { ConfirmDialog } from "@/components/studio/ConfirmDialog";
 import { ScrollEnds } from "@/components/admin/ScrollEnds";
@@ -38,6 +38,8 @@ import {
   type DateRange,
 } from "./HistoryFilters";
 import { SMALL_TILE_WIDTH } from "@/components/studio/AssetThumb";
+import { slowConnection } from "@/components/studio/VideoPlayer";
+import { smallUrlFor } from "@/lib/thumbnail";
 import { TileSizeSlider } from "@/components/studio/TileSizeSlider";
 import { GRID_GAP, HistoryTile, KitsGrid, MIN_TILE_WIDTH, MIN_TILE_WIDTH_PHONE, OPENS_AS_RESULT, SkeletonGrid, VirtualRows, type RowVirtualizer } from "./HistoryTiles";
 
@@ -177,6 +179,24 @@ function persistedSnapshot(snapshot: HistorySnapshot): HistorySnapshot {
   return { ...snapshot, items, nextCursor: items[items.length - 1].createdAt };
 }
 
+/** Opening the Kits tab asks again only when its list is older than this. */
+const KITS_FRESH_MS = 60_000;
+
+/**
+ * Fetches the first screens of kit pictures into the browser's cache, behind
+ * everything else. They were most of the wait: storage takes a second or two
+ * over a picture nobody has opened lately. Not on a slow or metered link.
+ */
+function preloadKitPictures(kits: MarketingKitSummary[]) {
+  if (slowConnection()) return;
+  for (const { previewUrl } of kits.slice(0, 24)) {
+    if (!previewUrl) continue;
+    const picture = new window.Image();
+    picture.fetchPriority = "low";
+    picture.src = smallUrlFor(previewUrl);
+  }
+}
+
 /** A comma-separated filter from the query string — empty when it is absent. */
 function listParam(params: { get(name: string): string | null }, name: string) {
   const raw = params.get(name);
@@ -302,7 +322,7 @@ export default function HistoryPage() {
    */
   const [pendingNew, setPendingNew] = useState<HistoryItem[]>([]);
   const [loading, setLoading] = useState(!initial);
-  /** A new search is being answered while the previous results stay on screen. */
+  /** A new search or filter is being answered while the previous results stay on screen. */
   const [searching, setSearching] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [nextCursor, setNextCursor] = useState<string | null>(initial?.nextCursor ?? null);
@@ -310,28 +330,27 @@ export default function HistoryPage() {
   const [canReadTeam, setCanReadTeam] = useState(initial?.canReadTeam ?? false);
   const [selected, setSelected] = useState<HistoryItem | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [deleteError, setDeleteError] = useState("");
+  const [gridError, setGridError] = useState("");
   /** The result the user has asked to delete, waiting on the confirmation. */
   const [pendingDelete, setPendingDelete] = useState<HistoryItem | null>(null);
   const [pendingKitDelete, setPendingKitDelete] = useState<MarketingKitSummary | null>(null);
 
   /**
-   * Saved Marketing Kits, loaded the first time that tab is opened rather
-   * than on mount — most visits to History never look at them, and this is
-   * a second request against a collection that is nothing to do with the
-   * grid.
+   * Saved Marketing Kits, loaded behind the grid rather than on opening
+   * their tab, which was a wait of seconds the first time (see `loadKits`).
    */
   const kitsKey = pageCacheKey(userId, "history-kits");
   const [kits, setKits] = useState<MarketingKitSummary[] | null>(
     () => getPageCache<MarketingKitSummary[]>(kitsKey) ?? null
   );
   const [kitsLoading, setKitsLoading] = useState(false);
-  /** Whether this visit has asked the server yet — a cached list is shown, but still refreshed once. */
-  const kitsFetchedRef = useRef(false);
+  /** A load is under way, and when the last one finished. */
+  const kitsBusyRef = useRef(false);
+  const kitsLoadedAtRef = useRef(0);
 
   // Kept in step with deletes and refreshes, so the next visit opens on the current list.
   useEffect(() => {
-    if (kits) setPageCache(kitsKey, kits);
+    if (kits) setPageCache(kitsKey, kits, { persist: true });
   }, [kits, kitsKey]);
 
   const responsiveColumns = useResponsiveColumns();
@@ -486,15 +505,10 @@ export default function HistoryPage() {
    * one, and they do not come back in order.
    */
   const requestId = useRef(0);
-  /** The filters, less the search text, of the last request — to tell a new search from a new filter. */
-  const lastFiltersRef = useRef<string | null>(null);
 
   useEffect(() => {
     const id = ++requestId.current;
     const key = historyKey(historyQuery);
-    const filters = JSON.stringify({ ...historyQuery, search: undefined, exact: undefined });
-    const onlySearchChanged = lastFiltersRef.current === filters;
-    lastFiltersRef.current = filters;
     // Seen this exact question before: show that answer now and refresh it
     // quietly, rather than blanking the grid to a skeleton. From the device
     // too, so a reload or a new sign-in opens straight onto the grid. Its
@@ -502,6 +516,7 @@ export default function HistoryPage() {
     // even offline.
     const cached = getPersistedPageCache<HistorySnapshot>(key);
     if (cached) {
+      if (dataKeyRef.current && dataKeyRef.current !== key) scrollRef.current?.scrollTo({ top: 0 });
       dataKeyRef.current = key;
       // eslint-disable-next-line react-hooks/set-state-in-effect -- the copy kept on the device can only be read after mount
       setItems(cached.items);
@@ -511,22 +526,24 @@ export default function HistoryPage() {
       setCorrectedSearch(cached.correctedSearch ?? null);
       setLoading(false);
       setSearching(false);
-    } else if (onlySearchChanged) {
-      // A new search keeps the current results on screen until the answer is
-      // in — blanking the grid at every pause in typing makes it flicker.
-      // The search box shows it is working meanwhile.
+    } else if (dataKeyRef.current) {
+      // A new search or filter keeps the current results on screen, dimmed,
+      // until the answer is in: blanking the grid each time makes it flicker.
       setSearching(true);
     } else {
       setLoading(true);
     }
     // Page one of the new question already includes anything held back.
     setPendingNew([]);
+    setGridError("");
 
     (async () => {
       const res = await fetchHistory(historyQuery);
       // A newer set of filters already superseded this request.
       if (id !== requestId.current) return;
       if (res.status === "success") {
+        // Another question's results start at the top, not where the last ones were scrolled to.
+        if (dataKeyRef.current !== key) scrollRef.current?.scrollTo({ top: 0 });
         dataKeyRef.current = key;
         const fresh = res.items ?? [];
         let next = fresh;
@@ -573,6 +590,9 @@ export default function HistoryPage() {
         setServerTotal(res.totalImages ?? null);
         setCanReadTeam(Boolean(res.canReadTeam));
         setCorrectedSearch(res.correctedSearch ?? null);
+      } else if (dataKeyRef.current !== key) {
+        // The old results are still there, and must not pass for the new filter's.
+        setGridError("Couldn't load these results, so the last ones are still showing. Check your connection and try again.");
       }
       setLoading(false);
       setSearching(false);
@@ -598,7 +618,8 @@ export default function HistoryPage() {
   // The state above reaches `loadMore` only on the next render; two calls before it would fetch and add the same page twice.
   const loadingMoreRef = useRef(false);
   const loadMore = useCallback(async () => {
-    if (!nextCursor || loadingMore || loadingMoreRef.current) return;
+    // While a new filter is being answered, the cursor still belongs to the old one.
+    if (!nextCursor || searching || loadingMore || loadingMoreRef.current) return;
     loadingMoreRef.current = true;
     setLoadingMore(true);
     const id = requestId.current;
@@ -611,7 +632,7 @@ export default function HistoryPage() {
     }
     loadingMoreRef.current = false;
     setLoadingMore(false);
-  }, [nextCursor, loadingMore, historyQuery]);
+  }, [nextCursor, searching, loadingMore, historyQuery]);
 
   /*
    * Everyone whose work this person can see, from the server — not everyone
@@ -888,7 +909,7 @@ export default function HistoryPage() {
    * exactly where a misclick costs something that cannot be recovered.
    */
   const requestDelete = useCallback((item: HistoryItem) => {
-    setDeleteError("");
+    setGridError("");
     setPendingDelete(item);
   }, []);
 
@@ -901,7 +922,7 @@ export default function HistoryPage() {
    */
   const handleDelete = useCallback(async (item: HistoryItem) => {
     setDeletingId(item.id);
-    setDeleteError("");
+    setGridError("");
     try {
       const res = await deleteHistoryItem(item.id);
       if (res.status === "success") {
@@ -909,9 +930,9 @@ export default function HistoryPage() {
         setSelected((current) => (current?.id === item.id ? null : current));
         return;
       }
-      setDeleteError(res.message || "Could not delete that result. Please try again.");
+      setGridError(res.message || "Could not delete that result. Please try again.");
     } catch (err) {
-      setDeleteError(err instanceof Error ? err.message : "Could not delete that result. Please try again.");
+      setGridError(err instanceof Error ? err.message : "Could not delete that result. Please try again.");
     } finally {
       setDeletingId(null);
       // Closed either way: on success there is nothing left to confirm, and
@@ -1078,19 +1099,17 @@ export default function HistoryPage() {
   });
 
   /**
-   * Loads the kits the first time that tab is opened on this visit, and not
-   * again. A list cached from an earlier visit is already on screen, so it is
-   * swapped for the fresh one in a single step rather than shrinking to the
+   * Loads every kit. A list cached from an earlier visit is already on
+   * screen, so it is swapped for the fresh one in a single step rather than shrinking to the
    * first page and growing back.
    */
-  useEffect(() => {
-    if (view !== "kits" || kitsFetchedRef.current) return;
-    kitsFetchedRef.current = true;
-    let cancelled = false;
-    const hadCache = getPageCache(kitsKey) !== undefined;
-
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- marks the request started just below
-    if (!hadCache) setKitsLoading(true);
+  const loadKits = useCallback(async () => {
+    if (kitsBusyRef.current) return;
+    kitsBusyRef.current = true;
+    // Last visit's list, from the device, until the fresh one arrives.
+    const cached = getPersistedPageCache<MarketingKitSummary[]>(kitsKey);
+    if (cached) setKits((current) => current ?? cached);
+    else setKitsLoading(true);
     // Same reach as the grid, so the Members filter carries across the two
     // tabs — the server narrows `team` back to own work for anyone without
     // the permission for it.
@@ -1098,35 +1117,35 @@ export default function HistoryPage() {
     // so the badge and the filters are only right if all of them are loaded.
     // Each page is shown as it lands, so the first kits appear after one
     // round trip rather than after the last page.
-    (async () => {
-      let all: MarketingKitSummary[] = [];
-      let cursor: string | undefined;
-      let failed = false;
-      do {
-        const res = await listMarketingKits({ limit: 50, scope: "team", cursor });
-        if (cancelled) return;
-        if (res.status !== "success") {
-          failed = true;
-          break;
-        }
-        all = [...all, ...(res.kits ?? [])];
-        if (!hadCache) {
-          setKits(all);
-          setKitsLoading(false);
-        }
-        cursor = res.nextCursor ?? undefined;
-      } while (cursor);
-      // A refresh that failed keeps the cached list rather than emptying it.
-      if (!(failed && hadCache)) setKits(all);
-      setKitsLoading(false);
-    })();
+    let all: MarketingKitSummary[] = [];
+    let cursor: string | undefined;
+    let failed = false;
+    do {
+      const res = await listMarketingKits({ limit: 50, scope: "team", cursor });
+      if (res.status !== "success") {
+        failed = true;
+        break;
+      }
+      if (!cursor) preloadKitPictures(res.kits ?? []);
+      all = [...all, ...(res.kits ?? [])];
+      if (!cached) {
+        setKits(all);
+        setKitsLoading(false);
+      }
+      cursor = res.nextCursor ?? undefined;
+    } while (cursor);
+    // A refresh that failed keeps the cached list rather than emptying it.
+    if (!(failed && cached)) setKits(all);
+    setKitsLoading(false);
+    if (!failed) kitsLoadedAtRef.current = Date.now();
+    kitsBusyRef.current = false;
+  }, [kitsKey]);
 
-    return () => {
-      cancelled = true;
-      // Interrupted before it finished — let the next visit to the tab try again.
-      kitsFetchedRef.current = false;
-    };
-  }, [view, kitsKey]);
+  // Quietly, once the grid is in, so the tab is ready before it is opened; again on opening it later, for kits made since.
+  const kitsWanted = view === "kits" || !loading;
+  useEffect(() => {
+    if (kitsWanted && Date.now() - kitsLoadedAtRef.current > KITS_FRESH_MS) void loadKits();
+  }, [kitsWanted, view, loadKits]);
 
   const showView = useCallback(
     (next: "history" | "kits") => {
@@ -1143,16 +1162,16 @@ export default function HistoryPage() {
    */
   const removeKit = useCallback(async (kit: MarketingKitSummary) => {
     setDeletingId(kit.id);
-    setDeleteError("");
+    setGridError("");
     try {
       const res = await deleteMarketingKit(kit.id);
       if (res.status === "success") {
         setKits((current) => (current ?? []).filter((row) => row.id !== kit.id));
         return;
       }
-      setDeleteError(res.message || "Could not delete that kit. Please try again.");
+      setGridError(res.message || "Could not delete that kit. Please try again.");
     } catch (err) {
-      setDeleteError(err instanceof Error ? err.message : "Could not delete that kit. Please try again.");
+      setGridError(err instanceof Error ? err.message : "Could not delete that kit. Please try again.");
     } finally {
       setDeletingId(null);
       setPendingKitDelete(null);
@@ -1299,8 +1318,6 @@ export default function HistoryPage() {
           // A new search gets corrected again, whatever the last one asked.
           setExactSearch(false);
           syncUrl({ search: next });
-          // New results start at the top, not wherever the last ones were scrolled to.
-          scrollRef.current?.scrollTo({ top: 0 });
         }}
         compact={compact}
       />
@@ -1363,9 +1380,9 @@ export default function HistoryPage() {
     <div className="flex flex-1 flex-col overflow-hidden">
       {/* A delete that fails has to say so. Silence here was the whole
           problem: the tile stayed, and nothing explained why. */}
-      {deleteError && (
+      {gridError && (
         <p className="shrink-0 border-b border-error/20 bg-error/[0.08] px-4 py-2 text-xs text-error sm:px-5">
-          {deleteError}
+          {gridError}
         </p>
       )}
 
@@ -1406,7 +1423,7 @@ export default function HistoryPage() {
         >
           {/* A misspelt word was searched as the word the library uses — said
               plainly, with a way back to exactly what was typed. */}
-          {view === "history" && search && correctedSearch && !loading && (
+          {view === "history" && search && correctedSearch && !loading && !searching && (
             <p className="mb-3 px-1 text-xs text-muted">
               {visibleItems.length > 0 ? "Showing results for" : "Searched for"} <span className="font-semibold text-cream">{correctedSearch}</span>
               <span className="mx-1.5 text-faint">·</span>
@@ -1432,13 +1449,14 @@ export default function HistoryPage() {
               onOpen={openItem}
               onContinue={handleContinue}
             />
-          ) : loading ? (
+          ) : loading || (searching && visibleItems.length === 0) ? (
             <SkeletonGrid rows={4} columns={chosenColumns} />
           ) : visibleItems.length === 0 ? (
             <p className="px-2 py-10 text-center text-sm text-faint">
               {search ? `No results for “${correctedSearch ?? search}”.` : "Nothing generated yet."}
             </p>
           ) : (
+            <div className={dimWhile(searching)} aria-busy={searching}>
             <VirtualRows
               ref={virtualizerRef}
               count={rows.length}
@@ -1474,6 +1492,7 @@ export default function HistoryPage() {
                 </>
               )}
             />
+            </div>
           )}
 
           {/* Two full rows of placeholders, below the cells above that carry on

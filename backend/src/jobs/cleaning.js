@@ -16,7 +16,7 @@ const { registerJobHandler } = require("./registry");
 const { loadJobActor } = require("./actor");
 const { detectIntent, intentForTool, applyIntentToPrompt, describeIntent } = require("../prompts/intent");
 const { VIEW_LOCK, VIEW_CHECK, VIEW_KEEP_NOTE, REMOVE_MARKINGS_NOTE, KEEP_MARKINGS_NOTE } = require("../prompts/shared");
-const { requestNote } = require("../prompts/request");
+const { requestNote, askedShape } = require("../prompts/request");
 const { matchColour } = require("../services/colorMatch");
 
 const CLEANING_JOB = "cleaning.generate";
@@ -186,6 +186,7 @@ async function runCleaningJob({ job, data, setProgress, withProgress }) {
         modelId: model,
         prompt,
         quality,
+        aspectRatio: isRefinement ? askedShape(instruction) : null,
         keepShape: isRefinement,
         images: [
           { mimeType: image.mimeType, base64: image.base64 },

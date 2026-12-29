@@ -19,7 +19,7 @@ import {
 import { Breadcrumbs } from "@/components/nav/Breadcrumbs";
 import { fetchLookbookAnalytics, fetchVisitorTimeline, type LookbookAnalytics, type VisitorEvent } from "@/lib/api";
 import { usePageActions, usePageToolbar } from "@/lib/page-toolbar-context";
-import { cn } from "@/lib/utils";
+import { cn, dimWhile } from "@/lib/utils";
 
 const RANGES = [7, 30, 90, 365] as const;
 type Range = (typeof RANGES)[number];
@@ -32,7 +32,8 @@ const TABS = [
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 
-type Load = { state: "loading" } | { state: "ready"; data: LookbookAnalytics } | { state: "failed"; message: string };
+/** `days` is the period it answers. */
+type Load = { state: "loading" } | { state: "ready"; days: Range; data: LookbookAnalytics } | { state: "failed"; days: Range; message: string };
 
 /**
  * Who opened a published lookbook and what they did, for its owner, in four tabs:
@@ -51,17 +52,18 @@ export function AnalyticsView({ id, title, publicUrl }: { id: string; title: str
 
   useEffect(() => {
     let live = true;
-    // A change of range starts a fresh load, on the same tick the effect runs in.
-    queueMicrotask(() => live && setLoad({ state: "loading" }));
     fetchLookbookAnalytics(id, days).then((result) => {
       if (!live) return;
-      if (result.status === "success" && result.analytics) setLoad({ state: "ready", data: result.analytics });
-      else setLoad({ state: "failed", message: result.message || "Couldn't load the analytics. Try again." });
+      if (result.status === "success" && result.analytics) setLoad({ state: "ready", days, data: result.analytics });
+      else setLoad({ state: "failed", days, message: result.message || "Couldn't load the analytics. Try again." });
     });
     return () => {
       live = false;
     };
   }, [id, days]);
+
+  /** Another period was picked: the last one's figures stay, dimmed, until its own arrive. */
+  const updating = load.state !== "loading" && load.days !== days;
 
   // The page's name lives in the app's main header: the trail runs on to Analytics and then this
   // lookbook's name, last, which also leads back to its builder. "Open page" and the period sit beside
@@ -110,13 +112,17 @@ export function AnalyticsView({ id, title, publicUrl }: { id: string; title: str
           ))}
         </div>
 
-        {load.state === "loading" && (
+        {(load.state === "loading" || (load.state === "failed" && updating)) && (
           <div className="flex items-center justify-center gap-2 py-24 text-[13px] text-muted">
             <Loader2 size={16} className="animate-spin" /> Loading…
           </div>
         )}
-        {load.state === "failed" && <p className="py-24 text-center text-[13px] text-red-400">{load.message}</p>}
-        {load.state === "ready" && <Sections data={load.data} tab={tab} id={id} title={title} />}
+        {load.state === "failed" && !updating && <p className="py-24 text-center text-[13px] text-red-400">{load.message}</p>}
+        {load.state === "ready" && (
+          <div className={dimWhile(updating)} aria-busy={updating}>
+            <Sections data={load.data} tab={tab} id={id} title={title} />
+          </div>
+        )}
       </div>
     </div>
   );

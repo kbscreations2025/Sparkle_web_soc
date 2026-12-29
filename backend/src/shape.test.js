@@ -72,3 +72,12 @@ test("the shape picked for a first run is asked for, not only written in the pro
     for (const type of [TEXT_TO_IMAGE_JOB, TEXT_TO_SKETCH_JOB]) assert.deepEqual(await run(type, { prompt: "a gold ring", aspect, count: 2 }), [shape], `${type} ${aspect}`);
   }
 });
+
+test("a shape named in the message wins over the picture's own", async () => {
+  const image = await photo(160, 90);
+  for (const type of [LIFESTYLE_JOB, CLEANING_JOB, CHAT_TO_EDIT_JOB]) {
+    const edit = (instruction) => run(type, { isRefinement: true, requestedModel: "gemini-3-pro-image", refineImage: image, image, instruction });
+    assert.deepEqual(await edit("resize this 1:1"), ["1:1"]);
+    assert.deepEqual(await edit("trim it below 3:9 clock position"), ["16:9"]);
+  }
+});

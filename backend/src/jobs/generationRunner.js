@@ -3,7 +3,7 @@ const { recordGeneration } = require("../generationService");
 const { createLivePreview } = require("../storage/thumbnail");
 const { buildReferenceNote } = require("../prompts/shared");
 const { ASPECT_RATIOS } = require("../prompts/textToImage");
-const { requestNote } = require("../prompts/request");
+const { requestNote, askedShape } = require("../prompts/request");
 const { matchColour } = require("../services/colorMatch");
 const {
   detectIntent,
@@ -182,7 +182,7 @@ async function runGenerationJob({
     const settled = await withProgress({ from: 20, to: 85, phase: "generating", steps: variations }, ({ stepDone }) =>
       Promise.allSettled(
         prompts.map(async (variationPrompt) => {
-          const result = await routeProviderCall({ tenant, provider, modelId: model, prompt: variationPrompt, quality, images, keepShape: true });
+          const result = await routeProviderCall({ tenant, provider, modelId: model, prompt: variationPrompt, quality, images, aspectRatio: askedShape(instruction), keepShape: true });
           // Every redraw comes back a little pinker than the picture it edits, and the next one starts from it.
           const output = await matchColour(result.output, refineImage, instruction);
 
