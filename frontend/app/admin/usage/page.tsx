@@ -1,13 +1,14 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { animate } from "framer-motion";
 import { ArrowDownWideNarrow, Building2, Calendar, Cpu, Download, Loader2, RefreshCw, RotateCcw, Search, Wand2 } from "lucide-react";
 import { ErrorBanner } from "@/components/admin/ErrorBanner";
 import { FILTER_FIELD, FilterChecklist } from "@/components/admin/TableFilterBar";
 import { Select } from "@/components/ui/Select";
 import { useConsoleLoad } from "@/components/admin/useConsoleLoad";
-import { UsageCharts } from "@/components/admin/UsageCharts";
+import { rupees, UsageCharts } from "@/components/admin/UsageCharts";
 import { fetchUsage, type UsagePerson, type UsageReport, type UsageTotals } from "@/lib/api";
 import { TOOL_LABELS } from "@/lib/nav";
 import { cn } from "@/lib/utils";
@@ -29,11 +30,13 @@ const COLUMNS = [
   { label: "Coins in $", tone: "text-amber-800" },
   { label: "AI cost $", tone: "text-rose-800" },
 ];
+/** Below lg the page is one scroll area, wider than the screen: this holds a block to the screen while the table slides sideways. */
+const PINNED = "max-lg:sticky max-lg:left-0 max-lg:w-[100cqw]";
 const HEADINGS = COLUMNS.map((column) => column.label);
 const dollars = (value: number) => `$${value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 /** The number cells every row of the table ends in: a person, one of their tools, the total. */
-function Numbers({ row, share }: { row: UsageTotals; /** This row's part of all the coins shown, 0 to 1. */ share?: number }) {
+function Numbers({ row, rate, share }: { row: UsageTotals; /** Rupees to the dollar. */ rate: number; /** This row's part of all the coins shown, 0 to 1. */ share?: number }) {
   const values = [row.runs, row.inputs, row.images, row.videos, row.coins, row.coins / 100, row.providerUsd];
   return (
     <>
@@ -45,6 +48,7 @@ function Numbers({ row, share }: { row: UsageTotals; /** This row's part of all 
         >
           {i >= 5 ? dollars(value) : count(value)}
           {i === 6 && row.unpricedCoins > 0 && <span className="text-rose-500"> *</span>}
+          {i >= 5 && <span className="block text-[11px] font-normal opacity-75">{rupees(value, rate)}</span>}
           {i === 4 && share !== undefined && (
             <span className="mt-1 ml-auto block h-1 w-20 overflow-hidden rounded-full bg-amber-900/10">
               <span className="ml-auto block h-full rounded-full bg-amber-500" style={{ width: `${share * 100}%` }} />
@@ -56,10 +60,10 @@ function Numbers({ row, share }: { row: UsageTotals; /** This row's part of all 
   );
 }
 
-function Stat({ label, value, note, tone, loading }: { label: string; value: string; note: string; tone: string; loading: boolean }) {
+function Stat({ label, value, note, inr, tone, loading }: { label: string; value: string; note: string; /** The card's price in rupees. */ inr?: string; tone: string; loading: boolean }) {
   return (
-    <div className={cn("rounded-xl border px-4 py-2.5", tone)}>
-      <p className="text-[10px] font-semibold uppercase tracking-wider opacity-70">{label}</p>
+    <div className={cn("min-w-0 rounded-lg border px-2.5 py-1.5 lg:rounded-xl lg:px-4 lg:py-2.5", tone)}>
+      <p className="truncate text-[9px] font-semibold uppercase tracking-wider opacity-70 lg:text-[10px]">{label}</p>
       {loading ? (
         <>
           <Skeleton className="my-1 h-5 w-28" />
@@ -67,8 +71,11 @@ function Stat({ label, value, note, tone, loading }: { label: string; value: str
         </>
       ) : (
         <>
-          <p className="text-[20px] font-semibold leading-tight tabular-nums">{value}</p>
-          <p className="text-[11px] opacity-70">{note}</p>
+          <p className="text-[16px] font-semibold leading-tight tabular-nums lg:text-[20px]">{value}</p>
+          <p className="flex flex-wrap justify-between gap-x-1.5 text-[10px] opacity-70 lg:text-[11px]">
+            <span>{note}</span>
+            {inr && <span className="ml-auto tabular-nums">{inr}</span>}
+          </p>
         </>
       )}
     </div>
@@ -183,6 +190,9 @@ export default function UsagePage() {
   const [filters, setFilters] = useState({ from: "", to: "", organizationId: "" });
   const [report, setReport] = useState<UsageReport | null>(null);
   const [search, setSearch] = useState("");
+  /** On a phone the search box waits behind a button. */
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchBox = useRef<HTMLInputElement>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   // Narrowed here rather than asked for again: every row is already on the page.
   const [tools, setTools] = useState<string[]>([]);
@@ -238,29 +248,44 @@ export default function UsagePage() {
   /** The row as far as it has counted up. */
   const counted = <T extends UsageTotals>(row: T): T => ({ ...row, ...Object.fromEntries(FIELDS.map((field) => [field, row[field] * progress])) });
   const shown = counted(total);
+  const rate = report?.usdToInr ?? 0;
   const topCoins = Math.max(1, ...people.map((person) => person.coins));
   const head = "bg-surface-float px-3 py-2 text-[10px] font-semibold uppercase tracking-wider";
 
   return (
-    // Cards and filters stay put; only the table scrolls, under its own headings.
-    <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 py-4 md:px-8">
-      <div className="grid shrink-0 grid-cols-2 gap-2 lg:grid-cols-4">
+    // Large screens: cards and filters stay put and only the table scrolls. Smaller ones: the page scrolls
+    // until the table's headings reach the top and stick, then its rows go on scrolling under them.
+    <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 py-4 max-lg:block max-lg:overflow-auto max-lg:p-0 max-lg:[container-type:inline-size] lg:px-8">
+      <div className={cn(PINNED, "grid shrink-0 grid-cols-2 gap-1.5 max-lg:p-2 sm:grid-cols-4 lg:gap-2")}>
         <Stat loading={first} label="Images made" value={count(shown.images)} note={`${count(shown.videos)} videos · ${count(shown.inputs)} inputs`} tone="border-emerald-700/20 bg-emerald-50 text-emerald-900" />
         <Stat loading={first} label="Runs" value={count(shown.runs)} note={`by ${people.length} people`} tone="border-sky-700/20 bg-sky-50 text-sky-900" />
-        <Stat loading={first} label="Sparkle coins used" value={count(shown.coins)} note={`worth ${dollars(shown.coins / 100)}`} tone="border-amber-700/25 bg-amber-50 text-amber-900" />
+        <Stat loading={first} label="Sparkle coins used" value={count(shown.coins)} note={`worth ${dollars(shown.coins / 100)}`} inr={rupees(shown.coins / 100, rate)} tone="border-amber-700/25 bg-amber-50 text-amber-900" />
         <Stat loading={first}
           label="AI cost (estimate)"
           value={dollars(shown.providerUsd)}
-          note={total.unpricedCoins ? `* ${Math.round((100 * total.unpricedCoins) / shown.coins)}% of coins not priced` : "all coins priced"}
+          note={total.unpricedCoins ? `* ${Math.round((100 * total.unpricedCoins) / shown.coins)}% not priced` : "all coins priced"}
+          inr={rupees(shown.providerUsd, rate)}
           tone="border-rose-700/20 bg-rose-50 text-rose-900"
         />
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-black/10 bg-white shadow-sm">
-      <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-black/10 p-2">
-        <div className="relative w-full sm:w-56">
+      <div className="flex min-h-0 flex-1 flex-col border-black/10 bg-white max-lg:w-max max-lg:min-w-full max-lg:border-t lg:overflow-hidden lg:rounded-xl lg:border lg:shadow-sm">
+      <div className={cn(PINNED, "flex shrink-0 flex-wrap items-center gap-1.5 border-b border-black/10 p-2")}>
+        <button
+          onClick={() => {
+            // Shown first, so the tap itself can open the keyboard.
+            flushSync(() => setSearchOpen(!searchOpen));
+            searchBox.current?.focus();
+          }}
+          aria-expanded={searchOpen}
+          aria-label="Search people"
+          className={cn(BUTTON, "w-8 justify-center px-0 sm:hidden", (searchOpen || search) && "border-gold/60! text-gold!")}
+        >
+          <Search size={13} />
+        </button>
+        <div className={cn("relative w-full max-sm:order-last sm:w-56", !searchOpen && "max-sm:hidden")}>
           <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-faint" />
-          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name or email" aria-label="Search people" className={cn(FIELD, "w-full pl-8")} />
+          <input ref={searchBox} type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name or email" aria-label="Search people" className={cn(FIELD, "w-full pl-8")} />
         </div>
         <Select
           value={filters.organizationId}
@@ -306,11 +331,12 @@ export default function UsagePage() {
           options={SORTS.map(({ field, label }) => ({ value: field, label }))}
           className={TRIGGER}
         />
-        {loading && report && <Loader2 size={14} className="animate-spin text-faint" aria-label="Updating" />}
+        {loading && report && <Loader2 size={14} className="animate-spin text-faint max-sm:hidden" aria-label="Updating" />}
 
         <div className="ml-auto flex items-center gap-1.5">
-          <button onClick={clear} disabled={!narrowed} aria-label="Reset filters" title="Reset filters" className={cn(BUTTON, "w-8 justify-center px-0")}>
-            <RotateCcw size={13} />
+          {/* One button on a phone: reset while something is filtered (it fetches again too), else refresh; its icon spins for the loader. */}
+          <button onClick={clear} disabled={!narrowed} aria-label="Reset filters" title="Reset filters" className={cn(BUTTON, "w-8 justify-center px-0", !narrowed && "max-sm:hidden")}>
+            <RotateCcw size={13} className={cn(loading && "max-sm:animate-spin max-sm:[animation-direction:reverse]")} />
           </button>
           <Select
             value="Download"
@@ -322,22 +348,23 @@ export default function UsagePage() {
             className={BUTTON}
           />
           {/* The same filters in a new object, which is what fetches again. */}
-          <button onClick={() => change({})} aria-label="Refresh" title="Refresh" className={cn(BUTTON, "w-8 justify-center px-0")}>
-            <RefreshCw size={13} />
+          <button onClick={() => change({})} aria-label="Refresh" title="Refresh" className={cn(BUTTON, "w-8 justify-center px-0", narrowed && "max-sm:hidden")}>
+            <RefreshCw size={13} className={cn(loading && "max-sm:animate-spin")} />
           </button>
         </div>
       </div>
 
-      {error && <ErrorBanner message={error} className="m-2" />}
+      {error && <div className={PINNED}><ErrorBanner message={error} className="m-2" /></div>}
 
-        <div className="min-h-0 flex-1 overflow-auto">
-          {!first && people.length > 0 && <UsageCharts people={people} />}
+        <div className="min-h-0 flex-1 lg:overflow-auto">
+          {!first && people.length > 0 && <div className={PINNED}><UsageCharts people={people} rate={rate} /></div>}
           <table className="w-full min-w-[860px] border-separate border-spacing-0 text-cream [&_td]:border-b [&_td]:border-black/[0.07]">
-            <thead className="sticky top-0 z-10">
+            {/* The shadows cover the hairline of a row a phone's fractional pixels let past the stuck edges. */}
+            <thead className="sticky top-0 z-10 max-lg:[&_th]:shadow-[0_-3px_0_var(--color-surface-float)]">
               <tr>
                 <th colSpan={2} className={cn(head, "text-left text-muted")}>Person</th>
-                {COLUMNS.map(({ label, tone }) => (
-                  <th key={label} className={cn(head, "text-right", tone || "text-muted")}>{label}</th>
+                {COLUMNS.map(({ label, tone }, i) => (
+                  <th key={label} title={i >= 5 && rate ? `Rupees at ₹${rate} to $1` : undefined} className={cn(head, "text-right", tone || "text-muted")}>{label}</th>
                 ))}
               </tr>
             </thead>
@@ -381,7 +408,7 @@ export default function UsagePage() {
                         />
                         </div>
                       </td>
-                      <Numbers row={counted(person)} share={(person.coins * progress) / topCoins} />
+                      <Numbers row={counted(person)} rate={rate} share={(person.coins * progress) / topCoins} />
                     </tr>
                     {open &&
                       byTool(person.breakdown).map(([tool, rows]) =>
@@ -393,7 +420,7 @@ export default function UsagePage() {
                               </td>
                             )}
                             <td className="px-3 py-1.5 text-[12px] whitespace-nowrap text-muted">{row.label}</td>
-                            <Numbers row={counted(row)} />
+                            <Numbers row={counted(row)} rate={rate} />
                           </tr>
                         ))
                       )}
@@ -406,15 +433,15 @@ export default function UsagePage() {
                 );
               })}
             </tbody>
-            <tfoot className="sticky bottom-0 z-10">
-              <tr className="bg-surface-raised font-semibold [&_td]:border-t [&_td]:border-t-white/10">
+            <tfoot className="sticky bottom-0 z-10 max-lg:[&_td]:shadow-[0_3px_0_var(--color-surface-raised)]">
+              <tr className="bg-surface-raised font-semibold [&_td]:border-t-2 [&_td]:border-t-cream/70">
                 <td colSpan={2} className="px-3 py-2 text-[13px]">Total</td>
                 {first ? (
                   <td colSpan={COLUMNS.length} className="px-3 py-2">
                     <Skeleton className="ml-auto h-3.5 w-1/2" />
                   </td>
                 ) : (
-                  <Numbers row={shown} />
+                  <Numbers row={shown} rate={rate} />
                 )}
               </tr>
             </tfoot>
