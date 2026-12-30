@@ -13,6 +13,7 @@ import { NavBar } from "@/components/nav/NavBar";
 import { Breadcrumbs } from "@/components/nav/Breadcrumbs";
 import { AccountMenu } from "@/components/nav/AccountMenu";
 import { NotificationBell } from "@/components/nav/NotificationBell";
+import { SignalBars } from "@/components/nav/SignalBars";
 import { QueueIndicator } from "@/components/studio/QueueIndicator";
 import { useCredits } from "@/lib/useCredits";
 import { useDismissable } from "@/lib/useEscapeKey";
@@ -163,6 +164,8 @@ export function TopNav() {
             Beside the credits rather than in the toolbar slot above, so it
             doesn't cost the page its breadcrumb trail. */}
         {actions}
+
+        <SignalBars />
 
         <NotificationBell />
 

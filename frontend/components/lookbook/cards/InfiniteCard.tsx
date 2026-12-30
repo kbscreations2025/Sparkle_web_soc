@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { ImagePlus, Pause, Play } from "lucide-react";
-import { aspectRatio, naturalRatio, thumbOf, withAlpha } from "@/lib/lookbook/media";
+import { aspectRatio, largeOf, naturalRatio, thumbOf, withAlpha } from "@/lib/lookbook/media";
 import { rand, seedOf, smoothstep } from "@/lib/lookbook/random";
 import type { DriftAmount, Fit, InfiniteCard as InfiniteCardType, Media } from "@/lib/lookbook/types";
 import { cn } from "@/lib/utils";
@@ -188,7 +188,7 @@ function createWorld(canvas: HTMLCanvasElement, stage: HTMLElement, read: () => 
   /** The sharpest copy of a photo that has loaded, for how large it is on screen. */
   const imageFor = (media: Media, screenWidth: number) => {
     const small = images.get(thumbOf(media));
-    const full = images.get(media.url);
+    const full = images.get(largeOf(media));
     const wantFull = screenWidth * dpr > 700 || !small;
     if (wantFull && full?.ready) return full;
     if (small?.ready) return small;
@@ -349,9 +349,9 @@ function createWorld(canvas: HTMLCanvasElement, stage: HTMLElement, read: () => 
     goal.z = tile.wz - distance;
     focus = tile.key;
     focusZ = tile.wz;
-    // Close up, the small copy would look soft: the original comes in behind it.
+    // Close up, the small copy would look soft: the large one comes in behind it.
     const { settings: s } = read();
-    if (s && tile.photo >= 0) load(s.photos[tile.photo].media.url);
+    if (s && tile.photo >= 0) load(largeOf(s.photos[tile.photo].media));
   };
 
   const touched = () => {

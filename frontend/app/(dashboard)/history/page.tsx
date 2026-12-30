@@ -1510,7 +1510,8 @@ export default function HistoryPage() {
             three to a row there). Its far end is as many as fit before a
             tile gets narrower than its chrome. Kept clear of the scrollbar
             lane and its jump arrows, on a solid ground since tiles pass
-            beneath it. */}
+            beneath it. On a phone it sits bottom left, off the design numbers,
+            and see-through like the search bar. */}
         {maxColumns > columnsMin && (
           <TileSizeSlider
             columns={columns}
@@ -1520,7 +1521,7 @@ export default function HistoryPage() {
             // slider so it is easy to get back to after trying other sizes.
             defaultColumns={responsiveColumns}
             onChange={changeColumns}
-            className="absolute bottom-3 right-5 z-20 border-white/10 bg-surface-raised/95 shadow-lg backdrop-blur-sm"
+            className="absolute bottom-3 right-5 z-20 border-white/10 bg-surface-raised/95 shadow-lg backdrop-blur-sm max-md:left-4 max-md:right-auto max-md:rounded-full max-md:bg-surface-raised/70 max-md:px-1.5 max-md:shadow-sm max-md:backdrop-blur-md"
           />
         )}
       </div>

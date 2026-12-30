@@ -9,6 +9,7 @@ const { uploadLibraryImage } = require("../storage/libraryImage");
 const { buildLibraryKey, uploadObject, publicUrlFor } = require("../storage/r2");
 const { isOwnPublicUrl } = require("../storage/ownUrl");
 const { parseDesign, publicDesign, firstMedia, coverOf } = require("./lookbookDesign");
+const { withPhotos, preparePhotos } = require("./lookbookPhotos");
 const { reachFilter } = require("../permissions");
 
 /**
@@ -345,6 +346,8 @@ async function publishLookbook({ dbUser, id }) {
     revision: doc.revision,
     publishedAt: now,
     ogImageUrl: null,
+    // The last publish's copies still serve the photos that stayed.
+    photos: doc.published?.photos ?? [],
   };
   doc.status = "published";
   if (!doc.firstPublishedAt) doc.firstPublishedAt = now;
@@ -354,6 +357,7 @@ async function publishLookbook({ dbUser, id }) {
   // Publish shouldn't wait seconds on it. Until it lands, the page offers
   // the lead picture's thumbnail for previews instead.
   buildSocialImage(doc).catch((err) => console.error(`[lookbook] link preview for ${doc._id} failed:`, err.message));
+  preparePhotos(doc);
 
   return toOwnerLookbook(doc);
 }
@@ -593,7 +597,9 @@ async function readPublished(rawSlug, pin) {
     if (!pinMatches(pin, doc.access.pinHash)) return { wrongPin: true };
   }
 
-  const { design } = doc.published;
+  // A page published before its photos had copies gets them from its next visit on.
+  preparePhotos(doc);
+  const design = withPhotos(doc.published.design, doc.published.photos);
   const lead = firstMedia(design);
   return {
     lookbook: {

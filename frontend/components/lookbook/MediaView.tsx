@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Film, Gem, ImagePlus, RefreshCw } from "lucide-react";
+import { hideUntilLoaded, reveal } from "@/lib/fadeIn";
 import { aspectRatio, naturalRatio, responsiveSources, thumbOf, withAlpha } from "@/lib/lookbook/media";
 import type { Aspect, Fit, Media, MediaKind } from "@/lib/lookbook/types";
 import { cn } from "@/lib/utils";
@@ -156,24 +157,45 @@ function ImageElement({
   // Thumbnails in the builder and on template cards; the browser's choice of both sizes on the public page.
   const sources = mode === "public" || mode === "preview" ? responsiveSources(media) : { src: thumbOf(media) };
 
-  // Visible from the server's first paint: no "fade in once loaded" state,
-  // which would keep every picture hidden until the page's script arrived.
+  // A gallery stays plain: its photos fade in on the page itself.
+  const plain = useCard().type === "gallery";
+  /** The picture is in: its blur is taken away, or it would show around a photo that doesn't fill its frame. */
+  const [shown, setShown] = useState(false);
+  const attach = useCallback((img: HTMLImageElement | null) => {
+    hideUntilLoaded(img);
+    // Already in the browser's cache: there will be no load to wait for.
+    if (img?.complete) setShown(true);
+  }, []);
+
   return (
-    // eslint-disable-next-line @next/next/no-img-element -- R2 originals served as-is; next/image's optimizer is off app-wide (next.config.ts)
-    <img
-      src={sources.src}
-      srcSet={sources.srcSet}
-      sizes={sources.srcSet ? sizes : undefined}
-      alt={media.alt || ""}
-      width={media.width || undefined}
-      height={media.height || undefined}
-      loading={priority ? "eager" : "lazy"}
-      decoding="async"
-      fetchPriority={priority ? "high" : undefined}
-      draggable={false}
-      className={cn("block select-none", natural ? "h-auto w-full" : "absolute inset-0 h-full w-full")}
-      style={{ objectFit }}
-    />
+    <>
+      {/* In the page's own HTML, so the frame is filled from the first paint; the picture fades in over it. Past the frame's edges, which a blur would darken. */}
+      {media.blur && !natural && !shown && !plain && (
+        <span aria-hidden className={cn("absolute", objectFit === "contain" ? "inset-0 blur-sm" : priority ? "-inset-8 blur-lg" : "-inset-4 blur-sm")} style={{ background: `url("${media.blur}") center / ${objectFit} no-repeat` }} />
+      )}
+      {/* eslint-disable-next-line @next/next/no-img-element -- stored copies served as-is; next/image's optimizer is off app-wide (next.config.ts) */}
+      <img
+        ref={attach}
+        src={sources.src}
+        srcSet={sources.srcSet}
+        sizes={sources.srcSet ? sizes : undefined}
+        alt={media.alt || ""}
+        width={media.width || undefined}
+        height={media.height || undefined}
+        loading={priority ? "eager" : "lazy"}
+        decoding="async"
+        fetchPriority={priority ? "high" : undefined}
+        draggable={false}
+        onLoad={(event) => {
+          reveal(event);
+          // Once the fade is over. Timed rather than on its end, which never comes with reduced motion.
+          setTimeout(() => setShown(true), 600);
+        }}
+        onError={reveal}
+        className={cn("block select-none transition-opacity duration-500 ease-out", natural ? "h-auto w-full" : "absolute inset-0 h-full w-full")}
+        style={{ objectFit }}
+      />
+    </>
   );
 }
 

@@ -1,18 +1,10 @@
 "use client";
 
-import type { SyntheticEvent } from "react";
 import { Play } from "lucide-react";
 import type { HistoryOutput } from "@/lib/api";
+import { hideUntilLoaded, reveal } from "@/lib/fadeIn";
 import { smallUrlFor } from "@/lib/thumbnail";
 import { cn } from "@/lib/utils";
-
-/** Hidden only while there is something to wait for: a picture already in the browser's cache shows at once. */
-const hideUntilLoaded = (img: HTMLImageElement | null) => {
-  if (img && !img.complete) img.style.opacity = "0";
-};
-const reveal = (event: SyntheticEvent<HTMLImageElement>) => {
-  event.currentTarget.style.opacity = "";
-};
 
 /** The widest tile, in CSS pixels, that the small copy still looks sharp on. */
 export const SMALL_TILE_WIDTH = 320;

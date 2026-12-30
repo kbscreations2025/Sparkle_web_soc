@@ -37,6 +37,10 @@ export type Media = {
    */
   alpha?: boolean;
   alt?: string;
+  /** Published pages only, added by the backend (services/lookbookPhotos.js): a copy up to 2048px, its width, and a tiny blur to show until it lands. */
+  webUrl?: string;
+  webWidth?: number;
+  blur?: string | null;
 };
 
 /* ── The page's look ─────────────────────────────────────────────────── */

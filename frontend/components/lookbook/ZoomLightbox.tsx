@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPoi
 import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, Loader2, X } from "lucide-react";
 import { thumbOf } from "@/lib/lookbook/media";
+import { cn } from "@/lib/utils";
 import type { Media } from "@/lib/lookbook/types";
 
 export type ZoomItem = { media: Media; caption?: string };
@@ -262,10 +263,10 @@ export function ZoomLightbox({ items, index: startIndex, onClose }: { items: Zoo
           style={{ transform, transition: animating ? "transform 260ms cubic-bezier(0.22, 1, 0.36, 1)" : "none", willChange: "transform" }}
         >
           <div className="relative" style={box ?? undefined}>
-            {/* The small copy first, so there's something to look at while the original arrives. */}
+            {/* A copy first, so there's something to look at while the original arrives: the page's own, already here and sharp, or the small one softened. */}
             {!loaded && box && (
               // eslint-disable-next-line @next/next/no-img-element -- placeholder for the original below
-              <img src={thumbOf(media)} alt="" aria-hidden draggable={false} className="absolute inset-0 h-full w-full object-contain blur-[2px]" />
+              <img src={media.webUrl ?? thumbOf(media)} alt="" aria-hidden draggable={false} className={cn("absolute inset-0 h-full w-full object-contain", !media.webUrl && "blur-[2px]")} />
             )}
             {/* eslint-disable-next-line @next/next/no-img-element -- the untouched original, at full resolution */}
             <img

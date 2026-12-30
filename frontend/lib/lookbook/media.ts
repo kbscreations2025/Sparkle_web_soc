@@ -32,26 +32,28 @@ export function thumbOf(media: Media): string {
   return !media.alpha && media.thumbnailUrl ? media.thumbnailUrl : media.url;
 }
 
+/** The large copy for showing on a screen: the page copy where one has been made, else the original, which can be 9 MB. */
+export const largeOf = (media: Media): string => media.webUrl ?? media.url;
+
 /**
  * `src` and `srcSet` for a picture on the public page.
  *
- * Both stored sizes are offered and the browser picks. A gallery tile on a
- * phone gets the 640px copy; a full-width hero on a 3x screen, where that
- * copy would look soft, gets the original. Whatever is picked, the picture is
- * never re-encoded on the way, and zoom always opens the original.
+ * Two sizes are offered and the browser picks: the 640px copy for a small
+ * tile, the large one (see `largeOf`) where that would look soft. Zoom always
+ * opens the original.
  */
 export function responsiveSources(media: Media): { src: string; srcSet?: string } {
-  const original = media.url;
-  const thumb = !media.alpha && media.thumbnailUrl && media.thumbnailUrl !== original ? media.thumbnailUrl : null;
-  if (!thumb) return { src: original };
+  const large = largeOf(media);
+  const thumb = !media.alpha && media.thumbnailUrl && media.thumbnailUrl !== media.url ? media.thumbnailUrl : null;
+  if (!thumb) return { src: large };
   const width = media.width ?? null;
   const height = media.height ?? null;
   const scale = width && height ? Math.min(1, THUMB_MAX_SIDE / Math.max(width, height)) : 1;
   const thumbWidth = width && height ? Math.round(width * scale) : THUMB_MAX_SIDE;
   // Unknown size: assume a large original, so big slots still get it.
-  const fullWidth = width ?? 2400;
-  if (fullWidth <= thumbWidth) return { src: original };
-  return { src: thumb, srcSet: `${thumb} ${thumbWidth}w, ${original} ${fullWidth}w` };
+  const largeWidth = media.webWidth ?? width ?? 2400;
+  if (largeWidth <= thumbWidth) return { src: large };
+  return { src: thumb, srcSet: `${thumb} ${thumbWidth}w, ${large} ${largeWidth}w` };
 }
 
 /**

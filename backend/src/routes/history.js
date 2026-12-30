@@ -11,6 +11,7 @@ const { correctTerms } = require("../services/promptVocabulary");
 const { GENERATION_TOOLS, CLEANING_SUBTOOLS, toPublicAsset } = require("../generations");
 const { deleteObject } = require("../storage/r2");
 const { smallKeyFor } = require("../storage/smallCopy");
+const { webKeyFor } = require("../services/lookbookPhotos");
 const { isOwnPublicUrl } = require("../storage/ownUrl");
 const { logRequestAudit } = require("../auditLog");
 const { lookAfter } = require("../prompts/chatToEdit");
@@ -755,7 +756,8 @@ async function deleteGeneration(req, res) {
       // prefix — skipping them here would leave them orphaned in the bucket
       // with nothing left pointing at them.
       const thumbKey = asset.thumbnail?.s3Key;
-      const keys = [asset.s3Key, thumbKey, thumbKey && smallKeyFor(thumbKey), asset.lite?.s3Key].filter(Boolean);
+      // A photo used in a Live Lookbook also has its page copy; deleting one that isn't there is harmless.
+      const keys = [asset.s3Key, thumbKey, thumbKey && smallKeyFor(thumbKey), asset.lite?.s3Key, asset.s3Key && webKeyFor(asset.s3Key)].filter(Boolean);
       return keys.map(async (key) => {
         try {
           await deleteObject(key);

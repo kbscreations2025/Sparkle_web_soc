@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Info } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
  * cut off, and is portalled so a scrolling table can't clip it. Focusable,
  * and its text is the accessible label, so it isn't mouse-only.
  */
-export function HoverInfo({ text, className }: { text: string; className?: string }) {
+export function HoverInfo({ text, className, icon = <Info size={12} /> }: { text: string; className?: string; icon?: ReactNode }) {
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   const wasOpenRef = useRef(false);
 
@@ -55,7 +55,7 @@ export function HoverInfo({ text, className }: { text: string; className?: strin
           className
         )}
       >
-        <Info size={12} />
+        {icon}
       </span>
       {at &&
         createPortal(

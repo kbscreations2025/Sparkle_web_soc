@@ -37,6 +37,8 @@ const publishedSchema = new mongoose.Schema(
      * thumbnail instead.
      */
     ogImageUrl: { type: String, default: null },
+    /** Each photo's page copy and blur, `{ url, webUrl, webWidth, blur }`, added one by one after a publish (services/lookbookPhotos.js). */
+    photos: { type: [mongoose.Schema.Types.Mixed], default: [] },
   },
   { _id: false }
 );
