@@ -1,8 +1,8 @@
-const mongoose = require("mongoose");
 const Lookbook = require("../models/lookbook");
 const LookbookSlug = require("../models/lookbookSlug");
 const LookbookEvent = require("../models/lookbookEvent");
 const { EVENT_TYPES } = require("../models/lookbookEvent");
+const { findOwn } = require("./lookbooks");
 
 /**
  * Who opened a published Live Lookbook and what they did on it.
@@ -156,9 +156,7 @@ function dayBars(rows, count, zone) {
 
 /** The owner's figures for one page over the last `days` days. */
 async function summarize({ dbUser, id, days, timeZone }) {
-  if (!mongoose.Types.ObjectId.isValid(id)) return null;
-  const owned = await Lookbook.findOne({ _id: id, tenantId: dbUser.tenantId, userId: dbUser._id, deletedAt: null }).select("_id").lean();
-  if (!owned) return null;
+  const owned = await findOwn(dbUser, id, "_id");
 
   const span = [7, 30, 90, 365].includes(days) ? days : 30;
   const zone = typeof timeZone === "string" && validZone(timeZone) ? timeZone : "UTC";
@@ -171,7 +169,8 @@ async function summarize({ dbUser, id, days, timeZone }) {
     { $limit: limit },
   ];
 
-  const [types, people, perDay, clicked, devices, browsers, countries, referrers, visitors] = await Promise.all([
+  const [ids, types, people, perDay, clicked, devices, browsers, countries, referrers, visitors] = await Promise.all([
+    LookbookEvent.distinct("visitorId", match),
     LookbookEvent.aggregate([{ $match: match }, { $group: { _id: "$type", n: { $sum: 1 } } }]),
     LookbookEvent.aggregate([{ $match: match }, { $group: { _id: "$visitorId" } }, { $count: "n" }]),
     LookbookEvent.aggregate([
@@ -219,7 +218,6 @@ async function summarize({ dbUser, id, days, timeZone }) {
   // and the shapes of the visits over the day and the week, in the owner's time zone.
   const since = match.createdAt.$gte;
   const before = { lookbookId: owned._id, createdAt: { $gte: new Date(since.getTime() - span * DAY), $lt: since } };
-  const ids = await LookbookEvent.distinct("visitorId", match);
   const [prevTypes, prevPeople, earlier, byHour, byWeekday, systems, languages, cities, byCard, contactKinds] = await Promise.all([
     LookbookEvent.aggregate([{ $match: before }, { $group: { _id: "$type", n: { $sum: 1 } } }]),
     LookbookEvent.aggregate([{ $match: before }, { $group: { _id: "$visitorId" } }, { $count: "n" }]),
@@ -265,9 +263,7 @@ async function summarize({ dbUser, id, days, timeZone }) {
 
 /** What one visitor did, newest first: the owner's view of a row in the visitors table. */
 async function visitorTimeline({ dbUser, id, visitorId }) {
-  if (!mongoose.Types.ObjectId.isValid(id)) return null;
-  const owned = await Lookbook.findOne({ _id: id, tenantId: dbUser.tenantId, userId: dbUser._id, deletedAt: null }).select("_id").lean();
-  if (!owned) return null;
+  const owned = await findOwn(dbUser, id, "_id");
   const rows = await LookbookEvent.find({ lookbookId: owned._id, visitorId: text(visitorId, 64) })
     .sort({ createdAt: -1 })
     .limit(200)

@@ -16,6 +16,7 @@ const { isOwnPublicUrl } = require("../storage/ownUrl");
 const { logRequestAudit } = require("../auditLog");
 const { lookAfter } = require("../prompts/chatToEdit");
 const { emitToTenant } = require("../socket");
+const { bad } = require("./_shared");
 
 const router = express.Router();
 
@@ -49,7 +50,7 @@ const loadFailed = (res) => res.status(502).json({ status: "error", message: "co
  */
 async function fetchOwnImage(res, url, label) {
   if (!isOwnPublicUrl(url)) {
-    res.status(400).json({ status: "error", message: "invalid url", code: "invalid" });
+    bad(res, "invalid url");
     return null;
   }
 
@@ -255,6 +256,9 @@ router.get("/image-data", async (req, res) => {
   res.json({ status: "success", dataUri: `data:${mimeType};base64,${buffer.toString("base64")}` });
 });
 
+/** The prompt a run was sent is most of its size, and no History screen shows it. */
+const WITHOUT_PROMPT = "-request.finalPrompt";
+
 /** The finished runs within the caller's reach — see `reachFilter`. */
 function buildScopeFilter(dbUser, wantsTeam) {
   return { ...reachFilter(dbUser, wantsTeam), status: "completed" };
@@ -295,7 +299,7 @@ router.get("/", async (req, res) => {
   if (tool) {
     const tools = (Array.isArray(tool) ? tool : [tool]).filter((value) => value !== "all");
     if (tools.some((value) => !GENERATION_TOOLS.includes(value) && !CLEANING_SUBTOOLS[value])) {
-      return res.status(400).json({ status: "error", message: "unknown tool", code: "invalid" });
+      return bad(res, "unknown tool");
     }
     const cardModes = Object.values(CLEANING_SUBTOOLS);
     const clauses = tools.map((value) =>
@@ -375,9 +379,7 @@ router.get("/", async (req, res) => {
 
   if (before) {
     const cursor = new Date(before);
-    if (Number.isNaN(cursor.getTime())) {
-      return res.status(400).json({ status: "error", message: "invalid cursor", code: "invalid" });
-    }
+    if (Number.isNaN(cursor.getTime())) return bad(res, "invalid cursor");
     query.createdAt = { ...query.createdAt, $lt: cursor };
   }
 
@@ -389,9 +391,7 @@ router.get("/", async (req, res) => {
    */
   if (after) {
     const cursor = new Date(after);
-    if (Number.isNaN(cursor.getTime())) {
-      return res.status(400).json({ status: "error", message: "invalid cursor", code: "invalid" });
-    }
+    if (Number.isNaN(cursor.getTime())) return bad(res, "invalid cursor");
     query.createdAt = { ...query.createdAt, $gt: cursor };
   }
 
@@ -427,6 +427,7 @@ router.get("/", async (req, res) => {
 
   const [generations, totalImages] = await Promise.all([
     Generation.find(query)
+      .select(WITHOUT_PROMPT)
       .sort({ createdAt: -1 })
       .limit(limit + 1)
       .lean(),
@@ -456,7 +457,9 @@ router.get("/", async (req, res) => {
  */
 router.get("/item/:id", async (req, res) => {
   if (!mongoose.Types.ObjectId.isValid(req.params.id)) return notFound(res);
-  const generation = await Generation.findOne({ ...buildScopeFilter(req.dbUser, true), _id: req.params.id }).lean();
+  const generation = await Generation.findOne({ ...buildScopeFilter(req.dbUser, true), _id: req.params.id })
+    .select(WITHOUT_PROMPT)
+    .lean();
   if (!generation) return notFound(res);
   const [item] = await attachDetails([toHistoryItem(generation, req.dbUser)]);
   res.json({ status: "success", item });
@@ -569,13 +572,13 @@ function videoViewLabels(params = {}) {
  * such view is audited, since it is one person reading another's work.
  */
 router.get("/conversations/:id", async (req, res) => {
-  const generations = await Generation.find({
-    conversationId: req.params.id,
-    tenantId: req.dbUser.tenantId,
-    deletedAt: null,
-  })
-    .sort({ sequence: 1 })
-    .lean();
+  const [generations, conversation] = await Promise.all([
+    Generation.find({ conversationId: req.params.id, tenantId: req.dbUser.tenantId, deletedAt: null })
+      .select(WITHOUT_PROMPT)
+      .sort({ sequence: 1 })
+      .lean(),
+    Conversation.findById(req.params.id).select("details").lean(),
+  ]);
 
   if (generations.length === 0) {
     return notFound(res);
@@ -606,8 +609,6 @@ router.get("/conversations/:id", async (req, res) => {
       metadata: { ownerId: String(owner.userId), ownerName: owner.userName || null, tool: owner.tool },
     });
   }
-
-  const conversation = await Conversation.findById(req.params.id).select("details").lean();
 
   res.json({
     status: "success",

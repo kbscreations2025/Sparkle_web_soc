@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useRef, useState, type DragEvent } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Reorder, useDragControls } from "framer-motion";
 import { PanelLeftOpen, Plus } from "lucide-react";
 import { CARD_LABELS, type CardType, type LookbookCard } from "@/lib/lookbook/types";
 import { useDismissable } from "@/lib/useEscapeKey";
 import { cn } from "@/lib/utils";
-import { CARD_DRAG_TYPE, CARD_ICONS, cardSummary, cardThumb, shortLabel } from "./cardMeta";
+import { CARD_ICONS, cardSummary, cardThumb, shortLabel } from "./cardMeta";
+import { useCardDrop } from "./useCardDrop";
 import { AddPalette } from "./CardList";
 
 /**
@@ -34,33 +35,14 @@ export function CardRail({
   onAdd: (type: CardType, index?: number) => void;
 }) {
   const [adding, setAdding] = useState(false);
-  const [dropIndex, setDropIndex] = useState<number | null>(null);
   const flyout = useRef<HTMLDivElement>(null);
   const close = useCallback(() => setAdding(false), []);
   useDismissable(flyout, adding, close);
 
-  // A card type dragged over the rail: the line shows where it would land.
-  function onDragOver(event: DragEvent<HTMLDivElement>) {
-    if (!event.dataTransfer.types.includes(CARD_DRAG_TYPE)) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = "copy";
-    const rows = [...event.currentTarget.querySelectorAll<HTMLElement>("[data-rail-row]")];
-    const found = rows.findIndex((row) => {
-      const rect = row.getBoundingClientRect();
-      return event.clientY < rect.top + rect.height / 2;
-    });
-    setDropIndex(found === -1 ? rows.length : found);
-  }
-
-  function onDrop(event: DragEvent<HTMLDivElement>) {
-    const type = event.dataTransfer.getData(CARD_DRAG_TYPE) as CardType;
-    const at = dropIndex ?? cards.length;
-    setDropIndex(null);
-    if (!type) return;
-    event.preventDefault();
-    onAdd(type, at);
+  const { dropIndex, dropTarget } = useCardDrop("[data-rail-row]", cards.length, (type, index) => {
+    onAdd(type, index);
     setAdding(false);
-  }
+  });
 
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-1 py-2">
@@ -77,11 +59,7 @@ export function CardRail({
 
       <div
         className="slim-scrollbar min-h-0 w-full flex-1 overflow-y-auto overflow-x-hidden px-1"
-        onDragOver={onDragOver}
-        onDragLeave={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropIndex(null);
-        }}
-        onDrop={onDrop}
+        {...dropTarget}
       >
         <Reorder.Group axis="y" values={cards} onReorder={onReorder} className="flex flex-col gap-0.5">
           {cards.map((card, index) => (

@@ -2,6 +2,7 @@
 
 import type { AffinityPiece } from "./affinity";
 import { imageElement, type PageSize, shapeElement, textElement, uid, type DeckDesign, type DesignElement, type DesignSlide } from "./deckDesign";
+import { IMAGE_TYPES } from "./image";
 
 /**
  * Line Sheet: an Excel price list with photos in its rows, turned into a
@@ -139,15 +140,6 @@ function deckValue(heading: string, raw: unknown, shown: string) {
 
 // ── Reading pictures ───────────────────────────────────────────────────────
 
-const MIME_BY_EXT: Record<string, string> = {
-  png: "image/png",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  gif: "image/gif",
-  bmp: "image/bmp",
-  webp: "image/webp",
-};
-
 /** Resolves "../media/image1.jpeg" against "xl/drawings/drawing1.xml". */
 function resolvePath(base: string, target: string) {
   if (target.startsWith("/")) return target.slice(1);
@@ -213,7 +205,7 @@ const decodeXml = (text: string) =>
   text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
 
 async function mediaUri(zip: Zip, path: string) {
-  const mime = MIME_BY_EXT[path.split(".").pop()?.toLowerCase() ?? ""];
+  const mime = IMAGE_TYPES[path.split(".").pop()?.toLowerCase() ?? ""];
   const media = zip.file(path);
   // EMF, WMF and TIFF can't be shown in a browser or a slide reliably — skipped.
   if (!mime || !media) return null;
@@ -426,7 +418,7 @@ function readTable(grid: Grid, sheet: import("xlsx").WorkSheet, merges: import("
   const subIsHeading =
     subLabels.filter(Boolean).length >= 2 &&
     subLabels.some((label, c) => label && inSpan(c)) &&
-    !sub.some((cell, c) => typeof grid.raw[headingRow + 1]?.[c] === "number");
+    !sub.some((_, c) => typeof grid.raw[headingRow + 1]?.[c] === "number");
   if (subIsHeading) {
     headings = headings.map((top, c) => {
       const under = cleanText(sub[c]);

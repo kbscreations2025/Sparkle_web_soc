@@ -35,9 +35,8 @@ import {
   type VideoSpin,
 } from "@/lib/api";
 import { compressImage, downloadImage, downloadName, makeThumbnail } from "@/lib/image";
-import { useCreditGuard } from "@/lib/credit-guard";
-import { useJobs } from "@/lib/jobs-context";
-import { failureMessage, useSettledJob } from "@/lib/useSettledJob";
+import { useQueuedRun, type RunStatus } from "@/lib/useQueuedRun";
+import { failureMessage } from "@/lib/useSettledJob";
 import { useAuth } from "@/lib/auth-context";
 import { LIBRARY_PERMISSION } from "@/lib/library";
 import { can } from "@/lib/permissions";
@@ -109,8 +108,6 @@ function nearestLength(lengths: readonly number[], seconds: number) {
  */
 export default function ImageToVideoPage() {
   const { user } = useAuth();
-  const { jobs, track } = useJobs();
-  const creditGuard = useCreditGuard();
 
   /** One photo per named angle — replacing a slot's photo is how a bad one is corrected. */
   const [slots, setSlots] = useState<Record<NamedViewId, string | null>>(EMPTY_SLOTS);
@@ -123,7 +120,7 @@ export default function ImageToVideoPage() {
   const [aspectRatio, setAspectRatio] = useState<string>(VIDEO_ASPECTS[0].id);
   const [resolution, setResolution] = useState<string>(VIDEO_RESOLUTIONS[0].id);
   const [durationSeconds, setDurationSeconds] = useState<number>(DEFAULT_VIDEO_DURATION);
-  const [status, setStatus] = useState<"idle" | "rendering" | "done" | "failed">("idle");
+  const [status, setStatus] = useState<RunStatus>("idle");
   const [error, setError] = useState("");
   /** Whether the clip being shown is a pinned 360° — it is made to loop, so it plays as one. */
   const [loopResult, setLoopResult] = useState(false);
@@ -141,32 +138,27 @@ export default function ImageToVideoPage() {
   const [previewSlot, setPreviewSlot] = useState<NamedViewId | null>(null);
   /** The empty slot a file is being dragged over, lit like every other upload. */
   const [dropSlot, setDropSlot] = useState<NamedViewId | null>(null);
-  /**
-   * The run this page is following. State rather than a ref because the
-   * progress bar renders from it — a ref write would not re-render, so the
-   * bar would lag a tick behind the job it is measuring.
-   */
-  const [jobId, setJobId] = useState<string | null>(null);
 
-  const job = jobId ? (jobs.find((entry) => entry.id === jobId) ?? null) : null;
+  const run = useQueuedRun({
+    setStatus,
+    setError,
+    onSettled: (settled) => {
+      const url = settled.status === "completed" ? (settled.result?.outputUrl ?? null) : null;
+      if (url) {
+        setVideoUrl(url);
+        setStatus("done");
+        return;
+      }
 
-  useSettledJob(job, (settled) => {
-    setJobId(null);
-
-    const url = settled.status === "completed" ? (settled.result?.outputUrl ?? null) : null;
-    if (url) {
-      setVideoUrl(url);
-      setStatus("done");
-      return;
-    }
-
-    setStatus("failed");
-    setError(
-      settled.status === "completed"
-        ? "The model returned no video"
-        : failureMessage(settled, "Could not render that clip")
-    );
+      setStatus("failed");
+      setError(
+        settled.status === "completed"
+          ? "The model returned no video"
+          : failureMessage(settled, "Could not render that clip")
+      );
+    },
   });
+  const { job } = run;
 
   /*
    * Arriving from History (or the queue) with ?conversationId=… shows that clip beside the photos it was
@@ -283,48 +275,35 @@ export default function ImageToVideoPage() {
   async function handleRender() {
     // A 360° starts from any photo; every other clip from the Front photo.
     if (!canRun) return;
-    setError("");
     setVideoUrl(null);
-    setStatus("rendering");
-
-    const preview = await makeThumbnail(photos[0]);
-    setLoopResult(turntable);
-    const res = await imageToVideo({
-      images: photos,
-      // Which angle each photo is, so the analysis can say "the back shows…"
-      // rather than working it out — and so its symmetry judgement has sides
-      // to reason about. A pinned 360° also reads them to know which photo
-      // each segment of the turn starts and ends on.
-      viewLabels,
-      description,
-      camera,
-      mood,
-      preview,
-      // Multi-view runs send the locked combination, matching what the
-      // settings card is showing and what the backend will enforce anyway.
-      ...(turntable ? { turntable: true, spin, ...effective } : effective),
-    });
-
-    if (res.status === "queued" && res.job) {
-      setJobId(res.job.id);
-      track(res.job);
-    } else if (creditGuard(res)) {
-      setStatus("idle");
-    } else {
-      setStatus("failed");
-      setError(res.message || "Could not queue this clip");
-    }
+    await run.start(async () => {
+      const preview = await makeThumbnail(photos[0]);
+      setLoopResult(turntable);
+      return imageToVideo({
+        images: photos,
+        // Which angle each photo is, so the analysis can say "the back shows…"
+        // rather than working it out — and so its symmetry judgement has sides
+        // to reason about. A pinned 360° also reads them to know which photo
+        // each segment of the turn starts and ends on.
+        viewLabels,
+        description,
+        camera,
+        mood,
+        preview,
+        // Multi-view runs send the locked combination, matching what the
+        // settings card is showing and what the backend will enforce anyway.
+        ...(turntable ? { turntable: true, spin, ...effective } : effective),
+      });
+    }, "Could not queue this clip");
   }
 
   function reset() {
+    run.reset();
     setSlots(EMPTY_SLOTS);
     setVideoUrl(null);
-    setStatus("idle");
-    setError("");
-    setJobId(null);
   }
 
-  const rendering = status === "rendering";
+  const rendering = status === "running";
 
   /** Each model has its own lengths and sizes — the pickers offer only those. */
   const modelSpec = VIDEO_MODELS.find((entry) => entry.id === effective.model) ?? VIDEO_MODELS[0];

@@ -14,14 +14,12 @@ const {
 const { buildImageToSketchRefinePrompt } = require("../prompts/sketch");
 const { loadGoldSwatch } = require("../services/goldSwatch");
 const { detectIntent, intentForTool, refineCountFor, applyIntentToPrompt, describeIntent, buildViewPrompt } = require("../prompts/intent");
-const { requestNote, askedShape } = require("../prompts/request");
-const { matchColour } = require("../services/colorMatch");
-const { resolveProviderModel, routeProviderCall } = require("../aiRouting");
+const { requestNote } = require("../prompts/request");
+const { resolveProviderModel } = require("../aiRouting");
 const { recordGeneration } = require("../generationService");
-const { createLivePreview } = require("../storage/thumbnail");
 const { registerJobHandler } = require("./registry");
 const { loadJobActor } = require("./actor");
-const { toResult, historyPrompt } = require("./generationRunner");
+const { runEdits, toResult, historyPrompt } = require("./generationRunner");
 
 const CHAT_TO_EDIT_JOB = "chatToEdit.generate";
 const TOOL = "chat_to_edit";
@@ -160,34 +158,7 @@ async function runChatToEditJob({ job, data, setProgress, withProgress }) {
     view: data.view,
   });
 
-  const settled = await withProgress({ from: 20, to: 85, phase: "generating", steps: prompts.length }, ({ stepDone }) =>
-    Promise.allSettled(
-      prompts.map(async (prompt) => {
-        const result = await routeProviderCall({
-          tenant,
-          provider,
-          modelId: model,
-          prompt,
-          quality,
-          aspectRatio: askedShape(instruction),
-          keepShape: true,
-          images: images.map(({ mimeType, base64 }) => ({ mimeType, base64 })),
-        });
-        const output = await matchColour(result.output, colourAnchors, instruction);
-        // Shown while the result is stored, so the wait ends when the model answers.
-        const preview = await createLivePreview(Buffer.from(output.base64, "base64"));
-        await stepDone(preview?.dataUrl ?? null);
-        return { ...result, output };
-      })
-    )
-  );
-
-  const successes = settled.filter((entry) => entry.status === "fulfilled").map((entry) => entry.value);
-  if (successes.length === 0) {
-    throw settled.find((entry) => entry.status === "rejected")?.reason ?? new Error("The model returned no image");
-  }
-
-  await setProgress(88, "saving");
+  const successes = await runEdits({ tenant, provider, model, quality, prompts, images, colourAnchors, instruction, setProgress, withProgress });
 
   const saved = await recordGeneration({
     tenant,

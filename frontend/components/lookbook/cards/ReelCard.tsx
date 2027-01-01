@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { ImagePlus } from "lucide-react";
 import type { ReelCard as ReelCardType, StoriesFrameSize } from "@/lib/lookbook/types";
 import { useEditable, useRender } from "../context";
 import { Txt } from "../EditableText";
 import { MediaView } from "../MediaView";
-import { CardFrame, Eyebrow, Title, cardRadius, justifyFor } from "../parts";
+import { AddPhotosButton, CardFrame, CardHeading, cardRadius, onControl, pad2, usePickPhoto, useShownItems } from "../parts";
 
 /** The dock's height as a share of one screen, and the least it may be. Never the whole screen, so the page scrolls past. */
 const HEIGHTS: Record<StoriesFrameSize, { share: number; min: string }> = { s: { share: 0.5, min: "18rem" }, m: { share: 0.66, min: "22rem" }, l: { share: 0.82, min: "26rem" } };
@@ -25,13 +25,6 @@ const DROP = { dock: 0.1, fan: 0.34 } as const;
 const SLICE_SHADOW = "0 14px 30px -16px rgba(0, 0, 0, 0.35), 0 2px 6px rgba(0, 0, 0, 0.06)";
 const SLICE_FACE = "#ffffff";
 
-const pad2 = (value: number) => String(value).padStart(2, "0");
-
-/** A click on a button or on words being edited belongs to them, not to the dock. */
-function onControl(target: EventTarget | null) {
-  return target instanceof Element && Boolean(target.closest("button, a, input, textarea, [contenteditable='true']"));
-}
-
 type Live = { count: number; swell: number; drop: number; still: boolean };
 
 /**
@@ -44,12 +37,18 @@ type Live = { count: number; swell: number; drop: number; still: boolean };
 export function ReelCard({ card }: { card: ReelCardType }) {
   const { mode, theme, reduceMotion, scrollRoot, editor, openZoom } = useRender();
   const editable = useEditable();
-  // The public page shows only slices with a picture; the builder shows every one, to fill in.
-  const items = useMemo(() => (mode === "public" ? card.items.filter((item) => item.media) : card.items), [mode, card.items]);
+  const pickPhoto = usePickPhoto(card.id);
+  const items = useShownItems(card.items);
   const count = items.length;
   const [stage, setStage] = useState<HTMLDivElement | null>(null);
   /** Which slice is open (nearest the swell), for its name; and whether the swell is up at all. */
   const [open, setOpen] = useState(0);
+  /** The open slice once the swell has rested on it: a finger sweeping the row doesn't fetch the large copy of every photo it passes. */
+  const [sharp, setSharp] = useState(-1);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSharp(open), 250);
+    return () => window.clearTimeout(timer);
+  }, [open]);
 
   const interactive = mode !== "thumbnail";
   const zoomable = mode === "public" || mode === "preview";
@@ -172,10 +171,6 @@ export function ReelCard({ card }: { card: ReelCardType }) {
   if (mode === "public" && count === 0) return null;
 
   const zoomItems = items.flatMap((item) => (item.media ? [{ media: item.media, caption: item.caption }] : []));
-  const addPhotos = (slot: `reel:${string}`) => {
-    editor?.select(card.id);
-    editor?.pickMedia({ cardId: card.id, slot, kind: "image" });
-  };
   const openFull = (index: number) => {
     const item = items[index];
     if (zoomable && item?.media) openZoom(zoomItems, Math.max(0, zoomItems.findIndex((entry) => entry.media === item.media)));
@@ -199,12 +194,7 @@ export function ReelCard({ card }: { card: ReelCardType }) {
 
   return (
     <CardFrame card={card}>
-      {card.showHeading && (
-        <div className="mb-4 flex flex-col gap-2 @2xl:mb-6" style={{ alignItems: justifyFor(card.style.align), textAlign: card.style.align }}>
-          <Eyebrow value={card.eyebrow} path={["eyebrow"]} />
-          <Title value={card.title} path={["title"]} placeholder="Reel title" />
-        </div>
-      )}
+      <CardHeading card={card} placeholder="Reel title" className="mb-4 @2xl:mb-6" />
 
       <div
         ref={setStage}
@@ -249,7 +239,8 @@ export function ReelCard({ card }: { card: ReelCardType }) {
                   fit={card.style.fit}
                   aspect="auto"
                   layout="cover"
-                  sizes="(min-width: 768px) 40vw, 80vw"
+                  // The open slice is sharp; the strips beside it show a sliver, for which the small copy is plenty.
+                  sizes={index === sharp ? "(min-width: 768px) 40vw, 80vw" : "120px"}
                   label="Add a photo"
                 />
               ) : (
@@ -257,7 +248,7 @@ export function ReelCard({ card }: { card: ReelCardType }) {
                   type="button"
                   onClick={(event) => {
                     event.stopPropagation();
-                    if (editable && editor) addPhotos(`reel:${item.id}`);
+                    if (editable && editor) pickPhoto(`reel:${item.id}`);
                   }}
                   className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 text-[11px] font-medium"
                   style={{ background: SLICE_FACE, color: "#8a8580", fontFamily: "var(--font-inter), system-ui, sans-serif" }}
@@ -291,18 +282,7 @@ export function ReelCard({ card }: { card: ReelCardType }) {
 
       {editable && (
         <div className="mt-3 flex justify-center">
-          <button
-            type="button"
-            onClick={(event) => {
-              event.stopPropagation();
-              addPhotos("reel:add");
-            }}
-            className="lb-ui flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11.5px] font-medium transition-opacity hover:opacity-90"
-            style={{ background: "rgba(255, 255, 255, 0.94)", color: "#1a1a1a", boxShadow: "0 6px 20px -8px rgba(0, 0, 0, 0.28), 0 0 0 1px rgba(0, 0, 0, 0.06)" }}
-          >
-            <ImagePlus size={13} />
-            Add photos
-          </button>
+          <AddPhotosButton onAdd={() => pickPhoto("reel:add")} />
         </div>
       )}
     </CardFrame>

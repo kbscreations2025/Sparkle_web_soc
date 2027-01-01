@@ -299,9 +299,9 @@ function toMessageContent(parts) {
  * shape — `{ text, finishReason, blocked, truncated }` — so the text runner
  * and every other caller can't tell which provider answered.
  *
- * `thinkingBudget` maps to OpenRouter's `reasoning.max_tokens` (0 turns
- * reasoning off), and the reasoning itself is excluded from the reply: only
- * the answer is wanted, the same as on Gemini.
+ * `thinkingBudget` maps to OpenRouter's `reasoning.max_tokens` (0 asks for
+ * the least: Gemini 3 models refuse to have it off), and the reasoning itself
+ * is excluded from the reply: only the answer is wanted, the same as on Gemini.
  */
 async function generateText({
   apiKey,
@@ -327,7 +327,7 @@ async function generateText({
     messages,
     max_tokens: maxOutputTokens,
     ...(temperature !== undefined ? { temperature } : {}),
-    reasoning: thinkingBudget > 0 ? { max_tokens: thinkingBudget, exclude: true } : { enabled: false, exclude: true },
+    reasoning: thinkingBudget > 0 ? { max_tokens: thinkingBudget, exclude: true } : { effort: "minimal", exclude: true },
     ...(webSearch ? { plugins: [{ id: "web", max_results: 8 }] } : {}),
     ...(responseSchema
       ? // Not `strict`: strict mode demands every property be required and
@@ -423,7 +423,7 @@ function videoPromptLimit(modelId) {
  *
  * Returns `{ base64, mimeType, text }` like every other generator here.
  */
-async function generateVideo({ apiKey, modelId, prompt, views, frames, generateAudio, aspectRatio, resolution, durationSeconds, onPoll }) {
+async function generateVideo({ apiKey, modelId, prompt, views, frames, generateAudio, aspectRatio, resolution, durationSeconds }) {
   const asUrl = ({ mimeType, base64 }) => ({ type: "image_url", image_url: { url: dataUrl(mimeType, base64) } });
   const imageInput =
     frames?.first && frames?.last
@@ -464,8 +464,6 @@ async function generateVideo({ apiKey, modelId, prompt, views, frames, generateA
   const job = await pollVideo(submitted, {
     poll: () => withRetry(async () => (await openrouterFetch(apiKey, "video", pollUrl)).json(), classifyError),
     isDone: (current) => current.status === "completed" || current.status === "failed",
-    onPoll,
-    provider: "openrouter",
   });
 
   if (job.status === "failed") {

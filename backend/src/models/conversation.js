@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const { GENERATION_TOOLS } = require("../generations");
+const ownerFields = require("./ownerFields");
 
 /**
  * One thread of work in one tool — the first run plus every refinement of it.
@@ -8,11 +9,7 @@ const { GENERATION_TOOLS } = require("../generations");
  */
 const conversationSchema = new mongoose.Schema(
   {
-    tenantId: { type: mongoose.Schema.Types.ObjectId, ref: "Tenant", required: true },
-    userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
-    // Denormalised from User.name so an org's history list can show who made
-    // what without joining every row.
-    userName: { type: String, required: true, trim: true, maxlength: 200 },
+    ...ownerFields,
 
     tool: { type: String, enum: GENERATION_TOOLS, required: true },
 

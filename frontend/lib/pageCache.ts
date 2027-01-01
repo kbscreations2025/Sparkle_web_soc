@@ -23,8 +23,9 @@ const MAX_ENTRIES = 40;
 
 const store = new Map<string, unknown>();
 
-/** Versioned, so a change of shape simply stops matching rather than painting garbage. */
-const PERSIST_PREFIX = "sparkle:page-cache:v1:";
+/** Versioned, so a change of shape simply stops matching rather than painting garbage. v2: pictures moved to a new address. */
+const PERSIST_KEYS = "sparkle:page-cache:";
+const PERSIST_PREFIX = `${PERSIST_KEYS}v2:`;
 const PERSIST_INDEX = `${PERSIST_PREFIX}index`;
 /** Kept small: a few filter views of History, not everything ever seen. */
 const MAX_PERSISTED = 8;
@@ -81,8 +82,8 @@ export function getPersistedPageCache<T>(key: string): T | undefined {
 export function clearPageCache() {
   store.clear();
   try {
-    readIndex().forEach((key) => window.localStorage.removeItem(PERSIST_PREFIX + key));
-    window.localStorage.removeItem(PERSIST_INDEX);
+    // Whatever version kept them.
+    for (const key of Object.keys(window.localStorage)) if (key.startsWith(PERSIST_KEYS)) window.localStorage.removeItem(key);
   } catch {
     // Nothing was kept if storage is blocked.
   }

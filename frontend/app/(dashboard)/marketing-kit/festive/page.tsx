@@ -10,29 +10,21 @@ import { AspectChips } from "@/components/studio/AspectChips";
 import { OptionChips } from "@/components/studio/OptionChips";
 import { PromptCard } from "@/components/studio/PromptCard";
 import { ErrorBanner, OpeningRun, RunButton } from "@/components/studio/ToolChrome";
-import { UploadZone, type UploadItem } from "@/components/studio/UploadZone";
-import { ImagePreviewLayer, type PreviewImage } from "@/components/studio/ImagePreviewLayer";
+import { UploadZone } from "@/components/studio/UploadZone";
+import { ImagePreviewLayer } from "@/components/studio/ImagePreviewLayer";
 import { ToolAccessNotice } from "@/components/studio/ToolAccessNotice";
-import {
-  festivePoster,
-  refineFestivePoster,
-  IMAGE_EDIT_MODELS,
-  DEFAULT_IMAGE_EDIT_MODEL,
-  toModelOptions,
-  type ImageEditModelId,
-} from "@/lib/api";
+import { festivePoster, refineFestivePoster, IMAGE_EDIT_MODELS, DEFAULT_IMAGE_EDIT_MODEL } from "@/lib/api";
 import { CAMPAIGN_ASPECTS } from "@/lib/campaignOptions";
 import { EVENT_COPY, FESTIVE_COUNT_OPTIONS, FESTIVE_EVENT_OPTIONS, MAX_FESTIVE_PIECES } from "@/lib/festiveEvents";
 import { PosterTextCard, type PosterText } from "@/components/studio/PosterTextCard";
 import { makeThumbnail } from "@/lib/image";
-import { filesToUploadItems, uploadErrorMessage } from "@/lib/uploads";
+import { useUploadList } from "@/lib/uploads";
 import { useGenerationWorkspace, type RefineRequest } from "@/lib/useGenerationWorkspace";
 import { useAuth } from "@/lib/auth-context";
-import { useModelQuality } from "@/lib/useModelQuality";
+import { useModelPicker } from "@/lib/useModelPicker";
 import { can } from "@/lib/permissions";
 
 const PERMISSION = "tool.marketing_kit.run";
-const MODEL_OPTIONS = toModelOptions(IMAGE_EDIT_MODELS);
 
 const HINTS = ["Make it warmer and more golden", "Add more space for a greeting", "Fewer props, cleaner", "Richer, darker backdrop"];
 
@@ -59,8 +51,11 @@ function FestivePosterWorkspace() {
   /** A saved set of posters reopened from the rail or History, rather than a new run. */
   const { kit: openKit, loading: openingKit } = useReopenedCampaignKit();
 
-  const [jewelry, setJewelry] = useState<UploadItem[]>([]);
-  const [jewelryPreview, setJewelryPreview] = useState<PreviewImage | null>(null);
+  const photos = useUploadList({
+    max: MAX_FESTIVE_PIECES,
+    tooMany: `A poster holds up to ${MAX_FESTIVE_PIECES} pieces — the extra ones were left out.`,
+  });
+  const jewelry = photos.items;
   /** "" is no event picked: a plain poster of the collection. */
   const [event, setEvent] = useState<string>("");
   const [customEvent, setCustomEvent] = useState("");
@@ -75,8 +70,8 @@ function FestivePosterWorkspace() {
     font: "classic_serif",
     placement: "center",
   });
-  const [model, setModel] = useState<ImageEditModelId>(DEFAULT_IMAGE_EDIT_MODEL);
-  const [quality, setQuality] = useModelQuality(model);
+  const picker = useModelPicker(IMAGE_EDIT_MODELS, DEFAULT_IMAGE_EDIT_MODEL);
+  const { value: model, quality } = picker;
 
   const onRefine = useCallback((body: RefineRequest) => refineFestivePoster({ ...body, model, quality }), [model, quality]);
 
@@ -90,20 +85,7 @@ function FestivePosterWorkspace() {
     return <ToolAccessNotice tool="Marketing Kit" />;
   }
 
-  async function addJewelry(files: File[]) {
-    try {
-      const added = await filesToUploadItems(files);
-      setJewelry((current) => {
-        const next = [...current, ...added];
-        if (next.length > MAX_FESTIVE_PIECES) {
-          workspace.setError(`A poster holds up to ${MAX_FESTIVE_PIECES} pieces — the extra ones were left out.`);
-        }
-        return next.slice(0, MAX_FESTIVE_PIECES);
-      });
-    } catch (err) {
-      workspace.setError(uploadErrorMessage(err));
-    }
-  }
+  const addJewelry = (files: File[]) => photos.add(files, workspace.setError);
 
   const isCustom = event === "custom";
   // No chip picked is the backend's own "collection" look — the pieces, no occasion.
@@ -167,16 +149,11 @@ function FestivePosterWorkspace() {
     return (
       <GenerationResults
         workspace={workspace}
-        modelOptions={MODEL_OPTIONS}
-        modelValue={model}
-        onModelChange={setModel}
-        qualityValue={quality}
-        onQualityChange={setQuality}
+        picker={picker}
         hints={HINTS}
         busyLabel={`Styling ${count > 1 ? `${count} posters` : "your poster"}…`}
         resetLabel="New poster"
         downloadName="festive-poster.png"
-        modelLabel={IMAGE_EDIT_MODELS.find((entry) => entry.id === model)?.label}
       />
     );
   }
@@ -226,13 +203,7 @@ function FestivePosterWorkspace() {
                   — {jewelry.length}/{MAX_FESTIVE_PIECES}
                 </span>
               </h2>
-              <UploadZone
-                items={jewelry}
-                onAdd={addJewelry}
-                onRemove={(id) => setJewelry((current) => current.filter((item) => item.id !== id))}
-                onPreview={(item) => setJewelryPreview({ src: item.dataUrl, key: item.id })}
-                compact
-              />
+              <UploadZone items={jewelry} onAdd={addJewelry} onRemove={photos.remove} onPreview={photos.open} compact />
             </section>
 
             <AspectChips options={CAMPAIGN_ASPECTS} value={aspect} onChange={setAspect} />
@@ -244,7 +215,7 @@ function FestivePosterWorkspace() {
               placeholder="Optional — e.g. more gold tones, a marble surface"
               onPasteImage={(file) => addJewelry([file])}
               footerStart={<ImageCountSelector count={count} onChange={setCount} options={FESTIVE_COUNT_OPTIONS} />}
-              footerEnd={<InlineModelSelect models={IMAGE_EDIT_MODELS} value={model} onChange={setModel} showQuality quality={quality} onQualityChange={setQuality} />}
+              footerEnd={<InlineModelSelect {...picker} />}
             />
 
             <RunButton onClick={handleGenerate} disabled={!ready} icon={<CalendarHeart size={14} />}>
@@ -258,13 +229,7 @@ function FestivePosterWorkspace() {
         </div>
       </div>
 
-      <ImagePreviewLayer
-        preview={jewelryPreview}
-        onClose={() => setJewelryPreview(null)}
-        onSave={(marked, key) =>
-          setJewelry((current) => current.map((item) => (item.id === key ? { ...item, dataUrl: marked } : item)))
-        }
-      />
+      <ImagePreviewLayer {...photos.preview} />
     </div>
   );
 }

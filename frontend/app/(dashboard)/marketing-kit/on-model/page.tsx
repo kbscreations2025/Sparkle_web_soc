@@ -7,20 +7,13 @@ import { ImageCountSelector } from "@/components/studio/ImageCountSelector";
 import { InlineModelSelect } from "@/components/studio/InlineModelSelect";
 import { AspectChips } from "@/components/studio/AspectChips";
 import { Chip, OptionChips } from "@/components/studio/OptionChips";
-import { PromptCard } from "@/components/studio/PromptCard";
+import { PromptCard, StarterIdeas } from "@/components/studio/PromptCard";
 import { ErrorBanner, OpeningRun, RunButton } from "@/components/studio/ToolChrome";
-import { UploadZone, type UploadItem } from "@/components/studio/UploadZone";
-import { ImagePreviewLayer, type PreviewImage } from "@/components/studio/ImagePreviewLayer";
+import { UploadZone } from "@/components/studio/UploadZone";
+import { ImagePreviewLayer } from "@/components/studio/ImagePreviewLayer";
 import { ModelLibrary } from "@/components/studio/ModelLibrary";
 import { ToolAccessNotice } from "@/components/studio/ToolAccessNotice";
-import {
-  styledOnModel,
-  refineStyledOnModel,
-  IMAGE_EDIT_MODELS,
-  DEFAULT_IMAGE_EDIT_MODEL,
-  toModelOptions,
-  type ImageEditModelId,
-} from "@/lib/api";
+import { styledOnModel, refineStyledOnModel, IMAGE_EDIT_MODELS, DEFAULT_IMAGE_EDIT_MODEL } from "@/lib/api";
 import { CAMPAIGN_ASPECTS } from "@/lib/campaignOptions";
 import {
   ARRANGEMENTS,
@@ -34,19 +27,16 @@ import {
 } from "@/lib/onModel";
 import { makeThumbnail } from "@/lib/image";
 import { useKitOpensInChat } from "@/lib/useKitOpensInChat";
-import { filesToUploadItems, uploadErrorMessage } from "@/lib/uploads";
+import { useUploadList } from "@/lib/uploads";
 import { useGenerationWorkspace, type RefineRequest } from "@/lib/useGenerationWorkspace";
 import { useAuth } from "@/lib/auth-context";
-import { useModelQuality } from "@/lib/useModelQuality";
+import { useModelPicker } from "@/lib/useModelPicker";
 import { modelRequestFields, useModelLibrary } from "@/lib/useModelLibrary";
 import { can } from "@/lib/permissions";
 
 const PERMISSION = "tool.marketing_kit.run";
-const MODEL_OPTIONS = toModelOptions(IMAGE_EDIT_MODELS);
 
 const HINTS = ["Warmer, more golden light", "Move the camera closer to the jewellery", "Change her outfit to a black silk top", "More candid, less posed"];
-
-type Piece = UploadItem & { type: PieceType };
 
 /** Who wears the pieces: a model created in the shot, or one picked from the library. */
 const WHO_OPTIONS = [
@@ -75,15 +65,21 @@ function StyledOnModelWorkspace() {
   const { user } = useAuth();
   const kitLink = useKitOpensInChat("/marketing-kit/on-model");
 
-  const [pieces, setPieces] = useState<Piece[]>([]);
-  const [piecePreview, setPiecePreview] = useState<PreviewImage | null>(null);
+  const photos = useUploadList({
+    max: MAX_ON_MODEL_PIECES,
+    tooMany: `Up to ${MAX_ON_MODEL_PIECES} pieces in one look — the extra ones were left out.`,
+  });
+  const pieces = photos.items;
+  /** What each piece was said to be, by its id. One nobody has said anything about is "auto". */
+  const [types, setTypes] = useState<Record<string, PieceType>>({});
+  const typeOf = (id: string) => types[id] ?? "auto";
   const [arrangement, setArrangement] = useState<string>("auto");
   const [tone, setTone] = useState<string>("natural");
   const [description, setDescription] = useState("");
   const [aspect, setAspect] = useState<string>("portrait");
   const [count, setCount] = useState(4);
-  const [model, setModel] = useState<ImageEditModelId>(DEFAULT_IMAGE_EDIT_MODEL);
-  const [quality, setQuality] = useModelQuality(model);
+  const picker = useModelPicker(IMAGE_EDIT_MODELS, DEFAULT_IMAGE_EDIT_MODEL);
+  const { value: model, quality } = picker;
   const [who, setWho] = useState<string>("ai");
   // The same library Lifestyle and Campaign Kit pick from.
   const library = useModelLibrary();
@@ -101,24 +97,7 @@ function StyledOnModelWorkspace() {
     return <ToolAccessNotice tool="Marketing Kit" />;
   }
 
-  async function addPieces(files: File[]) {
-    try {
-      const added = (await filesToUploadItems(files)).map((item) => ({ ...item, type: "auto" as PieceType }));
-      setPieces((current) => {
-        const next = [...current, ...added];
-        if (next.length > MAX_ON_MODEL_PIECES) {
-          workspace.setError(`Up to ${MAX_ON_MODEL_PIECES} pieces in one look — the extra ones were left out.`);
-        }
-        return next.slice(0, MAX_ON_MODEL_PIECES);
-      });
-    } catch (err) {
-      workspace.setError(uploadErrorMessage(err));
-    }
-  }
-
-  function setPieceType(id: string, type: PieceType) {
-    setPieces((current) => current.map((piece) => (piece.id === id ? { ...piece, type } : piece)));
-  }
+  const addPieces = (files: File[]) => photos.add(files, workspace.setError);
 
   const brief = description.trim();
   // A picked model has to be settled first — chosen, and saved if just uploaded.
@@ -134,7 +113,7 @@ function StyledOnModelWorkspace() {
       () =>
         styledOnModel({
           jewelryImages: pieces.map((piece) => piece.dataUrl),
-          types: pieces.map((piece) => piece.type),
+          types: pieces.map((piece) => typeOf(piece.id)),
           arrangement,
           tone,
           description: brief,
@@ -162,16 +141,11 @@ function StyledOnModelWorkspace() {
     return (
       <GenerationResults
         workspace={workspace}
-        modelOptions={MODEL_OPTIONS}
-        modelValue={model}
-        onModelChange={setModel}
-        qualityValue={quality}
-        onQualityChange={setQuality}
+        picker={picker}
         hints={HINTS}
         busyLabel={`Styling ${count > 1 ? `${count} looks` : "your look"}…`}
         resetLabel="New look"
         downloadName="styled-on-model.png"
-        modelLabel={IMAGE_EDIT_MODELS.find((entry) => entry.id === model)?.label}
       />
     );
   }
@@ -237,14 +211,14 @@ function StyledOnModelWorkspace() {
                   {pieces.map((piece) => (
                     <li key={piece.id} className="space-y-1">
                       <div className="relative rounded-lg border border-white/[0.10] bg-white p-1">
-                        <button type="button" onClick={() => setPiecePreview({ src: piece.dataUrl, key: piece.id })} className="block w-full">
+                        <button type="button" onClick={() => photos.open(piece)} className="block w-full">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img src={piece.dataUrl} alt={piece.name} className="aspect-square w-full object-contain" />
                         </button>
                         <button
                           type="button"
                           aria-label="Remove piece"
-                          onClick={() => setPieces((current) => current.filter((entry) => entry.id !== piece.id))}
+                          onClick={() => photos.remove(piece.id)}
                           className="absolute right-1 top-1 rounded-full bg-black/50 p-0.5 text-white/70 hover:text-white"
                         >
                           <X size={11} />
@@ -252,8 +226,8 @@ function StyledOnModelWorkspace() {
                       </div>
                       <select
                         aria-label="What this piece is"
-                        value={piece.type}
-                        onChange={(e) => setPieceType(piece.id, e.target.value as PieceType)}
+                        value={typeOf(piece.id)}
+                        onChange={(e) => setTypes((current) => ({ ...current, [piece.id]: e.target.value as PieceType }))}
                         className="w-full rounded-md border border-white/[0.10] bg-white/[0.03] px-1.5 py-1 text-[10.5px] text-cream focus:border-gold/40 focus:outline-none"
                       >
                         {PIECE_TYPES.map((type) => (
@@ -282,22 +256,9 @@ function StyledOnModelWorkspace() {
                 placeholder="e.g. South Asian model with long dark hair, black silk top, a Paris balcony at dusk — leave empty for our styling"
                 onPasteImage={(file) => addPieces([file])}
                 footerStart={<ImageCountSelector count={count} onChange={setCount} options={ON_MODEL_COUNT_OPTIONS} />}
-                footerEnd={<InlineModelSelect models={IMAGE_EDIT_MODELS} value={model} onChange={setModel} showQuality quality={quality} onQualityChange={setQuality} />}
+                footerEnd={<InlineModelSelect {...picker} />}
               />
-              {!brief && (
-                <div className="flex flex-wrap gap-1.5">
-                  {ON_MODEL_BRIEF_IDEAS.map((idea) => (
-                    <button
-                      key={idea}
-                      type="button"
-                      onClick={() => setDescription(idea)}
-                      className="rounded-full border border-white/[0.10] px-2.5 py-1 text-[10.5px] text-faint transition-colors hover:border-gold/30 hover:text-cream"
-                    >
-                      {idea}
-                    </button>
-                  ))}
-                </div>
-              )}
+              {!brief && <StarterIdeas ideas={ON_MODEL_BRIEF_IDEAS} onPick={setDescription} />}
             </div>
 
             <RunButton onClick={handleGenerate} disabled={!ready} icon={<Sparkles size={14} />}>
@@ -313,11 +274,7 @@ function StyledOnModelWorkspace() {
         </div>
       </div>
 
-      <ImagePreviewLayer
-        preview={piecePreview}
-        onClose={() => setPiecePreview(null)}
-        onSave={(marked, key) => setPieces((current) => current.map((item) => (item.id === key ? { ...item, dataUrl: marked } : item)))}
-      />
+      <ImagePreviewLayer {...photos.preview} />
     </div>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { Film, Gem, ImagePlus, RefreshCw } from "lucide-react";
 import { hideUntilLoaded, reveal } from "@/lib/fadeIn";
 import { aspectRatio, naturalRatio, responsiveSources, thumbOf, withAlpha } from "@/lib/lookbook/media";
@@ -33,9 +33,7 @@ type MediaViewProps = {
   /** Aspect used when the picture's own shape is unknown or there is no picture. */
   fallbackRatio?: number;
   label?: string;
-  className?: string;
   style?: CSSProperties;
-  children?: ReactNode;
 };
 
 /**
@@ -60,9 +58,7 @@ export function MediaView({
   parallax,
   fallbackRatio = 4 / 5,
   label,
-  className,
   style,
-  children,
 }: MediaViewProps) {
   const { mode } = useRender();
   const editable = useEditable();
@@ -77,7 +73,6 @@ export function MediaView({
         ratio={aspectRatio(aspect) ?? fallbackRatio}
         radius={radius}
         label={label}
-        className={className}
         style={style}
       />
     );
@@ -108,8 +103,7 @@ export function MediaView({
       className={cn(
         "lb-media group/media relative overflow-hidden",
         layout === "cover" && "absolute inset-0",
-        zoomable && "cursor-zoom-in",
-        className
+        zoomable && "cursor-zoom-in"
       )}
       style={frameStyle}
       onClick={zoomable ? onZoom : undefined}
@@ -134,7 +128,6 @@ export function MediaView({
       ) : (
         content
       )}
-      {children}
       {editable && <ReplaceButton slot={slot} kind={media.kind} />}
     </div>
   );
@@ -252,7 +245,6 @@ function Placeholder({
   ratio,
   radius,
   label,
-  className,
   style,
 }: {
   slot: MediaSlot;
@@ -261,7 +253,6 @@ function Placeholder({
   ratio: number;
   radius?: number;
   label?: string;
-  className?: string;
   style?: CSSProperties;
 }) {
   const { theme, editor, mode } = useRender();
@@ -282,8 +273,7 @@ function Placeholder({
   );
   const shared = cn(
     "lb-media flex flex-col items-center justify-center overflow-hidden",
-    layout === "cover" ? "absolute inset-0" : "relative w-full",
-    className
+    layout === "cover" ? "absolute inset-0" : "relative w-full"
   );
   const frame: CSSProperties = {
     background,

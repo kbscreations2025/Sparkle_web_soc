@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { useState, useSyncExternalStore, type FocusEvent, type ReactNode } from "react";
 import { motion } from "framer-motion";
 import { ArrowRight, Eye, EyeOff, Loader2 } from "lucide-react";
 
@@ -140,6 +140,18 @@ export function AuthShell({ eyebrow, children }: AuthShellProps) {
   );
 }
 
+/** A sign-in field's edge and fill, gold while the cursor is in it. Spread on the input; its text colour is its own. */
+export const fieldGlow = {
+  onFocus: (e: FocusEvent<HTMLInputElement>) => {
+    e.currentTarget.style.border = "1px solid rgba(196,168,106,0.40)";
+    e.currentTarget.style.background = "rgba(255,255,255,0.09)";
+  },
+  onBlur: (e: FocusEvent<HTMLInputElement>) => {
+    e.currentTarget.style.border = "1px solid rgba(255,255,255,0.09)";
+    e.currentTarget.style.background = "rgba(255,255,255,0.06)";
+  },
+};
+
 export function AuthError({ children }: { children: ReactNode }) {
   return (
     <p
@@ -202,14 +214,7 @@ export function AuthField({
         // than that on focus, which pans the layout off to the side.
         className={`w-full rounded-xl px-4 py-2.5 text-base outline-none transition-all duration-200 sm:text-sm ${isPassword ? "pr-11" : ""}`}
         style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.09)", color: "rgba(255,255,255,0.9)" }}
-        onFocus={(e) => {
-          e.currentTarget.style.border = "1px solid rgba(196,168,106,0.40)";
-          e.currentTarget.style.background = "rgba(255,255,255,0.09)";
-        }}
-        onBlur={(e) => {
-          e.currentTarget.style.border = "1px solid rgba(255,255,255,0.09)";
-          e.currentTarget.style.background = "rgba(255,255,255,0.06)";
-        }}
+        {...fieldGlow}
       />
       {isPassword && (
         <button

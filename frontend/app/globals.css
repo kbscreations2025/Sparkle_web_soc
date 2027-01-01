@@ -12,7 +12,6 @@
   --color-surface:        #0D0D11;
   --color-surface-raised: #131318;
   --color-surface-float:  #1A1A20;
-  --color-surface-hover:  #202028;
 
   /* ---------- Gold ---------- */
   --color-gold:        #C4A86A;
@@ -45,17 +44,6 @@
   background: rgba(19, 19, 24, 0.85);
   -webkit-backdrop-filter: blur(24px) saturate(160%);
   backdrop-filter: blur(24px) saturate(160%);
-}
-
-/* ---- Glow utilities ---- */
-.glow-gold {
-  box-shadow: 0 0 0 1px rgba(196, 168, 106, 0.18),
-              0 8px 32px rgba(196, 168, 106, 0.07);
-}
-
-.glow-gold-strong {
-  box-shadow: 0 0 0 1px rgba(196, 168, 106, 0.28),
-              0 12px 48px rgba(196, 168, 106, 0.14);
 }
 
 /* ---- Hide all scrollbars globally (scroll still works) ---- */
@@ -187,7 +175,6 @@ button, a { transition-property: color, background-color, border-color, opacity,
   --color-surface:        #FBF8F3;
   --color-surface-raised: #FFFFFF;
   --color-surface-float:  #EDE6D8;
-  --color-surface-hover:  #E4DBCC;
 
   /* ── Gold (slightly richer on light) ── */
   --color-gold:        #A07828;
@@ -211,15 +198,6 @@ button, a { transition-property: color, background-color, border-color, opacity,
   background: rgba(255, 252, 247, 0.93);
   -webkit-backdrop-filter: blur(24px) saturate(160%);
   backdrop-filter: blur(24px) saturate(160%);
-}
-
-[data-theme="light"] .glow-gold {
-  box-shadow: 0 0 0 1px rgba(160, 120, 40, 0.20),
-              0 4px 20px rgba(160, 120, 40, 0.10);
-}
-[data-theme="light"] .glow-gold-strong {
-  box-shadow: 0 0 0 1px rgba(160, 120, 40, 0.32),
-              0 8px 36px rgba(160, 120, 40, 0.16);
 }
 
 [data-theme="light"] ::-webkit-scrollbar-thumb {

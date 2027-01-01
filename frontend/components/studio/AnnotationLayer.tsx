@@ -11,7 +11,8 @@ import type { AttachmentsController } from "@/lib/useAttachments";
  *
  * Annotating a *reference* replaces the preview it was opened from, so it stays
  * full-screen rather than jumping to the stage — the stage's own overlay is
- * rendered by the page, since only the page knows where its stage is.
+ * `StageAnnotation`, rendered by the page, since only the page knows where its
+ * stage is.
  */
 export function AnnotationLayer({
   attachments,
@@ -48,4 +49,10 @@ export function AnnotationLayer({
       />
     </>
   );
+}
+
+/** The drawing tools over the stage itself, for marking up the result it shows. Renders nothing until then. */
+export function StageAnnotation({ attachments: { annotating, setAnnotating, saveAnnotation } }: { attachments: AttachmentsController }) {
+  if (annotating?.target !== "stage") return null;
+  return <AnnotationOverlay src={annotating.src} onAttach={saveAnnotation} onClose={() => setAnnotating(null)} />;
 }

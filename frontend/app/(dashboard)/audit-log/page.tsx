@@ -15,7 +15,7 @@ import {
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { can } from "@/lib/permissions";
-import { useDismissable } from "@/lib/useEscapeKey";
+import { useDropdown } from "@/lib/useEscapeKey";
 import { COMPACT_CELL, HEAD_ROW } from "@/components/admin/table";
 import { ScrollEnds } from "@/components/admin/ScrollEnds";
 import { ErrorBanner } from "@/components/admin/ErrorBanner";
@@ -1303,15 +1303,6 @@ function DateRangeFilter({
       )}
     </div>
   );
-}
-
-/** A filter dropdown's open state, closed again by Escape or a click outside `rootRef`. */
-function useDropdown() {
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const close = useCallback(() => setOpen(false), []);
-  useDismissable(rootRef, open, close);
-  return { open, toggleOpen: () => setOpen((current) => !current), rootRef };
 }
 
 /** A filter icon, opening a panel of the fields it stands for. */

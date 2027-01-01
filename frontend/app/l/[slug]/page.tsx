@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { notFound, redirect } from "next/navigation";
 import { normalizeDesign } from "@/lib/lookbook/defaults";
 import { safeColor } from "@/lib/lookbook/media";
+import { PRELOADER_ID, seenKey } from "@/lib/lookbook/preloader";
 import { PublicLookbook } from "./PublicLookbook";
 import { PageUnavailable } from "./PageUnavailable";
 import { PinGate } from "./PinGate";
@@ -30,7 +31,20 @@ export default async function PublicLookbookPage({ params }: Props) {
   if (result.kind === "locked") return <PinGate slug={slug} />;
 
   const design = normalizeDesign(result.lookbook.design);
-  return <PublicLookbook design={design} slug={result.lookbook.slug} />;
+  const { preloader } = design.theme;
+  return (
+    <>
+      {/* Someone who has been before never sees the opening, not even for a frame: this runs before the browser has read that far. */}
+      {preloader.enabled && preloader.onceOnly && (
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{if(localStorage.getItem(${JSON.stringify(seenKey(result.lookbook.slug))}))document.head.appendChild(document.createElement("style")).textContent="#${PRELOADER_ID}{display:none}"}catch(e){}`,
+          }}
+        />
+      )}
+      <PublicLookbook design={design} slug={result.lookbook.slug} />
+    </>
+  );
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {

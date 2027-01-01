@@ -1,11 +1,11 @@
 "use client";
 
-import { useMemo, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { memo, useDeferredValue, useMemo, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { useReducedMotion } from "framer-motion";
 import { resolveTheme } from "@/lib/lookbook/theme";
 import type { LookbookCard, LookbookDesign } from "@/lib/lookbook/types";
 import { cn } from "@/lib/utils";
-import { RenderContext, useRender, type EditorBridge, type RenderContextValue, type RenderMode } from "./context";
+import { OutlineContext, RenderContext, SelectedContext, useRender, type EditorBridge, type OutlineEntry, type RenderContextValue, type RenderMode } from "./context";
 import { BeforeAfterCard } from "./cards/BeforeAfterCard";
 import { ContactCard, FloatingContact } from "./cards/ContactCard";
 import { GalleryCard } from "./cards/GalleryCard";
@@ -27,6 +27,7 @@ type RendererProps = {
   design: LookbookDesign;
   mode: RenderMode;
   editor?: EditorBridge | null;
+  selectedId?: string | null;
   /** The scrolling element when it isn't the window: the builder's preview pane. */
   scrollRoot?: RefObject<HTMLElement | null> | null;
   /** Height of "one screen" in px, for a preview frame. Omitted, it's the real screen (100svh). */
@@ -45,14 +46,22 @@ type RendererProps = {
  * browser's. The builder's phone preview gets the phone layout while sitting
  * in a desktop browser.
  */
-export function LookbookRenderer({ design, mode, editor = null, scrollRoot = null, screenHeight = null, footer, className }: RendererProps) {
-  const theme = useMemo(() => resolveTheme(design.theme), [design.theme]);
+export function LookbookRenderer({ design, mode, editor = null, selectedId = null, scrollRoot = null, screenHeight = null, footer, className }: RendererProps) {
+  // Deferred, so a colour or a slider being dragged moves at once and the page's cards, all of them
+  // drawn again for it, follow as fast as they can. The opening isn't part of the cards' look.
+  const { preloader: _opening, ...look } = useDeferredValue(design.theme);
+  void _opening;
+  const lookKey = JSON.stringify(look);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- by what it says, not by which object says it
+  const theme = useMemo(() => resolveTheme(design.theme), [lookKey]);
   const reduceMotion = useReducedMotion() ?? false;
   const [zoom, setZoom] = useState<{ items: ZoomItem[]; index: number } | null>(null);
 
   // Hidden cards stay visible (dimmed) in the editor and nowhere else.
   const cards = useMemo(() => (mode === "edit" ? design.cards : design.cards.filter((card) => !card.hidden)), [design.cards, mode]);
 
+  const outlineKey = JSON.stringify(cards.map(({ id, type, hidden }) => ({ id, type, hidden })));
+  const outline = useMemo<OutlineEntry[]>(() => JSON.parse(outlineKey), [outlineKey]);
   const firstCardId = cards[0]?.id ?? null;
   const value = useMemo<RenderContextValue>(
     () => ({
@@ -66,9 +75,8 @@ export function LookbookRenderer({ design, mode, editor = null, scrollRoot = nul
         if (mode === "public" || mode === "preview") setZoom({ items, index });
       },
       scrollToCard: (id) => scrollToCard(id, scrollRoot, reduceMotion),
-      cards,
     }),
-    [mode, theme, editor, scrollRoot, reduceMotion, firstCardId, cards]
+    [mode, theme, editor, scrollRoot, reduceMotion, firstCardId]
   );
 
   const { colors } = theme;
@@ -109,6 +117,8 @@ export function LookbookRenderer({ design, mode, editor = null, scrollRoot = nul
 
   return (
     <RenderContext.Provider value={value}>
+      <OutlineContext.Provider value={outline}>
+      <SelectedContext.Provider value={selectedId}>
       <style href="sparkle-lookbook" precedence="default">
         {LOOKBOOK_CSS}
       </style>
@@ -123,6 +133,8 @@ export function LookbookRenderer({ design, mode, editor = null, scrollRoot = nul
         <FloatingContact cards={cards} />
       </div>
       {zoom && <ZoomLightbox items={zoom.items} index={zoom.index} onClose={() => setZoom(null)} />}
+      </SelectedContext.Provider>
+      </OutlineContext.Provider>
     </RenderContext.Provider>
   );
 }
@@ -147,7 +159,8 @@ function scrollToCard(id: string, scrollRoot: RefObject<HTMLElement | null> | nu
   }
 }
 
-function CardView({ card }: { card: LookbookCard }) {
+/** Drawn again only when this card itself changes. */
+const CardView = memo(function CardView({ card }: { card: LookbookCard }) {
   switch (card.type) {
     case "hero":
       return <HeroCard card={card} />;
@@ -184,7 +197,7 @@ function CardView({ card }: { card: LookbookCard }) {
     default:
       return null;
   }
-}
+});
 
 /** The brand's logo or name at the top of the page, over the hero picture when the page opens with one. */
 function BrandHeader({ overlay }: { overlay: boolean }) {

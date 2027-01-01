@@ -1,4 +1,5 @@
-import type { MarketingKitKind, MarketingKitSummary } from "./api";
+import type { MarketingKitKind, MarketingKitSummary, QueuedJob } from "./api";
+import { conversationHref } from "./nav";
 
 /**
  * How a saved kit is named and where it reopens.
@@ -46,6 +47,46 @@ export const KIT_SHORT_LABEL: Record<MarketingKitKind, string> = {
 /** The link that reopens one kit. */
 export function kitHref(kit: Pick<MarketingKitSummary, "id" | "kind">) {
   return `${KIT_SURFACE[kit.kind]}?kitId=${kit.id}`;
+}
+
+/** A Marketing Kit job's type → the kind of kit it makes. */
+const KIT_KIND_BY_JOB_TYPE: Record<string, MarketingKitKind> = {
+  "marketingKit.brandStory": "brand_story",
+  "marketingKit.affinity": "affinity",
+  "marketingKit.campaign": "campaign",
+  "marketingKit.collectionStory": "collection_story",
+  "marketingKit.festive": "festive",
+  "marketingKit.charms": "charms",
+  "marketingKit.onModel": "on_model",
+  "marketingKit.presentation": "presentation",
+  "marketingKit.presentationEdit": "presentation",
+  "marketingKit.presentationRedesign": "presentation",
+};
+
+/**
+ * Image kits that reopen in their page's chat — where a shot is retouched by
+ * typing — rather than in a kit view. Their pages have no kit view at all.
+ */
+const OPENS_IN_CHAT = new Set<MarketingKitKind>(["charms", "on_model"]);
+
+/**
+ * Where a run in the queue opens: its own results.
+ *
+ * Marketing Kit is several pages under one tool, and most reopen a result by
+ * its saved kit (`?kitId=`), not by conversation — a conversation link lands on
+ * the kit picker, which shows nothing of the run. Until the kit exists (still
+ * running, or it failed) it falls back to the conversation link.
+ *
+ * Charm Shots and Styled on Model always take the conversation link, to
+ * their own page's chat. Their jobs carry their page as `mode`; one queued
+ * before that was added falls back to its kind, which names the same page.
+ */
+export function jobHref(job: QueuedJob) {
+  const kind = KIT_KIND_BY_JOB_TYPE[job.type];
+  const inChat = Boolean(kind && OPENS_IN_CHAT.has(kind));
+  if (kind && job.result?.kitId && !inChat) return kitHref({ id: job.result.kitId, kind });
+  const mode = job.request?.mode ?? (inChat ? kind : undefined);
+  return conversationHref(job.tool, job.result?.conversationId || job.request?.conversationId, job.request?.modelLabel, mode);
 }
 
 /**

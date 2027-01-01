@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, ChevronDown } from "lucide-react";
-import { useDismissable } from "@/lib/useEscapeKey";
+import { useDropdown } from "@/lib/useEscapeKey";
 import { cn } from "@/lib/utils";
 
 export type InlineOption<T extends string> = {
@@ -62,13 +62,9 @@ export function InlineDropdown<T extends string>({
   /** One line, no visible caption — `label` stays as the accessible name. For tight spots like a chip. */
   compact?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const { open, toggleOpen, close, rootRef } = useDropdown();
   /** The hovered option's hint, drawn beside the cursor. */
   const [tip, setTip] = useState<{ text: string; x: number; y: number } | null>(null);
-  const rootRef = useRef<HTMLDivElement>(null);
-
-  const close = useCallback(() => setOpen(false), []);
-  useDismissable(rootRef, open, close);
 
   const selected = options.find((option) => option.value === value);
   // The panel opens upward, so the list runs bottom-up: the first option sits
@@ -91,7 +87,7 @@ export function InlineDropdown<T extends string>({
     <div ref={rootRef} className="relative shrink-0">
       <button
         type="button"
-        onClick={() => setOpen((wasOpen) => !wasOpen)}
+        onClick={toggleOpen}
         disabled={disabled}
         aria-haspopup="listbox"
         aria-expanded={open}

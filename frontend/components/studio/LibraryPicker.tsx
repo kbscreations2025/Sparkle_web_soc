@@ -12,6 +12,7 @@ import { can } from "@/lib/permissions";
 import { useEscapeKey } from "@/lib/useEscapeKey";
 import { useThumbnail } from "@/lib/thumbnail";
 import { PasteImages } from "@/components/studio/PasteImages";
+import { CheckRow } from "@/components/ui/CheckRow";
 import { cn, dimWhile } from "@/lib/utils";
 
 const PAGE_SIZE = 48;
@@ -846,16 +847,10 @@ function ToolSelect({
       <div className="thin-scrollbar max-h-64 overflow-y-auto py-1">
         {tools.length === 0 && <p className="px-3 py-1.5 text-[11px] text-faint">Nothing yet</p>}
         {tools.map((tool) => (
-          <label key={tool} className="flex cursor-pointer items-center gap-2 px-3 py-1.5 text-xs text-cream hover:bg-white/[0.05]">
-            <input
-              type="checkbox"
-              checked={selected.includes(tool)}
-              onChange={() => toggle(tool)}
-              style={{ accentColor: "var(--color-gold)" }}
-            />
+          <CheckRow key={tool} checked={selected.includes(tool)} onToggle={() => toggle(tool)}>
             <ToolDot tool={tool} />
             <span className="truncate">{TOOL_LABELS[tool] ?? tool}</span>
-          </label>
+          </CheckRow>
         ))}
       </div>
     </ChecklistDropdown>
@@ -1033,31 +1028,16 @@ function PersonSelect({
       </div>
       <div className="thin-scrollbar max-h-64 overflow-y-auto py-1">
         {showSelf && (
-          <label className="flex cursor-pointer items-center gap-2 border-b border-white/5 px-3 py-1.5 text-xs font-medium text-cream hover:bg-white/[0.05]">
-            <input
-              type="checkbox"
-              checked={selected.includes("me")}
-              onChange={() => toggle("me")}
-              style={{ accentColor: "var(--color-gold)" }}
-            />
+          <CheckRow pinned checked={selected.includes("me")} onToggle={() => toggle("me")}>
             <span className="truncate">Myself</span>
             {selfName && <span className="truncate text-[10px] font-normal text-faint">{selfName}</span>}
-          </label>
+          </CheckRow>
         )}
         {listed.length === 0 && !showSelf && <p className="px-3 py-1.5 text-[11px] text-faint">No matches</p>}
         {listed.map((member) => (
-          <label
-            key={member.id}
-            className="flex cursor-pointer items-center gap-2 px-3 py-1.5 text-xs text-cream hover:bg-white/[0.05]"
-          >
-            <input
-              type="checkbox"
-              checked={selected.includes(member.id)}
-              onChange={() => toggle(member.id)}
-              style={{ accentColor: "var(--color-gold)" }}
-            />
+          <CheckRow key={member.id} checked={selected.includes(member.id)} onToggle={() => toggle(member.id)}>
             <span className="truncate">{member.name}</span>
-          </label>
+          </CheckRow>
         ))}
       </div>
     </ChecklistDropdown>

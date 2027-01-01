@@ -6,6 +6,7 @@ const {
   ASSET_TYPES,
   ASSET_STATUSES,
 } = require("../generations");
+const ownerFields = require("./ownerFields");
 
 /**
  * One image, in or out. The bytes live in S3 — this row is the pointer plus
@@ -17,9 +18,7 @@ const {
  */
 const assetSchema = new mongoose.Schema(
   {
-    tenantId: { type: mongoose.Schema.Types.ObjectId, ref: "Tenant", required: true },
-    userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
-    userName: { type: String, required: true, trim: true, maxlength: 200 },
+    ...ownerFields,
 
     conversationId: { type: mongoose.Schema.Types.ObjectId, ref: "Conversation", required: true },
     generationId: { type: mongoose.Schema.Types.ObjectId, ref: "Generation", required: true },

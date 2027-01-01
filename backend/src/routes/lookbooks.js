@@ -71,7 +71,6 @@ router.get(
   "/:id/analytics",
   run(async (req, res) => {
     const summary = await analytics.summarize({ dbUser: req.dbUser, id: req.params.id, days: Number(req.query.days), timeZone: req.query.tz });
-    if (!summary) return res.status(404).json({ status: "error", code: "not_found", message: "That lookbook could not be found" });
     res.json({ status: "success", analytics: summary });
   })
 );
@@ -89,7 +88,6 @@ router.get(
   "/:id/analytics/visitors/:visitorId",
   run(async (req, res) => {
     const events = await analytics.visitorTimeline({ dbUser: req.dbUser, id: req.params.id, visitorId: req.params.visitorId });
-    if (!events) return res.status(404).json({ status: "error", code: "not_found", message: "That lookbook could not be found" });
     res.json({ status: "success", events });
   })
 );

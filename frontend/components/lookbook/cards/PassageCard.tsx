@@ -1,14 +1,15 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { ChevronLeft, ChevronRight, ImagePlus, Pause, Play } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import { responsiveSources, safeColor, thumbOf, withAlpha } from "@/lib/lookbook/media";
 import { rand, seedOf, smoothstep } from "@/lib/lookbook/random";
 import type { DriftAmount, Media, PassageCard as PassageCardType } from "@/lib/lookbook/types";
 import { cn } from "@/lib/utils";
-import { useEditable, useRender } from "../context";
+import { useEditable, useIsSelected, useRender } from "../context";
+import { frameGap, isHandheld } from "../motion";
 import { Txt } from "../EditableText";
-import { CardFrame, Eyebrow, Title, cardRadius, justifyFor } from "../parts";
+import { AddPhotosButton, CHROME, CardFrame, CardHeading, WORLD_HEIGHTS, cardRadius, onControl, pad2, pointOf, usePickPhoto } from "../parts";
 
 /**
  * The passage is a grid: rings of cells along its length, one cell deep each. Photos hang in the first
@@ -45,8 +46,6 @@ const YAW_MAX = 17;
 const PITCH_MAX = 9;
 /** Of the places that hold something, the share hung with a panel of colour instead of a photo. */
 const TILE_SHARE = 0.16;
-/** The passage's height, as a share of one screen, and the least it may be. Never the whole screen, so the page scrolls past. */
-const HEIGHTS = { s: { share: 0.55, min: "20rem" }, m: { share: 0.72, min: "24rem" }, l: { share: 0.86, min: "28rem" } } as const;
 /** How long a photo takes to lift off the wall to the front, and to go back, in ms. */
 const FLY_MS = 450;
 /** The flat, sharp copy of a lifted photo fades in over (and out from) its 3D self this fast, in ms. */
@@ -68,6 +67,9 @@ const EASE_OUT = "cubic-bezier(0.22, 0.8, 0.24, 1)";
 /** Behind each photo: a white print with a hairline edge, so a product shot on white still reads as a photo hung on the wall. */
 const PRINT = "#ffffff";
 const PRINT_EDGE_OUTER = "0 0 0 1px rgba(17, 17, 17, 0.08)";
+/** The haze where the passage runs away to: a soft wash of the page's colour, in place of a fade on every photo. */
+const HAZE =
+  "radial-gradient(closest-side, var(--lb-bg) 0%, color-mix(in srgb, var(--lb-bg) 78%, transparent) 28%, color-mix(in srgb, var(--lb-bg) 30%, transparent) 62%, transparent 100%)";
 
 type Photo = { id: string; media: Media; caption: string };
 type LiftPhase = "flying" | "open" | "closing";
@@ -126,8 +128,8 @@ function geometryOf(width: number, height: number): Geometry {
   // A ring is one cell deep: square cells, which the wide view then foreshortens and stretches.
   const depth = cellAcross;
   const radius = Math.min(width, height) / 2;
-  // A phone has less to paint with: fewer rings of cells and a shorter run of lines, and fewer cells filled (layoutOf).
-  const narrow = width < 560;
+  // A phone or a tablet has less to paint with: fewer rings of cells and a shorter run of lines, and fewer cells filled (layoutOf).
+  const narrow = width < 560 || isHandheld();
   const segments = narrow ? TILE_SEGMENTS_NARROW : TILE_SEGMENTS;
   const lineSegments = narrow ? LINE_SEGMENTS_NARROW : LINE_SEGMENTS;
   return {
@@ -243,15 +245,9 @@ function frontOf(spec: Spec, g: Geometry, ratio: number) {
 const shapeOf = (media: { width?: number | null; height?: number | null }, fallback: number) =>
   media.width && media.height ? media.width / media.height : fallback;
 
-const pad2 = (value: number) => String(value).padStart(2, "0");
 
 /** "r, g, b" of a colour, for strokes whose opacity changes with depth. */
 const rgbOf = (hex: string) => withAlpha(hex, 1).replace(/^rgba\((.*), 1\)$/, "$1");
-
-/** A click on a button or on words being edited belongs to them, not to the passage. */
-function onControl(target: EventTarget | null) {
-  return target instanceof Element && Boolean(target.closest("button, a, input, textarea, [contenteditable='true']"));
-}
 
 type Live = {
   geometry: Geometry | null;
@@ -306,8 +302,9 @@ type Api = {
  * name and its place ("07 / 08") under it, and the arrows step through the rest.
  */
 export function PassageCard({ card }: { card: PassageCardType }) {
-  const { mode, theme, reduceMotion, scrollRoot, editor } = useRender();
+  const { mode, theme, reduceMotion, scrollRoot } = useRender();
   const editable = useEditable();
+  const pickPhoto = usePickPhoto(card.id);
   const photos = useMemo<Photo[]>(
     () => card.items.flatMap((item) => (item.media ? [{ id: item.id, media: item.media, caption: item.caption }] : [])),
     [card.items]
@@ -328,7 +325,7 @@ export function PassageCard({ card }: { card: PassageCardType }) {
   const timers = useRef<number[]>([]);
 
   const interactive = mode !== "thumbnail";
-  const selected = editor?.selectedId === card.id;
+  const selected = useIsSelected(card.id);
   const tube = card.style.variant === "tube";
   const glideSpeed = WALK[card.speed] ?? WALK.slow;
   const gliding = interactive && !reduceMotion && glideSpeed > 0;
@@ -396,6 +393,7 @@ export function PassageCard({ card }: { card: PassageCardType }) {
     const host = world.parentElement as HTMLElement;
     const ctx = canvas.getContext("2d");
     const motion = travel.current;
+    const gapMs = frameGap();
     let frame = 0;
     let last = 0;
     let visible = true;
@@ -440,15 +438,31 @@ export function PassageCard({ card }: { card: PassageCardType }) {
       };
       /** The nearest a line is drawn to the eye (px in front of it): nearer than this the picture is meaningless. */
       const CLOSE = 40;
-      // A frame round the passage where each ring of cells starts, on into the distance.
       const first = mod(-motion.at, g.depth);
+      /** Where each ring of cells starts, nearest first, on until the lines have faded out: how deep, and how strong a line is there. */
+      const marks: { z: number; alpha: number }[] = [];
       for (let ring = 0; ring <= g.lineSegments; ring += 1) {
         const distance = first + ring * g.depth - g.reach;
         const alpha = 1 - smoothstep(0.3 * g.lineLength, 0.92 * g.lineLength, distance);
-        if (alpha < 0.02) continue;
-        const z = -distance;
-        if (z >= P * 0.9) continue;
-        ctx.strokeStyle = `rgba(${s.lineRgb}, ${(alpha * 0.24).toFixed(3)})`;
+        if (alpha < 0.02) break;
+        if (-distance < P * 0.9) marks.push({ z: -distance, alpha });
+      }
+      const shade = (alpha: number) => `rgba(${s.lineRgb}, ${alpha.toFixed(3)})`;
+      // A frame round the passage at each.
+      for (const { z, alpha } of marks) {
+        ctx.strokeStyle = shade(alpha * 0.24);
+        if (!yaw && !pitch) {
+          // Seen straight on, as it always is without a mouse: a plain rectangle, or a circle round a tube.
+          const [left, top, near] = project(-g.halfW, -g.halfH, z);
+          const [right, bottom] = project(g.halfW, g.halfH, z);
+          if (near < CLOSE) continue;
+          if (s.tube) {
+            ctx.beginPath();
+            ctx.arc((left + right) / 2, (top + bottom) / 2, (g.radius * (right - left)) / g.width, 0, 2 * Math.PI);
+            ctx.stroke();
+          } else ctx.strokeRect(left, top, right - left, bottom - top);
+          continue;
+        }
         // The ring's outline, point by point: turned, it is a leaning four-sided shape, not an upright
         // rectangle, and (round a tube) an ellipse, so it is drawn from its own corners.
         const outline: [number, number][] = s.tube
@@ -461,11 +475,11 @@ export function PassageCard({ card }: { card: PassageCardType }) {
         ctx.closePath();
         ctx.stroke();
       }
-      // The haze at the far end: a soft wash of the page's colour over where the passage runs away to,
-      // which moves with the turn of the view. One element, in place of a fade on every photo.
+      // The haze moves with the turn of the view. It is painted once and slid along: painted afresh for every
+      // frame, it was most of the work a phone did here.
       if (fog) {
         const [vx, vy] = project(0, 0, g.reach - g.length);
-        fog.style.background = `radial-gradient(ellipse ${(g.width * 0.3).toFixed(0)}px ${(g.height * 0.36).toFixed(0)}px at ${vx.toFixed(1)}px ${vy.toFixed(1)}px, var(--lb-bg) 0%, color-mix(in srgb, var(--lb-bg) 78%, transparent) 28%, color-mix(in srgb, var(--lb-bg) 30%, transparent) 62%, transparent 100%)`;
+        fog.style.transform = `translate(${(vx - g.halfW).toFixed(1)}px, ${(vy - g.halfH).toFixed(1)}px)`;
       }
       // The lines running along it, fading into the distance: the grid's lanes, or the tube's seams.
       const rails: [number, number][] = [];
@@ -484,36 +498,46 @@ export function PassageCard({ card }: { card: PassageCardType }) {
           rails.push([-g.halfW, y], [g.halfW, y]);
         }
       }
-      // The lines running along the passage are drawn a ring's length at a time, each at the very strength
-      // of the ring it starts from, so they are exactly as visible as the frames across the passage at
-      // every distance (a single fading gradient left their visible part, nearest the eye, too faint).
       // The four corners, where a wall meets the floor or the ceiling, are dashed; the grid's lines are solid.
       const isCorner = (x: number, y: number) => !s.tube && Math.abs(Math.abs(x) - g.halfW) < 0.5 && Math.abs(Math.abs(y) - g.halfH) < 0.5;
-      for (let ring = 0; ring < g.lineSegments; ring += 1) {
-        const distance = first + ring * g.depth - g.reach;
-        const alpha = 1 - smoothstep(0.3 * g.lineLength, 0.92 * g.lineLength, distance);
-        if (alpha < 0.02) continue;
-        const zNear = -distance;
-        if (zNear >= P * 0.9) continue;
-        const zFar = zNear - g.depth;
-        for (const dashed of [false, true]) {
-          ctx.strokeStyle = `rgba(${s.lineRgb}, ${(alpha * (dashed ? 0.4 : 0.24)).toFixed(3)})`;
-          ctx.setLineDash(dashed ? [5, 6] : []);
-          ctx.beginPath();
-          let any = false;
-          for (const [x, y] of rails) {
-            if (isCorner(x, y) !== dashed) continue;
-            const [ax, ay, ad] = project(x, y, zNear);
-            const [bx, by, bd] = project(x, y, zFar);
-            if (ad < CLOSE || bd < CLOSE) continue;
-            ctx.moveTo(ax, ay);
-            ctx.lineTo(bx, by);
-            any = true;
+      const line = (from: readonly [number, number, number], to: readonly [number, number, number]) => {
+        ctx.beginPath();
+        ctx.moveTo(from[0], from[1]);
+        ctx.lineTo(to[0], to[1]);
+        ctx.stroke();
+      };
+      for (const [x, y] of rails) {
+        const points = marks.map(({ z }) => project(x, y, z));
+        // From the length that crosses the screen's edge. Nearer the eye the lines run on for thousands of pixels
+        // beyond it, and working out every dash of that, unseen, was what held a tablet to 20 frames a second.
+        const start = points.findIndex(([, , near], index) => {
+          const far = points[index + 1];
+          return near >= CLOSE && far && far[0] >= 0 && far[0] <= g.width && far[1] >= 0 && far[1] <= g.height;
+        });
+        if (start < 0) continue;
+        if (isCorner(x, y)) {
+          // A ring's length at a time, so the dashes move with the walls.
+          ctx.setLineDash([5, 6]);
+          for (let index = start; index < points.length - 1; index += 1) {
+            ctx.strokeStyle = shade(marks[index].alpha * 0.4);
+            line(points[index], points[index + 1]);
           }
-          if (any) ctx.stroke();
+          ctx.setLineDash([]);
+          continue;
         }
+        // One stroke, its strength set at every ring it passes, so it is as visible as the frames across the
+        // passage at every distance (fading evenly from end to end left the part nearest the eye too faint).
+        const [from, to] = [points[start], points[points.length - 1]];
+        const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+        if (length < 1) continue;
+        const fade = ctx.createLinearGradient(from[0], from[1], to[0], to[1]);
+        for (let index = start; index < points.length; index += 1) {
+          const along = Math.hypot(points[index][0] - from[0], points[index][1] - from[1]) / length;
+          fade.addColorStop(Math.min(1, along), shade(marks[index].alpha * 0.24));
+        }
+        ctx.strokeStyle = fade;
+        line(from, to);
       }
-      ctx.setLineDash([]);
     };
 
     /** Where a ring's cells hang now: their centre's place in depth (negative: beyond the screen). */
@@ -551,6 +575,10 @@ export function PassageCard({ card }: { card: PassageCardType }) {
       const s = live.current;
       if (!s.geometry || !visible) {
         last = 0;
+        return;
+      }
+      if (last && now - last < gapMs) {
+        frame = requestAnimationFrame(tick);
         return;
       }
       const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
@@ -781,15 +809,6 @@ export function PassageCard({ card }: { card: PassageCardType }) {
     if (!photos.length) return;
     setShown((current) => mod(current + by, photos.length));
   };
-  /** Layout pixels, not screen ones: the builder's phone preview may be drawn scaled. */
-  const pointOf = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const element = event.currentTarget;
-    const rect = element.getBoundingClientRect();
-    return {
-      x: (event.clientX - rect.left) * (rect.width ? element.offsetWidth / rect.width : 1),
-      y: (event.clientY - rect.top) * (rect.height ? element.offsetHeight / rect.height : 1),
-    };
-  };
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (lift) {
       if (event.key === "Escape") close();
@@ -814,13 +833,8 @@ export function PassageCard({ card }: { card: PassageCardType }) {
     } else return;
     event.preventDefault();
   };
-  const addPhotos = () => {
-    editor?.select(card.id);
-    editor?.pickMedia({ cardId: card.id, slot: "passage:add", kind: "image" });
-  };
 
-  const tall = HEIGHTS[card.height] ?? HEIGHTS.m;
-  const chrome = { background: "rgba(255, 255, 255, 0.94)", color: "#1a1a1a", boxShadow: "0 6px 20px -8px rgba(0, 0, 0, 0.28), 0 0 0 1px rgba(0, 0, 0, 0.06)" };
+  const tall = WORLD_HEIGHTS[card.height] ?? WORLD_HEIGHTS.m;
   const front = lift && (lift.phase === "open" || lift.phase === "closing") ? photos[shown] ?? null : null;
   // The front keeps the lifted cell's shape (the flat copy takes the 3D one's place exactly), for
   // every photo the arrows step to, so nothing jumps; each photo sits in it by the card's Fit.
@@ -834,15 +848,7 @@ export function PassageCard({ card }: { card: PassageCardType }) {
 
   return (
     <CardFrame card={card}>
-      {card.showHeading && (
-        <div
-          className="mb-6 flex flex-col gap-2 @2xl:mb-8"
-          style={{ alignItems: justifyFor(card.style.align), textAlign: card.style.align, paddingInline: "var(--lb-edge)" }}
-        >
-          <Eyebrow value={card.eyebrow} path={["eyebrow"]} />
-          <Title value={card.title} path={["title"]} placeholder="Passage title" />
-        </div>
-      )}
+      <CardHeading card={card} placeholder="Passage title" className="mb-6 @2xl:mb-8" style={{ paddingInline: "var(--lb-edge)" }} />
       <div
         ref={setStage}
         role="group"
@@ -964,8 +970,13 @@ export function PassageCard({ card }: { card: PassageCardType }) {
           ))}
         </div>
 
-        {/* The haze where the passage runs away to: placed and shaped by the loop. */}
-        <div data-passage-fog="" aria-hidden className="pointer-events-none absolute inset-0" style={{ zIndex: 1, opacity: lift ? 0 : 1, transition: "opacity 250ms ease" }} />
+        {/* The haze where the passage runs away to: moved by the loop as the view turns. */}
+        <div
+          data-passage-fog=""
+          aria-hidden
+          className="pointer-events-none absolute left-[20%] top-[14%] h-[72%] w-[60%]"
+          style={{ zIndex: 1, background: HAZE, willChange: "transform", opacity: lift ? 0 : 1, transition: "opacity 250ms ease" }}
+        />
 
         {/* The lifted photo at the front, flat and sharp, with its name and place. */}
         {front && rect && frontSources && (
@@ -1034,7 +1045,7 @@ export function PassageCard({ card }: { card: PassageCardType }) {
                     step(-1);
                   }}
                   className="lb-ui absolute left-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full transition-opacity hover:opacity-90"
-                  style={chrome}
+                  style={CHROME}
                 >
                   <ChevronLeft size={18} />
                 </button>
@@ -1046,7 +1057,7 @@ export function PassageCard({ card }: { card: PassageCardType }) {
                     step(1);
                   }}
                   className="lb-ui absolute right-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full transition-opacity hover:opacity-90"
-                  style={chrome}
+                  style={CHROME}
                 >
                   <ChevronRight size={18} />
                 </button>
@@ -1058,28 +1069,19 @@ export function PassageCard({ card }: { card: PassageCardType }) {
         {interactive && !engaged && !lift && photos.length > 0 && (
           <p
             className="lb-ui pointer-events-none absolute bottom-3 left-1/2 max-w-[calc(100%-7rem)] -translate-x-1/2 truncate rounded-full px-3 py-1.5 text-[11.5px] font-medium"
-            style={{ ...chrome, zIndex: 4 }}
+            style={{ ...CHROME, zIndex: 4 }}
           >
             {mode === "edit" && !selected ? "Click the card, then scroll to walk through it" : "Scroll to walk · click a photo"}
           </p>
         )}
 
         {editable && !lift && (
-          <button
-            type="button"
-            onClick={(event) => {
-              event.stopPropagation();
-              addPhotos();
-            }}
-            className={cn(
-              "lb-ui absolute flex items-center gap-1.5 rounded-full font-medium transition-opacity hover:opacity-90",
-              photos.length ? "bottom-3 left-3 px-3 py-1.5 text-[11.5px]" : "left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 px-4 py-2.5 text-[13px]"
-            )}
-            style={{ ...chrome, zIndex: 4 }}
-          >
-            <ImagePlus size={photos.length ? 13 : 16} />
-            Add photos
-          </button>
+          <AddPhotosButton
+            large={!photos.length}
+            className={cn("absolute", photos.length ? "bottom-3 left-3" : "left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2")}
+            style={{ zIndex: 4 }}
+            onAdd={() => pickPhoto("passage:add")}
+          />
         )}
 
         {gliding && photos.length > 0 && !lift && (
@@ -1092,7 +1094,7 @@ export function PassageCard({ card }: { card: PassageCardType }) {
             aria-label={paused ? "Glide on" : "Stop gliding"}
             title={paused ? "Glide" : "Stop"}
             className="lb-ui absolute bottom-3 right-3 flex h-9 w-9 items-center justify-center rounded-full transition-opacity hover:opacity-90"
-            style={{ ...chrome, zIndex: 4 }}
+            style={{ ...CHROME, zIndex: 4 }}
           >
             {paused ? <Play size={14} fill="currentColor" /> : <Pause size={14} fill="currentColor" />}
           </button>

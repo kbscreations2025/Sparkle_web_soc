@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
-import { motion, useAnimationControls, useInView, useScroll, useTransform, type TargetAndTransition } from "framer-motion";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { motion, useInView, useScroll, useTransform } from "framer-motion";
 import type { CardAnimation } from "@/lib/lookbook/types";
 import { useRender } from "./context";
 
@@ -9,23 +9,24 @@ import { useRender } from "./context";
 const useBrowserLayoutEffect = typeof window === "undefined" ? () => {} : useLayoutEffect;
 
 /** A slow, soft settle: fast out of the gate, a long gentle landing. */
-const EASE = [0.22, 1, 0.36, 1] as const;
+const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
 
-function hiddenState(animation: CardAnimation): TargetAndTransition {
-  switch (animation.type) {
-    case "slide": {
-      const distance = 48;
-      const offsets = { up: { y: distance }, down: { y: -distance }, left: { x: distance }, right: { x: -distance } };
-      return { opacity: 0, ...offsets[animation.direction] };
-    }
-    case "zoom":
-      return { opacity: 0, scale: 0.92 };
-    default:
-      return { opacity: 0 };
-  }
+/**
+ * The least time between two drawings of a card that never stops moving, in ms. Many phones and tablets ask for
+ * 120 a second: 60 look the same on a slow drift, and the other half only drain the battery and heat the phone.
+ * Under 11, so a 90 Hz phone keeps its own pace: every second one of its frames would be a jerky 45.
+ */
+export const frameGap = () => (isHandheld() ? 10 : 0);
+
+/** A phone or a tablet: less memory and a smaller graphics chip than a computer, whatever its screen's size. */
+export const isHandheld = () => window.matchMedia("(pointer: coarse)").matches;
+
+/** Where an entrance starts from. */
+function hiddenState(animation: CardAnimation) {
+  const slide = { up: "translate(0, 48px)", down: "translate(0, -48px)", left: "translate(48px, 0)", right: "translate(-48px, 0)" };
+  const transform = animation.type === "slide" ? (slide[animation.direction] ?? slide.up) : animation.type === "zoom" ? "scale(0.92)" : "none";
+  return { opacity: "0", transform };
 }
-
-const SHOWN = { opacity: 1, x: 0, y: 0, scale: 1 };
 
 /** Whether this kind of animation is an entrance (as opposed to parallax or none). */
 export const isEntrance = (animation: CardAnimation) => ["fade", "slide", "zoom"].includes(animation.type);
@@ -39,55 +40,61 @@ export const isEntrance = (animation: CardAnimation) => ["fade", "slide", "zoom"
  * hidden. Once the page is live, cards still below the fold are hidden,
  * before the browser paints that frame, and play as they arrive. What was
  * already on screen at first paint simply stays put.
+ *
+ * The browser plays it by itself (element.animate), apart from the page's own
+ * work, so a card still slides in smoothly while a phone is busy with the
+ * pictures and the other cards. Framer would move it from the page, step by step.
  */
 export function Reveal({
   animation,
   delay = 0,
   className,
-  style,
   children,
 }: {
   animation: CardAnimation;
   /** Added to the animation's own delay, for staggering a gallery. */
   delay?: number;
   className?: string;
-  style?: CSSProperties;
   children: ReactNode;
 }) {
   const { mode, scrollRoot, reduceMotion } = useRender();
   const enabled = mode !== "thumbnail" && !reduceMotion && isEntrance(animation);
   const ref = useRef<HTMLDivElement>(null);
-  const controls = useAnimationControls();
   const armed = useRef(false);
   const inView = useInView(ref, { once: true, amount: 0.15, root: scrollRoot ?? undefined });
 
   useBrowserLayoutEffect(() => {
-    if (!enabled || !ref.current) return;
-    if (mode === "public") {
-      const top = ref.current.getBoundingClientRect().top;
-      if (top < window.innerHeight * 0.92) return;
-    }
+    const element = ref.current;
+    if (!enabled || !element) return;
+    if (mode === "public" && element.getBoundingClientRect().top < window.innerHeight * 0.92) return;
     armed.current = true;
-    controls.set(hiddenState(animation));
+    // Hidden only once every card has been measured, still before the browser paints: a change between two
+    // measurements has it lay out the whole page again, for each card and each gallery tile in turn.
+    queueMicrotask(() => armed.current && Object.assign(element.style, hiddenState(animation)));
+    return () => {
+      armed.current = false;
+      Object.assign(element.style, { opacity: "", transform: "" });
+    };
     // Keyed by the caller on the animation's settings, so this runs once per mount.
   }, [enabled]);
 
   useEffect(() => {
-    if (!enabled || !armed.current || !inView) return;
-    void controls.start({
-      ...SHOWN,
-      transition: {
-        duration: Math.min(4, Math.max(0.1, animation.duration)),
-        delay: Math.min(4, Math.max(0, animation.delay + delay)),
-        ease: EASE,
-      },
+    const element = ref.current;
+    if (!element || !armed.current || !inView) return;
+    armed.current = false;
+    element.animate?.([hiddenState(animation), { opacity: "1", transform: "none" }], {
+      duration: Math.min(4, Math.max(0.1, animation.duration)) * 1000,
+      delay: Math.min(4, Math.max(0, animation.delay + delay)) * 1000,
+      easing: EASE,
+      fill: "backwards",
     });
-  }, [enabled, inView, controls, animation.duration, animation.delay, delay]);
+    Object.assign(element.style, { opacity: "", transform: "" });
+  }, [inView, animation, delay]);
 
   return (
-    <motion.div ref={ref} animate={controls} className={className} style={style}>
+    <div ref={ref} className={className}>
       {children}
-    </motion.div>
+    </div>
   );
 }
 
@@ -95,7 +102,7 @@ export function Reveal({
  * A picture that drifts against the scroll, a little slower than the page.
  * It moves rather than zooms, so a picture shown whole stays whole.
  */
-export function Parallax({ strength, className, style, children }: { strength: number; className?: string; style?: CSSProperties; children: ReactNode }) {
+export function Parallax({ strength, className, children }: { strength: number; className?: string; children: ReactNode }) {
   const { mode, scrollRoot, reduceMotion } = useRender();
   const ref = useRef<HTMLDivElement>(null);
   const { scrollYProgress } = useScroll({
@@ -107,8 +114,9 @@ export function Parallax({ strength, className, style, children }: { strength: n
   const y = useTransform(scrollYProgress, [0, 1], [distance, -distance]);
   const still = mode === "thumbnail" || reduceMotion;
   return (
-    <div ref={ref} className={className} style={style}>
-      <motion.div style={still ? undefined : { y }} className="h-full w-full">
+    <div ref={ref} className={className}>
+      {/* On a layer of its own, or the whole picture is drawn again at every step of the scroll. */}
+      <motion.div style={still ? undefined : { y, willChange: "transform" }} className="h-full w-full">
         {children}
       </motion.div>
     </div>

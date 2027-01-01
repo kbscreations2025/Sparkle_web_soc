@@ -80,7 +80,22 @@ const PURE_WHITE_NOTE =
 const ONE_OPTION_NOTE =
   "ONE DESIGN PER IMAGE: this image shows only this one option — a single piece (a pair of earrings or cufflinks counts as one). Where the request asks for several options or designs, each of them is its own separate image: never show two or more pieces, or the options side by side, in this image.";
 
+/** For a picture that must carry no lettering of its own. */
+const NO_TEXT = "NO TEXT — no words, letters, numbers, logos or watermarks anywhere in the image.";
+
+/** A copy of `list` in random order — each run gets its own mix. */
+function shuffled(list) {
+  const copy = [...list];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
 module.exports = {
+  shuffled,
+  NO_TEXT,
   buildReferenceNote,
   REFERENCE_USE,
   ONE_OPTION_NOTE,

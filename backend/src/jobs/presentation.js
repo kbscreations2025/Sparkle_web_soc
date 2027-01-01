@@ -2,9 +2,11 @@ const mongoose = require("mongoose");
 const sharp = require("sharp");
 const { registerJobHandler } = require("./registry");
 const { runTextJob, ModelRefusedError, inlineData } = require("./textRunner");
+const { WRITING_MODEL, KIT_MODEL } = require("./marketingKit");
+const { clean: text } = require("../text");
+const { mapLimit } = require("../mapLimit");
 const kits = require("../services/marketingKits");
 const MarketingKit = require("../models/marketingKit");
-const gemini = require("../providers/gemini");
 const {
   LAYOUTS,
   PALETTES,
@@ -36,14 +38,10 @@ const PRESENTATION_EDIT_JOB = "marketingKit.presentationEdit";
 /** A redesigned PowerPoint's description read into an arrangement plan — words untouched (see below). */
 const PRESENTATION_REDESIGN_JOB = "marketingKit.presentationRedesign";
 
-const WRITING_MODEL = "gemini-2.5-pro";
-const KIT_MODEL = { provider: "google", modelId: WRITING_MODEL, modelLabel: gemini.labelFor(WRITING_MODEL) };
-
 /** Hard caps on what the model's answer may make the deck — far past any sensible deck. */
 const MAX_SLIDES = 40;
 const MAX_ITEMS = 12;
 
-const text = (value, max = 2000) => (typeof value === "string" ? value.trim().slice(0, max) : "");
 const list = (value, max, read) => (Array.isArray(value) ? value.slice(0, max).map(read).filter(Boolean) : []);
 
 /**
@@ -295,21 +293,6 @@ async function storedCopyForModel(url) {
     // One picture the model can't see costs it one hint, not the whole plan.
     return null;
   }
-}
-
-/** `fn` over `items`, at most `limit` at a time, results in order. */
-async function mapLimit(items, limit, fn) {
-  const results = new Array(items.length);
-  let next = 0;
-  await Promise.all(
-    Array.from({ length: Math.min(limit, items.length) }, async () => {
-      while (next < items.length) {
-        const index = next++;
-        results[index] = await fn(items[index]);
-      }
-    })
-  );
-  return results;
 }
 
 /** The model's plan, rebuilt field by field: nothing in the answer is trusted to be there or of the right type. */

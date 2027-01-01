@@ -6,7 +6,8 @@ import { ArrowUpRight, CheckCircle2, Loader2, TriangleAlert, X } from "lucide-re
 import { type QueuedJob } from "@/lib/api";
 import { describeJob, useNow } from "@/lib/job-progress";
 import { useCancelJob, useJobs, useQueueList } from "@/lib/jobs-context";
-import { conversationHref, TOOL_LABELS } from "@/lib/nav";
+import { jobHref } from "@/lib/marketingKits";
+import { TOOL_LABELS } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 import { JobProgressBar } from "./JobProgressBar";
 
@@ -103,10 +104,7 @@ function QueueRow({
   const action = job.request?.isRefinement ? "Refinement" : "Clean";
   const model = job.request?.modelLabel || job.request?.model || "";
   const { label } = describeJob(job, now);
-  // Resolved per tool rather than assuming the cleaning workspace — the queue
-  // is shared, and hardcoding one tool's path sends every other tool's result
-  // to the wrong page.
-  const href = conversationHref(job.tool, job.result?.conversationId, model, job.request?.mode);
+  const href = jobHref(job);
 
   return (
     <li className="flex items-start gap-2 px-3 py-2">

@@ -229,6 +229,7 @@ async function loadModelImage(ref) {
 }
 
 module.exports = {
+  mimeForKey,
   listModels,
   createModel,
   renameModel,

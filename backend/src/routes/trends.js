@@ -1,7 +1,7 @@
 const express = require("express");
 const { requireAuth, requireAnyPermission } = require("../middleware/auth");
 const { loadTenantOrThrow } = require("../aiRouting");
-const { getTrends, trendingOf } = require("../services/trends");
+const { AUDIENCES, getTrends, trendingOf } = require("../services/trends");
 const { curatedTrends } = require("../prompts/jewelryTrends");
 
 const router = express.Router();
@@ -10,7 +10,6 @@ const router = express.Router();
 // share — either grant is enough.
 router.use(requireAuth, requireAnyPermission(["tool.text_to_image.run", "tool.text_to_sketch.run"]));
 
-const AUDIENCES = new Set(["women", "men", "general"]);
 const TYPE_PATTERN = /^[A-Za-z][A-Za-z &'-]{0,39}$/;
 
 /**

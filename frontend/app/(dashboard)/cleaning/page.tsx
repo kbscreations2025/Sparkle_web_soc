@@ -1,12 +1,12 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { CircleDashed, Eraser, FlaskConical, Replace, Rotate3d, Sparkles, type LucideIcon } from "lucide-react";
+import { CircleDashed, FlaskConical, Replace, Rotate3d, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/lib/auth-context";
+import { cardMotion, gridMotion } from "@/lib/cardMotion";
 import { can } from "@/lib/permissions";
 import { ToolAccessNotice } from "@/components/studio/ToolAccessNotice";
-import { cn } from "@/lib/utils";
 
 const CLEANING_PERMISSION = "tool.cleaning.run";
 
@@ -15,33 +15,11 @@ type CleaningMode = {
   label: string;
   description: string;
   icon: LucideIcon;
-  /** A mode without one has no workspace yet, so its card isn't clickable. */
-  href?: string;
-  /** Announced but not built — same "Soon" badge as the dashboard's own cards. */
-  comingSoon?: boolean;
+  href: string;
 };
 
-/**
- * What this tool can do. A built mode earns its card by having a workspace
- * behind it; a `comingSoon` one is shown but not linked, the same rule the
- * dashboard's own cards (`UPCOMING_TOOLS`) already follow — announced without
- * promising a page that isn't there yet.
- */
+/** What this tool can do. The older /cleaning/new and /cleaning/default have no card: past chats still open there. */
 const MODES: CleaningMode[] = [
-  // {
-  //   id: "new-cleaning",
-  //   label: "Cleaning 1 (up to 1K)",
-  //   description: "GPT's latest image model via OpenRouter — same workspace, its own instructions",
-  //   icon: Eraser,
-  //   href: "/cleaning/new",
-  // },
-  // {
-  //   id: "default",
-  //   label: "Cleaning 2 (up to 4K)",
-  //   description: "The standard retouch — upload, clean, then ask for changes",
-  //   icon: Sparkles,
-  //   href: "/cleaning/default",
-  // },
   {
     id: "studio",
     label: "Cleaning",
@@ -74,19 +52,9 @@ const MODES: CleaningMode[] = [
 
 /** The page's two groups: the full-photo cleanings, then the tools that do one specific job. */
 const SECTIONS = [
-  { title: "Cleaning", ids: ["new-cleaning", "default", "studio"] },
+  { title: "Cleaning", ids: ["studio"] },
   { title: "Retouch & Edit Tools", ids: ["shank", "views", "replacement"] },
 ];
-
-const containerVariants = {
-  hidden: {},
-  show: { transition: { staggerChildren: 0.035, delayChildren: 0.05 } },
-};
-
-const cardVariants = {
-  hidden: { opacity: 0, y: 16 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.35, ease: [0.22, 1, 0.36, 1] as const } },
-};
 
 export default function CleaningPage() {
   const { user } = useAuth();
@@ -105,13 +73,13 @@ export default function CleaningPage() {
           <section key={section.title} className="space-y-3">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-cream">{section.title}</h2>
             <motion.div
-              variants={containerVariants}
+              variants={gridMotion}
               initial="hidden"
               animate="show"
               className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
             >
               {MODES.filter((mode) => section.ids.includes(mode.id)).map((mode) => (
-                <motion.div key={mode.id} variants={cardVariants}>
+                <motion.div key={mode.id} variants={cardMotion}>
                   <ModeCard mode={mode} />
                 </motion.div>
               ))}
@@ -123,35 +91,18 @@ export default function CleaningPage() {
   );
 }
 
-/**
- * Rendered as a plain div until a mode has somewhere to go — a Link to nowhere
- * would look clickable and do nothing. `comingSoon` follows the same rule and
- * adds the "Soon" badge and lock-dim treatment the dashboard's own cards use.
- */
-function ModeCard({ mode: { label, description, icon: Icon, href, comingSoon } }: { mode: CleaningMode }) {
-  const card = (
-    <div
-      className={cn(
-        "group flex h-32 flex-col justify-between rounded-xl border p-4 transition-all duration-300",
-        comingSoon
-          ? "border-black/[0.05] bg-surface-raised cursor-default"
-          : "border-black/[0.06] bg-surface-raised hover:border-gold/[0.35] hover:shadow-[0_8px_30px_rgba(0,0,0,0.06)]"
-      )}
-    >
-      <div className="flex items-start justify-between gap-2">
-        <Icon size={22} strokeWidth={1.5} className={comingSoon ? "text-faint" : "text-cream"} />
-        {comingSoon && (
-          <span className="shrink-0 rounded-full border border-black/[0.06] bg-black/[0.05] px-1.5 py-0.5 text-[8px] font-semibold uppercase tracking-wider text-faint">
-            Soon
-          </span>
-        )}
+function ModeCard({ mode: { label, description, icon: Icon, href } }: { mode: CleaningMode }) {
+  return (
+    <Link href={href}>
+      <div className="group flex h-32 flex-col justify-between rounded-xl border border-black/[0.06] bg-surface-raised p-4 transition-all duration-300 hover:border-gold/[0.35] hover:shadow-[0_8px_30px_rgba(0,0,0,0.06)]">
+        <div className="flex items-start justify-between gap-2">
+          <Icon size={22} strokeWidth={1.5} className="text-cream" />
+        </div>
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold text-cream">{label}</p>
+          <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-faint">{description}</p>
+        </div>
       </div>
-      <div className="min-w-0">
-        <p className={cn("truncate text-sm font-semibold", comingSoon ? "text-muted" : "text-cream")}>{label}</p>
-        <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-faint">{description}</p>
-      </div>
-    </div>
+    </Link>
   );
-
-  return href ? <Link href={href}>{card}</Link> : card;
 }

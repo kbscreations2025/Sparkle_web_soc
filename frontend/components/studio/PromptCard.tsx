@@ -96,3 +96,21 @@ export function PromptCard({
     </div>
   );
 }
+
+/** Whole descriptions to start from, shown under a box that is still empty: a click fills it in. */
+export function StarterIdeas({ ideas, onPick }: { ideas: readonly string[]; onPick: (idea: string) => void }) {
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {ideas.map((idea) => (
+        <button
+          key={idea}
+          type="button"
+          onClick={() => onPick(idea)}
+          className="rounded-full border border-white/[0.10] px-2.5 py-1 text-[10.5px] text-faint transition-colors hover:border-gold/30 hover:text-cream"
+        >
+          {idea}
+        </button>
+      ))}
+    </div>
+  );
+}

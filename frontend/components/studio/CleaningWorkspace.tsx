@@ -12,10 +12,9 @@ import { ThumbImage } from "@/components/studio/ThumbImage";
 import { ChatInputBar } from "@/components/studio/ChatInputBar";
 import { ReadOnlyChatNotice } from "@/components/studio/ReadOnlyChatNotice";
 import { StudioSplitLayout } from "@/components/studio/StudioSplitLayout";
-import { AnnotationOverlay } from "@/components/studio/AnnotationOverlay";
 import { PromptCard } from "@/components/studio/PromptCard";
 import { InlineModelSelect } from "@/components/studio/InlineModelSelect";
-import { AnnotationLayer } from "@/components/studio/AnnotationLayer";
+import { AnnotationLayer, StageAnnotation } from "@/components/studio/AnnotationLayer";
 import { ToolHeader } from "@/components/studio/ToolHeader";
 import { turnImages, type ChatMsg } from "@/components/studio/chat";
 import {
@@ -923,15 +922,7 @@ export function CleaningWorkspace<TModel extends string>({
                 }
               />
 
-              {annotating && annotating.target === "stage" && selected && (
-                <AnnotationOverlay
-                  src={annotating.src}
-                  // The shared writer handles the stage target now, so this no
-                  // longer needs its own copy of "put it in the photo slot".
-                  onAttach={attach.saveAnnotation}
-                  onClose={() => setAnnotating(null)}
-                />
-              )}
+              {selected && <StageAnnotation attachments={attach} />}
             </>
           }
         />

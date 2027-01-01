@@ -78,14 +78,14 @@ export function SharePanel({ lookbookId, summary, title, meta, setMeta, shareIma
     };
   }, [wanted, changed, lookbookId]);
 
-  async function saveName(name = wanted) {
+  async function saveName() {
     setSaving(true);
     setError("");
-    const result = await renameSlug(name);
+    const result = await renameSlug(wanted);
     setSaving(false);
     if (!result.ok) {
       setError(result.message || "Couldn't change the link.");
-      if (result.suggestion) setCheck({ state: "taken", slug: name, suggestion: result.suggestion });
+      if (result.suggestion) setCheck({ state: "taken", slug: wanted, suggestion: result.suggestion });
     }
   }
 

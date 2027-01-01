@@ -52,7 +52,7 @@ test("guessing stops after ten wrong PINs, even all at once, and right ones neve
   await set({ pin: "4821", expiresAt: null });
   const server = express().use(express.json()).use("/", require("./routes/publicLookbooks")).listen(0);
   const guess = async (pin) =>
-    (await fetch(`http://localhost:${server.address().port}/bridal/unlock`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin }) })).status;
+    (await fetch(`http://127.0.0.1:${server.address().port}/bridal/unlock`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin }) })).status;
   try {
     for (let i = 0; i < 12; i += 1) assert.equal(await guess("4821"), 200);
     const burst = await Promise.all(Array.from({ length: 30 }, () => guess("0000")));

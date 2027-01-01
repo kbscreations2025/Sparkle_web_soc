@@ -355,16 +355,16 @@ function bulletList(items: string[], box: { x: number; y: number; w: number; h: 
 }
 
 /** Body paragraph then bullets, stacked inside one box. */
-function bodyAndBullets(slide: OutlineSlide, box: { x: number; y: number; w: number; h: number }, ctx: Ctx, color = ctx.p.ink): DesignElement[] {
+function bodyAndBullets(slide: OutlineSlide, box: { x: number; y: number; w: number; h: number }, ctx: Ctx): DesignElement[] {
   const elements: DesignElement[] = [];
   let y = box.y;
   if (slide.body) {
     const bodyH = slide.bullets?.length ? Math.min(box.h * 0.4, heightAt(slide.body, box.w, 20, ctx.body, 1.5)) : box.h;
-    const element = words(slide.body, { x: box.x, y, w: box.w, h: bodyH }, { font: ctx.body, color: slide.bullets?.length ? ctx.p.muted : color, max: 22, min: 14, lineHeight: 1.5, name: "Body" });
+    const element = words(slide.body, { x: box.x, y, w: box.w, h: bodyH }, { font: ctx.body, color: slide.bullets?.length ? ctx.p.muted : ctx.p.ink, max: 22, min: 14, lineHeight: 1.5, name: "Body" });
     elements.push(element);
     y += heightAt(slide.body, box.w, element.type === "text" ? element.fontSize : 20, ctx.body, 1.5) + 18;
   }
-  if (slide.bullets?.length) elements.push(...bulletList(slide.bullets, { x: box.x, y, w: box.w, h: box.y + box.h - y }, ctx, color));
+  if (slide.bullets?.length) elements.push(...bulletList(slide.bullets, { x: box.x, y, w: box.w, h: box.y + box.h - y }, ctx, ctx.p.ink));
   return elements;
 }
 

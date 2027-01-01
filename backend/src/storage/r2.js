@@ -2,10 +2,9 @@ const { S3Client, PutObjectCommand, DeleteObjectCommand, GetObjectCommand, ListO
 const config = require("../config");
 
 /**
- * Cloudflare R2 (S3-compatible). `select-images` is a bucket shared with
- * other apps, so everything this app writes lives under one prefix inside
- * it — every other folder in that bucket belongs to a different system and
- * must never be touched from here.
+ * Cloudflare R2 (S3-compatible). The bucket can hold other apps' files, so
+ * everything this app writes lives under one prefix inside it — every other
+ * folder belongs to a different system and must never be touched from here.
  */
 const PREFIX = "sparkle1/";
 
@@ -37,14 +36,13 @@ function getBucket() {
  * so a bucket listing is browsable by hand if it's ever needed. `role` is the
  * asset's role (uploaded/generated/edited/...) from `ASSET_ROLES`.
  */
-function buildAssetKey({ tenantId, userId, conversationId, generationId, role, assetId, extension, variant }) {
+function buildAssetKey({ tenantId, userId, conversationId, generationId, role, assetId, extension }) {
   const now = new Date();
   const yyyy = now.getUTCFullYear();
   const mm = String(now.getUTCMonth() + 1).padStart(2, "0");
-  const name = variant ? `${assetId}_${variant}` : String(assetId);
   return (
     `${PREFIX}tenants/${tenantId}/users/${userId}/${yyyy}/${mm}/` +
-    `${conversationId}/${generationId}/${role}/${name}.${extension}`
+    `${conversationId}/${generationId}/${role}/${assetId}.${extension}`
   );
 }
 
@@ -58,12 +56,11 @@ function buildAssetKey({ tenantId, userId, conversationId, generationId, role, a
  * Partitioned by tenant and month for the same reason, so a bucket listing
  * stays browsable by hand.
  */
-function buildLibraryKey({ tenantId, userId, collection, id, extension, variant }) {
+function buildLibraryKey({ tenantId, userId, collection, id, extension }) {
   const now = new Date();
   const yyyy = now.getUTCFullYear();
   const mm = String(now.getUTCMonth() + 1).padStart(2, "0");
-  const name = variant ? `${id}_${variant}` : String(id);
-  return `${PREFIX}tenants/${tenantId}/library/${collection}/${yyyy}/${mm}/${userId}/${name}.${extension}`;
+  return `${PREFIX}tenants/${tenantId}/library/${collection}/${yyyy}/${mm}/${userId}/${id}.${extension}`;
 }
 
 /**

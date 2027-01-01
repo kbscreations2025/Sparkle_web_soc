@@ -1,5 +1,4 @@
 const mongoose = require("mongoose");
-const { TOOL_KEYS } = require("../grants");
 const User = require("../models/user");
 
 const { SCOPE_KINDS } = User;
@@ -77,10 +76,9 @@ const toMember = (user, liveSessions = 0, credits = null) => ({
  * Validates a data scope against one organization.
  *
  * Shared for a reason found the hard way: a second, hand-rolled copy checked
- * the kind and the member ids but knew nothing about `toolKeys`, `notBefore`
- * or `canExport` — so saving a member through that route silently dropped
- * their tool limiter, and `resultReadFilter` treats a missing limiter as no
- * limit at all.
+ * the kind and the member ids but knew nothing about `notBefore`, so saving a
+ * member through that route silently dropped their limit, and `reachFilter`
+ * treats a missing one as no limit at all.
  *
  * @returns `{ value }` with the normalized scope, or `{ error }`.
  */
@@ -105,16 +103,7 @@ async function validateScope(scope, tenantId) {
     value.userIds = ids;
   }
 
-  // Absent limiters mean "no limit", so only carry the ones actually set.
-  if (Array.isArray(scope.toolKeys) && scope.toolKeys.length) {
-    // A typo here would silently narrow this member's reach forever —
-    // resultReadFilter treats an unmatched toolKey as "no access".
-    const unknown = scope.toolKeys.filter((key) => !TOOL_KEYS.includes(key));
-    if (unknown.length) return { error: `unknown tool key(s): ${unknown.join(", ")}` };
-    value.toolKeys = scope.toolKeys;
-  }
   if (scope.notBefore) value.notBefore = new Date(scope.notBefore);
-  if (typeof scope.canExport === "boolean") value.canExport = scope.canExport;
 
   return { value };
 }

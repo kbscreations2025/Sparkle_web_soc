@@ -2,6 +2,7 @@ const express = require("express");
 const { requireAuth, requirePermission } = require("../middleware/auth");
 const { parseDataUri } = require("../generationService");
 const { queueGeneration } = require("./queueGeneration");
+const { bad } = require("./_shared");
 const { IMAGE_TO_TEXT_JOB } = require("../jobs/imageToText");
 
 const router = express.Router();
@@ -19,9 +20,7 @@ router.post("/", async (req, res) => {
   const { image, preview, conversationId } = req.body || {};
 
   const parsed = parseDataUri(image);
-  if (!parsed) {
-    return res.status(400).json({ status: "error", message: "an image is required", code: "invalid" });
-  }
+  if (!parsed) return bad(res, "an image is required");
 
   return queueGeneration(req, res, {
     type: IMAGE_TO_TEXT_JOB,

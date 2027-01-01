@@ -1,11 +1,11 @@
 "use client";
 
-import { useState, type DragEvent } from "react";
 import { Reorder, useDragControls } from "framer-motion";
 import { Copy, EyeOff, GripVertical, PanelLeftClose, Plus, Trash2 } from "lucide-react";
 import { CARD_HINTS, CARD_LABELS, type CardType, type LookbookCard } from "@/lib/lookbook/types";
 import { cn } from "@/lib/utils";
 import { CARD_DRAG_TYPE, CARD_ICONS, CARD_ORDER, cardSummary, cardThumb, shortLabel } from "./cardMeta";
+import { useCardDrop } from "./useCardDrop";
 
 type CardListProps = {
   cards: LookbookCard[];
@@ -26,27 +26,7 @@ type CardListProps = {
  * straight into the list or onto the preview, to drop a card where it lands.
  */
 export function CardList({ cards, selectedId, onSelect, onReorder, onAdd, onDuplicate, onRemove, onCollapse }: CardListProps) {
-  const [dropIndex, setDropIndex] = useState<number | null>(null);
-
-  function onDragOver(event: DragEvent<HTMLDivElement>) {
-    if (!event.dataTransfer.types.includes(CARD_DRAG_TYPE)) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = "copy";
-    const rows = [...event.currentTarget.querySelectorAll<HTMLElement>("[data-row]")];
-    const index = rows.findIndex((row) => {
-      const rect = row.getBoundingClientRect();
-      return event.clientY < rect.top + rect.height / 2;
-    });
-    setDropIndex(index === -1 ? rows.length : index);
-  }
-
-  function onDrop(event: DragEvent<HTMLDivElement>) {
-    const type = event.dataTransfer.getData(CARD_DRAG_TYPE) as CardType;
-    if (!type) return;
-    event.preventDefault();
-    onAdd(type, dropIndex ?? cards.length);
-    setDropIndex(null);
-  }
+  const { dropIndex, dropTarget } = useCardDrop("[data-row]", cards.length, onAdd);
 
   return (
     // In the drawer (below lg): the outline as a slim column on the left, the palette beside it.
@@ -69,11 +49,7 @@ export function CardList({ cards, selectedId, onSelect, onReorder, onAdd, onDupl
       <div
         // Phone: everything left of the card-type strip. Tablet: a slim column on the left. Desktop: the panel.
         className="slim-scrollbar min-h-0 min-w-0 flex-1 overflow-y-auto border-r border-white/[0.06] pb-2 pl-2 pr-1 pt-9 sm:w-1/4 sm:flex-none sm:shrink-0 sm:pl-0 sm:pt-6 md:w-1/5 lg:w-auto lg:flex-1 lg:border-r-0 lg:pt-0 lg:pr-2"
-        onDragOver={onDragOver}
-        onDragLeave={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropIndex(null);
-        }}
-        onDrop={onDrop}
+        {...dropTarget}
       >
         {cards.length === 0 && (
           <p className="px-3 py-6 text-center text-[12px] leading-relaxed text-faint">No cards yet. Add one below, or drag a card type here.</p>

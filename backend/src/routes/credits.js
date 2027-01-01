@@ -158,15 +158,13 @@ router.get(
      * accounts collection. Nothing here needs the row to exist: no account
      * means no credits, which is what an empty balance says.
      */
-    let account = await CreditAccount.findOne({ tenantId: req.dbUser.tenantId, userId: req.dbUser._id })
-      .select("balance reserved available dailyAllowance")
+    const own = await CreditAccount.findOne({ tenantId: req.dbUser.tenantId, userId: req.dbUser._id })
+      .select("tenantId userId balance reserved available dailyAllowance lastResetOn")
       .lean();
 
     // The one write this route allows: a member on a daily allowance sees
-    // today's top-up the moment they arrive. A no-op once today is done.
-    if (account && account.dailyAllowance !== null && account.dailyAllowance !== undefined) {
-      account = (await credit.applyDailyReset(req.dbUser.tenantId, req.dbUser._id)) || account;
-    }
+    // today's top-up the moment they arrive.
+    const account = await credit.toppedUp(own);
 
     res.json({
       status: "success",

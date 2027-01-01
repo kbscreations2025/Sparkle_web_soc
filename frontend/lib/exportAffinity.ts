@@ -2,7 +2,7 @@
 
 import type { AffinityPiece } from "./affinity";
 import { aspectOf, backgroundBox, backgroundSource, imageSource, type DeckDesign } from "./deckDesign";
-import { urlToDataUrl } from "./image";
+import { readAsDataUrl, urlToDataUrl } from "./image";
 
 /**
  * Exporting the catalog.
@@ -34,13 +34,7 @@ async function toBase64(url: string): Promise<string | null> {
   }
 
   try {
-    const blob = await fetch(url).then((response) => response.blob());
-    return await new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result as string);
-      reader.onerror = reject;
-      reader.readAsDataURL(blob);
-    });
+    return await readAsDataUrl(await fetch(url).then((response) => response.blob()));
   } catch {
     // A picture that can't be fetched costs one image on one slide, not the
     // whole export.

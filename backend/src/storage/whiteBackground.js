@@ -1,5 +1,6 @@
 const sharp = require("sharp");
 const { encodeOutput } = require("./outputEncoding");
+const { smoothstep, median, floodFromBorder } = require("./pixels");
 
 /**
  * Makes a near-white product-shot background exactly #FFFFFF.
@@ -35,16 +36,6 @@ const MAX_LIFT = 1.09;
 const RAMP_LOW = 232;
 const RAMP_HIGH = 244;
 const RAMP_CHROMA = 14;
-
-const smoothstep = (edge0, edge1, x) => {
-  const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
-  return t * t * (3 - 2 * t);
-};
-
-function median(values) {
-  const sorted = Float64Array.from(values).sort();
-  return sorted.length ? sorted[Math.floor(sorted.length / 2)] : 0;
-}
 
 /**
  * The image with its background made pure white, as `{ buffer, mimeType }` in
@@ -117,37 +108,12 @@ async function purifyWhiteBackground(buffer, mimeType) {
     const low = Math.min(data[i], data[i + 1], data[i + 2]);
     return low >= RAMP_LOW && Math.max(data[i], data[i + 1], data[i + 2]) - low <= RAMP_CHROMA;
   };
-  const seen = new Uint8Array(width * height);
-  const queue = new Int32Array(width * height);
-  let head = 0;
-  let tail = 0;
-  const push = (p) => {
-    if (!seen[p] && light(p)) {
-      seen[p] = 1;
-      queue[tail++] = p;
+  const backdrop = floodFromBorder(light, width, height);
+  for (let p = 0; p < backdrop.length; p++) {
+    if (!backdrop[p]) continue;
+    for (let i = p * 3; i < p * 3 + 3; i++) {
+      data[i] = Math.round(data[i] + (255 - data[i]) * smoothstep(RAMP_LOW, RAMP_HIGH, data[i]));
     }
-  };
-  for (let x = 0; x < width; x++) {
-    push(x);
-    push((height - 1) * width + x);
-  }
-  for (let y = 0; y < height; y++) {
-    push(y * width);
-    push(y * width + width - 1);
-  }
-  while (head < tail) {
-    const p = queue[head++];
-    const x = p % width;
-    const y = (p - x) / width;
-    const i = p * 3;
-    for (let c = 0; c < 3; c++) {
-      const v = data[i + c];
-      data[i + c] = Math.round(v + (255 - v) * smoothstep(RAMP_LOW, RAMP_HIGH, v));
-    }
-    if (x > 0) push(p - 1);
-    if (x < width - 1) push(p + 1);
-    if (y > 0) push(p - width);
-    if (y < height - 1) push(p + width);
   }
 
   // Saved at full quality: only the background was meant to change.

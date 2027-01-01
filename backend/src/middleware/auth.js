@@ -33,7 +33,7 @@ async function requireAuth(req, res, next) {
     return res.status(401).json({ status: "error", code: "not_authenticated", message: "not authenticated" });
   }
 
-  // Only rewrite the cookie when resolveSession actually had to refresh it.
+  // Only rewrite the cookie when checkSession actually had to refresh it.
   if (session.accessToken !== accessToken) {
     setAuthCookies(res, { access_token: session.accessToken });
   }

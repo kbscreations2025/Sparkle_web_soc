@@ -6,6 +6,7 @@ const { resolveProviderModel, loadTenantOrThrow, sendGenerationError } = require
 const { parseDataUri } = require("../generationService");
 const { logRequestAudit } = require("../auditLog");
 const { queueGeneration } = require("./queueGeneration");
+const { bad } = require("./_shared");
 const { CHAT_TO_EDIT_JOB } = require("../jobs/chatToEdit");
 
 const router = express.Router();
@@ -58,14 +59,10 @@ router.post("/", async (req, res) => {
       preview,
     } = req.body || {};
 
-    if (!instruction?.trim()) {
-      return res.status(400).json({ status: "error", message: "instruction is required", code: "invalid" });
-    }
+    if (!instruction?.trim()) return bad(res, "instruction is required");
 
     const parsedBase = parseDataUri(image);
-    if (!parsedBase) {
-      return res.status(400).json({ status: "error", message: "image must be a data URI", code: "invalid" });
-    }
+    if (!parsedBase) return bad(res, "image must be a data URI");
 
     // Invalid entries are dropped rather than rejecting the whole request —
     // one bad attachment shouldn't sink an otherwise-good edit. Each keeps the

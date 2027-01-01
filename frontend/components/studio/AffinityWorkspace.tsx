@@ -16,9 +16,8 @@ import { buildDesign, isDesign, type DeckDesign } from "@/lib/deckDesign";
 import { exportDesignPptx } from "@/lib/exportAffinity";
 import { makeThumbnail } from "@/lib/image";
 import { usePageActions } from "@/lib/page-toolbar-context";
-import { useCreditGuard } from "@/lib/credit-guard";
-import { useJobs } from "@/lib/jobs-context";
-import { failureMessage, useSettledJob } from "@/lib/useSettledJob";
+import { useQueuedRun, type RunStatus } from "@/lib/useQueuedRun";
+import { failureMessage } from "@/lib/useSettledJob";
 import { useAuth } from "@/lib/auth-context";
 import { can } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
@@ -43,8 +42,6 @@ const MAX_COLLECTION_PIECES = Infinity;
  */
 export function AffinityWorkspace({ kind = "affinity" }: { kind?: "affinity" | "collection_story" }) {
   const { user } = useAuth();
-  const { jobs, track } = useJobs();
-  const creditGuard = useCreditGuard();
   const searchParams = useSearchParams();
   const openKitId = searchParams.get("kitId");
 
@@ -56,7 +53,7 @@ export function AffinityWorkspace({ kind = "affinity" }: { kind?: "affinity" | "
   const [items, setItems] = useState<AffinityItem[]>([]);
   /** Collection Story's categories, once written — each its own cover and sections in the deck. */
   const [categories, setCategories] = useState<DeckCategory[]>([]);
-  const [status, setStatus] = useState<"idle" | "writing" | "done" | "failed">("idle");
+  const [status, setStatus] = useState<RunStatus>("idle");
   const [error, setError] = useState("");
   const [exporting, setExporting] = useState(false);
   /** The deck as laid out in the editor — built from the copy the first time it is opened. */
@@ -66,7 +63,6 @@ export function AffinityWorkspace({ kind = "affinity" }: { kind?: "affinity" | "
   /** The editor's latest design, ahead of the debounced save — what an export uses. */
   const latestDesign = useRef<DeckDesign | null>(null);
 
-  const [jobId, setJobId] = useState<string | null>(null);
   const [resultKitId, setResultKitId] = useState<string | null>(null);
 
   /** Collection Story: the bulk list's progress. Bumping the key empties the list for a new kit. */
@@ -83,7 +79,6 @@ export function AffinityWorkspace({ kind = "affinity" }: { kind?: "affinity" | "
     setBulk({ reading: state.reading, overLimit: state.overLimit, categories: state.categories });
   }, []);
 
-  const job = jobId ? (jobs.find((entry) => entry.id === jobId) ?? null) : null;
   const loadKitId = openKitId ?? resultKitId;
   /**
    * Set when a run's copy was too large to come back inline. The job runner
@@ -155,40 +150,42 @@ export function AffinityWorkspace({ kind = "affinity" }: { kind?: "affinity" | "
     };
   }, [loadKitId, openKitId]);
 
-  useSettledJob(job, (settled) => {
-    setJobId(null);
+  const run = useQueuedRun({
+    setStatus,
+    setError,
+    onSettled: (settled) => {
+      if (settled.status !== "completed") {
+        setStatus("failed");
+        setError(failureMessage(settled, "Could not write that catalog copy"));
+        return;
+      }
 
-    if (settled.status !== "completed") {
-      setStatus("failed");
-      setError(failureMessage(settled, "Could not write that catalog copy"));
-      return;
-    }
-
-    const result = settled.result?.result;
-    if (result) {
-      // A New Ideation piece comes back blank on purpose; a note typed for it
-      // at upload is the person's own copy, so it takes that place.
-      const withNotes = result.items.map((item) => {
-        const note = pieces[item.index]?.note;
-        return note && !item.caption ? { ...item, caption: note } : item;
-      });
-      setCollectionName(result.collectionName);
-      setTagline(result.tagline);
-      setItems(withNotes);
-      setCategories(result.categories ?? []);
-      setDesign(null);
-      setDesignKey((key) => key + 1);
-      setStatus("done");
-      if (withNotes.some((item, i) => item !== result.items[i])) pendingNotes.current = withNotes;
-    } else if (settled.result?.kitId) {
-      // Written and saved, just too large to come back inline: restored from
-      // the saved kit by the loader above. Status stays "writing" until then.
-      restoreRun.current = true;
-    } else {
-      setStatus("failed");
-      setError("The model returned no catalog copy");
-    }
-    if (settled.result?.kitId) setResultKitId(settled.result.kitId);
+      const result = settled.result?.result;
+      if (result) {
+        // A New Ideation piece comes back blank on purpose; a note typed for it
+        // at upload is the person's own copy, so it takes that place.
+        const withNotes = result.items.map((item) => {
+          const note = pieces[item.index]?.note;
+          return note && !item.caption ? { ...item, caption: note } : item;
+        });
+        setCollectionName(result.collectionName);
+        setTagline(result.tagline);
+        setItems(withNotes);
+        setCategories(result.categories ?? []);
+        setDesign(null);
+        setDesignKey((key) => key + 1);
+        setStatus("done");
+        if (withNotes.some((item, i) => item !== result.items[i])) pendingNotes.current = withNotes;
+      } else if (settled.result?.kitId) {
+        // Written and saved, just too large to come back inline: restored from
+        // the saved kit by the loader above. Status stays "running" until then.
+        restoreRun.current = true;
+      } else {
+        setStatus("failed");
+        setError("The model returned no catalog copy");
+      }
+      if (settled.result?.kitId) setResultKitId(settled.result.kitId);
+    },
   });
 
   /**
@@ -220,6 +217,7 @@ export function AffinityWorkspace({ kind = "affinity" }: { kind?: "affinity" | "
   );
 
   function reset() {
+    run.reset();
     setPieces([newPiece()]);
     setKit(null);
     setItems([]);
@@ -229,9 +227,6 @@ export function AffinityWorkspace({ kind = "affinity" }: { kind?: "affinity" | "
     setCoverSplit(60);
     setDesign(null);
     latestDesign.current = null;
-    setStatus("idle");
-    setError("");
-    setJobId(null);
     setResultKitId(null);
     setBulkKey((key) => key + 1);
   }
@@ -240,34 +235,23 @@ export function AffinityWorkspace({ kind = "affinity" }: { kind?: "affinity" | "
     const ready = pieces.filter((piece) => piece.image);
     if (ready.length === 0) return;
 
-    setError("");
-    setStatus("writing");
     setItems([]);
-
-    const preview = await makeThumbnail(ready[0].image);
-    const res = await affinity(
-      {
-        items: ready.map((piece) => ({
-          image: piece.image,
-          sheetImages: piece.sheetImages,
-          sheetExcelText: piece.sheetExcelText.filter(Boolean),
-        })),
-        preview,
-        // Only Collection Story groups its pieces; the route ignores them elsewhere.
-        ...(kind === "collection_story" ? { categories: bulk.categories } : {}),
-      },
-      kind
-    );
-
-    if (res.status === "queued" && res.job) {
-      setJobId(res.job.id);
-      track(res.job);
-    } else if (creditGuard(res)) {
-      setStatus("idle");
-    } else {
-      setStatus("failed");
-      setError(res.message || "Could not queue this deck");
-    }
+    await run.start(async () => {
+      const preview = await makeThumbnail(ready[0].image);
+      return affinity(
+        {
+          items: ready.map((piece) => ({
+            image: piece.image,
+            sheetImages: piece.sheetImages,
+            sheetExcelText: piece.sheetExcelText.filter(Boolean),
+          })),
+          preview,
+          // Only Collection Story groups its pieces; the route ignores them elsewhere.
+          ...(kind === "collection_story" ? { categories: bulk.categories } : {}),
+        },
+        kind
+      );
+    }, "Could not queue this deck");
   }
 
   async function downloadPptx() {
@@ -324,7 +308,7 @@ export function AffinityWorkspace({ kind = "affinity" }: { kind?: "affinity" | "
   }
   if (opening) return <OpeningRun label="Opening your catalog…" hint="Loading the pieces and the deck" />;
 
-  const writing = status === "writing";
+  const writing = status === "running";
   const readyCount = pieces.filter((piece) => piece.image).length;
 
   return (
@@ -374,7 +358,7 @@ export function AffinityWorkspace({ kind = "affinity" }: { kind?: "affinity" | "
                       : `Build the ${kind === "collection_story" ? "collection story" : "catalog"} · ${readyCount} piece${readyCount === 1 ? "" : "s"}`}
             </RunButton>
 
-            {writing && job && <JobProgressBar percent={job.progress} />}
+            {writing && run.job && <JobProgressBar percent={run.job.progress} />}
 
             <p className="text-[11px] leading-relaxed text-faint">
               A piece with a production sheet is written up as an existing style, with a real spec caption. A piece with

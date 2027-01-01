@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useRef, useState, type DragEvent } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { ErrorBanner, OpeningRun, RunButton } from "@/components/studio/ToolChrome";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
@@ -23,9 +23,9 @@ import { cn } from "@/lib/utils";
 import { makeThumbnail } from "@/lib/image";
 import { filesToUploadItems, uploadErrorMessage } from "@/lib/uploads";
 import { readSheetFiles, SHEET_FILE_ACCEPT } from "@/lib/sheetFiles";
-import { useCreditGuard } from "@/lib/credit-guard";
-import { useJobs } from "@/lib/jobs-context";
-import { failureMessage, useSettledJob } from "@/lib/useSettledJob";
+import { useFileDrop } from "@/lib/useFileDrop";
+import { useQueuedRun, type RunStatus } from "@/lib/useQueuedRun";
+import { failureMessage } from "@/lib/useSettledJob";
 import { useAuth } from "@/lib/auth-context";
 import { can } from "@/lib/permissions";
 import { ToolAccessNotice } from "@/components/studio/ToolAccessNotice";
@@ -68,8 +68,6 @@ export default function BrandStoryPage() {
  */
 function BrandStoryWorkspace() {
   const { user } = useAuth();
-  const { jobs, track } = useJobs();
-  const creditGuard = useCreditGuard();
   const searchParams = useSearchParams();
   const openKitId = searchParams.get("kitId");
 
@@ -79,20 +77,11 @@ function BrandStoryWorkspace() {
   const [length, setLength] = useState<BrandStoryLength>("medium");
   const [kit, setKit] = useState<MarketingKit | null>(null);
   const [analysis, setAnalysis] = useState("");
-  const [status, setStatus] = useState<"idle" | "writing" | "done" | "failed">("idle");
+  const [status, setStatus] = useState<RunStatus>("idle");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState<"idle" | "saving" | "saved">("idle");
   /** Whether the raw text is showing instead of the laid-out narrative. */
   const [editing, setEditing] = useState(false);
-
-  /**
-   * The run this page is following. State rather than a ref because the
-   * progress bar renders from it — a ref write would not re-render, so the
-   * bar would lag a tick behind the job it is measuring.
-   */
-  const [jobId, setJobId] = useState<string | null>(null);
-
-  const job = jobId ? (jobs.find((entry) => entry.id === jobId) ?? null) : null;
 
   /**
    * The kit a finished run wrote, so an edit has a document to save back to.
@@ -135,20 +124,22 @@ function BrandStoryWorkspace() {
     };
   }, [loadKitId, openKitId]);
 
-  useSettledJob(job, (settled) => {
-    setJobId(null);
+  const run = useQueuedRun({
+    setStatus,
+    setError,
+    onSettled: (settled) => {
+      if (settled.status !== "completed") {
+        setStatus("failed");
+        setError(failureMessage(settled, "Could not write that narrative"));
+        return;
+      }
 
-    if (settled.status !== "completed") {
-      setStatus("failed");
-      setError(failureMessage(settled, "Could not write that narrative"));
-      return;
-    }
-
-    const text = settled.result?.text ?? "";
-    setAnalysis(text);
-    setStatus(text ? "done" : "failed");
-    if (!text) setError("The model returned no narrative");
-    if (settled.result?.kitId) setResultKitId(settled.result.kitId);
+      const text = settled.result?.text ?? "";
+      setAnalysis(text);
+      setStatus(text ? "done" : "failed");
+      if (!text) setError("The model returned no narrative");
+      if (settled.result?.kitId) setResultKitId(settled.result.kitId);
+    },
   });
 
   const save = useCallback(async () => {
@@ -193,36 +184,23 @@ function BrandStoryWorkspace() {
 
   async function handleWrite() {
     if (photos.length === 0) return;
-    setError("");
-    setStatus("writing");
     setAnalysis("");
-
-    const preview = await makeThumbnail(photos[0].dataUrl);
-    const res = await brandStory({ images: photos.map((item) => item.dataUrl), sheetImages, preview, tone, length });
-
-    if (res.status === "queued" && res.job) {
-      setJobId(res.job.id);
-      track(res.job);
-    } else if (creditGuard(res)) {
-      setStatus("idle");
-    } else {
-      setStatus("failed");
-      setError(res.message || "Could not queue this narrative");
-    }
+    await run.start(async () => {
+      const preview = await makeThumbnail(photos[0].dataUrl);
+      return brandStory({ images: photos.map((item) => item.dataUrl), sheetImages, preview, tone, length });
+    }, "Could not queue this narrative");
   }
 
   function reset() {
+    run.reset();
     setPhotos([]);
     setSheetImages([]);
     setKit(null);
     setAnalysis("");
-    setStatus("idle");
-    setError("");
-    setJobId(null);
     setEditing(false);
   }
 
-  const writing = status === "writing";
+  const writing = status === "running";
   const edited = Boolean(kit && analysis !== kit.brandStory?.analysis);
 
   /**
@@ -282,7 +260,7 @@ function BrandStoryWorkspace() {
             </div>
 
             {writing ? (
-              <BrandStoryResult images={storyImages} pending={{ percent: job?.progress ?? null }} />
+              <BrandStoryResult images={storyImages} pending={{ percent: run.job?.progress ?? null }} />
             ) : editing ? (
               <textarea
                 value={analysis}
@@ -432,25 +410,13 @@ function UploadSquare({
   onRemove: (index: number) => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const [dragging, setDragging] = useState(false);
+  const { dragging, dropProps } = useFileDrop((transfer) => transfer.files.length && onFiles([...transfer.files]));
   const filled = thumbs.length > 0;
-
-  function handleDrop(event: DragEvent) {
-    event.preventDefault();
-    setDragging(false);
-    const files = [...event.dataTransfer.files];
-    if (files.length) onFiles(files);
-  }
 
   return (
     <div
       data-paste-box={single ? "photo" : "sheet"}
-      onDrop={handleDrop}
-      onDragOver={(event) => {
-        event.preventDefault();
-        setDragging(true);
-      }}
-      onDragLeave={() => setDragging(false)}
+      {...dropProps}
       className={cn(
         "relative flex h-40 w-40 shrink-0 flex-col overflow-hidden rounded-xl",
         filled && !dragging ? "border border-white/[0.08] bg-surface-raised" : uploadFrame({ dragging })

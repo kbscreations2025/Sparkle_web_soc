@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import Image from "next/image";
 import { Download, Lightbulb, Loader2, Lock, RotateCcw, Rotate3d, X } from "lucide-react";
-import { PiecePicker } from "@/components/studio/PiecePicker";
+import { PiecePicker, viewIcon } from "@/components/studio/PiecePicker";
 import { PromptCard } from "@/components/studio/PromptCard";
 import { ErrorBanner, RunButton } from "@/components/studio/ToolChrome";
 import { GenerationResults } from "@/components/studio/GenerationResults";
@@ -16,16 +16,14 @@ import {
   refineImage,
   IMAGE_EDIT_MODELS,
   DEFAULT_IMAGE_EDIT_MODEL,
-  toModelOptions,
   resolveModelId,
-  type ImageEditModelId,
   type ProductViewCategory,
   type ProductViewId,
 } from "@/lib/api";
 import { compressImage, downloadImage, toEditableImage, editPreview } from "@/lib/image";
 import { useGenerationWorkspace } from "@/lib/useGenerationWorkspace";
 import { useAuth } from "@/lib/auth-context";
-import { useModelQuality } from "@/lib/useModelQuality";
+import { useModelPicker } from "@/lib/useModelPicker";
 import { can } from "@/lib/permissions";
 import { ToolAccessNotice } from "@/components/studio/ToolAccessNotice";
 import { PasteImages } from "@/components/studio/PasteImages";
@@ -33,7 +31,6 @@ import { cn } from "@/lib/utils";
 import { ThumbImage } from "@/components/studio/ThumbImage";
 
 const PERMISSION = "tool.cleaning.run";
-const MODEL_OPTIONS = toModelOptions(IMAGE_EDIT_MODELS);
 
 type View = { id: ProductViewId; label: string; hint: string; example?: string; key?: boolean };
 
@@ -132,8 +129,8 @@ export default function ProductViewsPage() {
   /** Empty boxes the person chose not to generate. */
   const [skipped, setSkipped] = useState<Partial<Record<ProductViewId, boolean>>>({});
   const [notes, setNotes] = useState("");
-  const [model, setModel] = useState<ImageEditModelId>(DEFAULT_IMAGE_EDIT_MODEL);
-  const [quality, setQuality] = useModelQuality(model);
+  const modelPicker = useModelPicker(IMAGE_EDIT_MODELS, DEFAULT_IMAGE_EDIT_MODEL);
+  const { value: model, quality } = modelPicker;
   const [dropTarget, setDropTarget] = useState<ProductViewId | null>(null);
   /** The angles the latest run asked for — the boxes that spin while it works. */
   const [runViews, setRunViews] = useState<ProductViewId[]>([]);
@@ -160,7 +157,7 @@ export default function ProductViewsPage() {
     // where it was placed, each result in the box for its angle.
     onResume: ({ model: resumedModel, generations }) => {
       const resumed = resolveModelId(IMAGE_EDIT_MODELS, resumedModel);
-      if (resumed) setModel(resumed);
+      if (resumed) modelPicker.onChange(resumed);
 
       const runs = generations.filter((turn) => turn.productViews?.outputViews);
       if (runs.length === 0) return;
@@ -290,17 +287,12 @@ export default function ProductViewsPage() {
     return (
       <GenerationResults
         workspace={workspace}
-        modelOptions={MODEL_OPTIONS}
-        modelValue={model}
-        onModelChange={setModel}
-        qualityValue={quality}
-        onQualityChange={setQuality}
+        picker={modelPicker}
         hints={REFINE_HINTS}
         busyLabel="Refining…"
         resetLabel={refining ? "Back to views" : "New views"}
         onReset={refining ? closeRefine : undefined}
         downloadName="view.png"
-        modelLabel={IMAGE_EDIT_MODELS.find((entry) => entry.id === model)?.label}
       />
     );
   }
@@ -487,7 +479,7 @@ export default function ProductViewsPage() {
                             drained
                           )}
                         >
-                          <Image src={view.example} alt="" fill sizes="32px" className="object-contain" />
+                          <Image src={viewIcon(view.example)} alt="" fill sizes="32px" className="object-contain" />
                         </button>
                       )}
                       <div className={cn("min-w-0 flex-1 transition-opacity", off && "opacity-60")}>
@@ -540,7 +532,7 @@ export default function ProductViewsPage() {
               onChange={setNotes}
               rows={2}
               placeholder="Anything the photos don't make clear — the metal, the side stones, the band…"
-              footerEnd={<InlineModelSelect models={IMAGE_EDIT_MODELS} value={model} onChange={setModel} showQuality quality={quality} onQualityChange={setQuality} />}
+              footerEnd={<InlineModelSelect {...modelPicker} />}
             />
 
             <RunButton

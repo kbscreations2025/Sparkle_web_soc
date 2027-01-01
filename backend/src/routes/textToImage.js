@@ -3,6 +3,7 @@ const { requireAuth, requirePermission } = require("../middleware/auth");
 const { resolveProviderModel } = require("../aiRouting");
 const { parseDataUri } = require("../generationService");
 const { queueGeneration, parseImages, refinementPayload, MAX_REFERENCE_PHOTOS } = require("./queueGeneration");
+const { bad } = require("./_shared");
 const { TEXT_TO_IMAGE_JOB } = require("../jobs/textToImage");
 const { clampCount } = require("../jobs/generationRunner");
 const { readTrendCues } = require("../services/trends");
@@ -42,9 +43,7 @@ router.post("/", async (req, res) => {
 
   if (refineImage && instruction) {
     const parsedImage = parseDataUri(refineImage);
-    if (!parsedImage) {
-      return res.status(400).json({ status: "error", message: "refine image must be a data URI", code: "invalid" });
-    }
+    if (!parsedImage) return bad(res, "refine image must be a data URI");
     const refinement = refinementPayload(req.body, parsedImage);
 
     return queueGeneration(req, res, {
@@ -68,9 +67,7 @@ router.post("/", async (req, res) => {
 
   // A reference photo alone is enough to start from, as in Text to Sketch.
   const reference = parseImages(referenceImage).slice(0, MAX_REFERENCE_PHOTOS);
-  if ((!prompt || !String(prompt).trim()) && !reference.length) {
-    return res.status(400).json({ status: "error", message: "a prompt or a reference photo is required", code: "invalid" });
-  }
+  if ((!prompt || !String(prompt).trim()) && !reference.length) return bad(res, "a prompt or a reference photo is required");
 
   const description = String(prompt || "").trim();
   const numImages = clampCount(count);

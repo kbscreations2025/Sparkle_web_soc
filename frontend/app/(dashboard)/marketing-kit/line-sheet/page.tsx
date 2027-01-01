@@ -15,6 +15,7 @@ import { usePageActions } from "@/lib/page-toolbar-context";
 import { ToolAccessNotice } from "@/components/studio/ToolAccessNotice";
 import { exportDesignPptx } from "@/lib/exportAffinity";
 import type { DeckDesign } from "@/lib/deckDesign";
+import { useFileDrop } from "@/lib/useFileDrop";
 import { buildLineSheetDesign, lineSheetPieces, parseLineSheet, type ParsedLineSheet, type PerPage } from "@/lib/lineSheet";
 import { SlideView } from "@/components/studio/deck-editor/SlideView";
 
@@ -45,7 +46,7 @@ export default function LineSheetPage() {
   const [sheet, setSheet] = useState<ParsedLineSheet | null>(null);
   const [status, setStatus] = useState<"idle" | "reading" | "exporting">("idle");
   const [error, setError] = useState("");
-  const [dragging, setDragging] = useState(false);
+  const { dragging, dropProps } = useFileDrop((transfer) => void read(transfer.files?.[0]));
   /** Generate pressed: the page becomes the deck editor until Back. */
   const [generated, setGenerated] = useState(false);
 
@@ -170,7 +171,6 @@ export default function LineSheetPage() {
 
   // From the layout itself: a sheet with many columns goes two cards a slide.
   const slides = built?.slides.length ?? 0;
-  const photoCount = kept ? kept.rows.reduce((sum, row) => sum + row.images.length, 0) : 0;
 
   // Generated: Collection Story's editor takes the whole page, as it does there.
   if (generated && kept && design) {
@@ -445,16 +445,7 @@ export default function LineSheetPage() {
         <button
           type="button"
           onClick={() => input.current?.click()}
-          onDragOver={(event) => {
-            event.preventDefault();
-            setDragging(true);
-          }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={(event) => {
-            event.preventDefault();
-            setDragging(false);
-            read(event.dataTransfer.files?.[0]);
-          }}
+          {...dropProps}
           title="Any Excel .xlsx with photos in its rows — the columns are worked out for you"
           className={cn("flex w-full flex-col items-center justify-center gap-2 rounded-xl px-6 py-10 text-center", uploadFrame({ dragging }))}
         >

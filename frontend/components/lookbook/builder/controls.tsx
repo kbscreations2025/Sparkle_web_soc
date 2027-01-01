@@ -85,7 +85,6 @@ export function Segmented<T extends string>({
   value,
   options,
   onChange,
-  columns,
   stack = false,
   itemWidth,
 }: {
@@ -93,8 +92,6 @@ export function Segmented<T extends string>({
   /** `icon` sits before the (short) label; `title` is the tooltip, for an icon on its own or a word that needs saying more fully. */
   options: { id: T; label?: ReactNode; icon?: ReactNode; title?: string }[];
   onChange: (value: T) => void;
-  /** Wraps into a grid of this many columns instead of one row. */
-  columns?: number;
   /** Icon above a tiny label: how a row of four or five choices fits the narrow panel. */
   stack?: boolean;
   /**
@@ -108,15 +105,8 @@ export function Segmented<T extends string>({
       className={cn(
         "gap-0.5 rounded-lg border border-white/[0.08] bg-white/[0.03] p-0.5",
         // Fixed-size buttons never shrink: in a panel too narrow for the row they wrap to a second line.
-        itemWidth ? "inline-flex max-w-full flex-wrap" : columns ? "grid" : "flex"
+        itemWidth ? "inline-flex max-w-full flex-wrap" : "flex"
       )}
-      style={
-        itemWidth
-          ? undefined
-          : columns
-            ? { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }
-            : undefined
-      }
       role="radiogroup"
     >
       {options.map((option) => (
@@ -244,15 +234,23 @@ export function Toggle({ checked, onChange, label }: { checked: boolean; onChang
       onClick={() => onChange(!checked)}
       className={cn("relative h-5 w-9 shrink-0 rounded-full transition-colors", checked ? "bg-gold" : "bg-white/15")}
     >
-      <span className={cn("absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform", checked ? "translate-x-[18px]" : "translate-x-0.5")} />
+      <span className={cn("absolute left-0 top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform", checked ? "translate-x-[18px]" : "translate-x-0.5")} />
     </button>
   );
 }
 
-export function TextInput({ value, onChange, placeholder, type = "text", prefix }: { value: string; onChange: (value: string) => void; placeholder?: string; type?: string; prefix?: ReactNode }) {
+/** A setting that is only on or off: its name on the left, the switch on the right. */
+export function ToggleField({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (value: boolean) => void }) {
+  return (
+    <Field label={label} hint={hint} inline>
+      <Toggle checked={checked} onChange={onChange} />
+    </Field>
+  );
+}
+
+export function TextInput({ value, onChange, placeholder, type = "text" }: { value: string; onChange: (value: string) => void; placeholder?: string; type?: string }) {
   return (
     <div className="flex h-7 items-center rounded-md border border-white/[0.08] bg-white/[0.03] focus-within:border-gold/40">
-      {prefix && <span className="pl-2 text-[12px] text-faint">{prefix}</span>}
       <input
         type={type}
         value={value}
@@ -275,7 +273,6 @@ export function NumberInput({
   min,
   max,
   onChange,
-  suffix,
   label,
   units,
   unit,
@@ -285,9 +282,8 @@ export function NumberInput({
   min: number;
   max: number;
   onChange: (value: number) => void;
-  suffix?: string;
   label: string;
-  /** Units to choose from, e.g. ["px", "vw"]; the chosen one is `unit`. Replaces `suffix`. */
+  /** Units to choose from, e.g. ["px", "vw"]; the chosen one is `unit`. */
   units?: { id: string; title: string }[];
   unit?: string;
   onUnitChange?: (unit: string) => void;
@@ -314,7 +310,7 @@ export function NumberInput({
         }}
         className="h-full min-w-0 flex-1 bg-transparent px-2 text-[11.5px] tabular-nums text-cream outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
       />
-      {units && onUnitChange ? (
+      {units && onUnitChange && (
         <div className="mr-0.5 flex shrink-0 gap-0.5 rounded-md bg-white/[0.04] p-0.5" role="radiogroup" aria-label="Unit">
           {units.map((option) => (
             <button
@@ -333,8 +329,6 @@ export function NumberInput({
             </button>
           ))}
         </div>
-      ) : (
-        suffix && <span className="pr-2 text-[10.5px] text-faint">{suffix}</span>
       )}
     </div>
   );

@@ -474,15 +474,9 @@ function TenantCredits({ tenantId, onBack }: { tenantId: string; onBack: () => v
 function AmountControls({
   onGrant,
   onRevoke,
-  grantLabel = "Grant",
-  disabled = false,
 }: {
   onGrant: (amount: number) => void;
   onRevoke: (amount: number) => void;
-  /** "Grant" when staff are issuing new credit, "Give" when an admin shares out the pool. */
-  grantLabel?: string;
-  /** Set when there is nothing left in the pool to hand out. */
-  disabled?: boolean;
 }) {
   const [amount, setAmount] = useState(5000);
 
@@ -499,11 +493,10 @@ function AmountControls({
       <button
         type="button"
         onClick={() => onGrant(amount)}
-        disabled={disabled}
-        title={disabled ? "The pool is empty" : grantLabel}
-        className="flex min-h-8 items-center gap-1 rounded-lg border border-gold/30 bg-gold/10 px-2.5 py-1 text-[11px] font-medium text-gold transition-colors hover:bg-gold/15 disabled:cursor-not-allowed disabled:opacity-40"
+        title="Grant"
+        className="flex min-h-8 items-center gap-1 rounded-lg border border-gold/30 bg-gold/10 px-2.5 py-1 text-[11px] font-medium text-gold transition-colors hover:bg-gold/15"
       >
-        <Plus size={12} /> {grantLabel}
+        <Plus size={12} /> Grant
       </button>
       <button
         type="button"

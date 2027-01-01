@@ -1,5 +1,6 @@
 import {
   LOOKBOOK_VERSION,
+  PRELOADER_STYLES,
   VARIANTS,
   type CardAnimation,
   type CardOf,
@@ -51,6 +52,8 @@ export const DEFAULT_THEME: LookbookTheme = {
   logoSize: 40,
   logoPlacement: "center",
   brandName: "",
+  // Off here, which is what a page saved before there was one opens with; a new page starts with it on (blank.ts).
+  preloader: { enabled: false, style: "classic", color: "#080808", steps: 10, speed: "normal", from: "left", leaves: "up", hold: 0.2, showText: true, text: "", textSize: 100, textFont: null, textPlace: "middle", wordsColor: null, showLogo: false, onceOnly: false },
 };
 
 export function defaultStyle(type: CardType): CardStyle {
@@ -335,6 +338,8 @@ export function normalizeDesign(raw: unknown): LookbookDesign {
   const theme = mergeTyped(DEFAULT_THEME, saved.theme);
   const logo = isObject(saved.theme) && isObject(saved.theme.logo) ? saved.theme.logo : null;
   theme.logo = logo && typeof logo.url === "string" ? (logo as unknown as LookbookTheme["logo"]) : null;
+  theme.preloader = mergeTyped(DEFAULT_THEME.preloader, theme.preloader);
+  if (!PRELOADER_STYLES.includes(theme.preloader.style)) theme.preloader.style = "classic";
   const meta = isObject(saved.meta) ? saved.meta : {};
   return {
     version: LOOKBOOK_VERSION,

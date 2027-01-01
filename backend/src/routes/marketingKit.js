@@ -4,7 +4,10 @@ const { resolveProviderModel } = require("../aiRouting");
 const { parseDataUri } = require("../generationService");
 const { queueGeneration, parseImages, refinementPayload } = require("./queueGeneration");
 const { resolveBaseModel, modelPayload } = require("./baseModel");
+const { bad, notFound } = require("./_shared");
+const { clean, oneLine } = require("../text");
 const {
+  KIT_MODEL,
   BRAND_STORY_JOB,
   AFFINITY_JOB,
   COLLECTION_STORY_JOB,
@@ -13,26 +16,23 @@ const {
   CHARM_STORY_JOB,
   ON_MODEL_JOB,
 } = require("../jobs/marketingKit");
-const { CHARM_METAL_IDS, CHARM_ASPECT_RATIOS } = require("../prompts/charmStory");
-const {
-  ON_MODEL_PIECE_TYPES,
-  ON_MODEL_ARRANGEMENTS,
-  ON_MODEL_TONES,
-  ON_MODEL_ASPECT_RATIOS,
-} = require("../prompts/onModel");
+const { ASPECT_RATIOS } = require("../prompts/textToImage");
+const { CHARM_METAL_IDS } = require("../prompts/charmStory");
+const { ON_MODEL_PIECE_TYPES, ON_MODEL_ARRANGEMENTS, ON_MODEL_TONES } = require("../prompts/onModel");
 const { BRAND_STORY_TONES, BRAND_STORY_LENGTHS } = require("../prompts/marketingKit");
-const { FESTIVE_EVENT_IDS, FESTIVE_ASPECT_RATIOS, POSTER_FONT_IDS, eventLabel } = require("../prompts/festivePoster");
+const { FESTIVE_EVENT_IDS, POSTER_FONT_IDS, eventLabel } = require("../prompts/festivePoster");
 const { clampCount } = require("../jobs/generationRunner");
 const { MARKETING_KIT_TYPES } = require("../models/marketingKit");
-const MarketingKit = require("../models/marketingKit");
 const Generation = require("../models/generation");
-const mongoose = require("mongoose");
 const { PRESENTATION_JOB, PRESENTATION_EDIT_JOB, PRESENTATION_REDESIGN_JOB } = require("../jobs/presentation");
 const kits = require("../services/marketingKits");
 
 const router = express.Router();
 
 router.use(requireAuth, requirePermission("tool.marketing_kit.run"));
+
+/** How every run that writes words is queued: on the one model that writes kits, which nobody picks. */
+const WRITER = { provider: "gemini", model: KIT_MODEL.modelId, modelLabel: KIT_MODEL.modelLabel };
 
 /** Eight pieces is where the model's attention — and its token budget — runs out. */
 const MAX_AFFINITY_ITEMS = 8;
@@ -56,22 +56,12 @@ router.post("/brand-story", async (req, res) => {
   const length = Object.hasOwn(BRAND_STORY_LENGTHS, req.body?.length) ? req.body.length : "medium";
 
   const parsedImages = parseImages(images);
-  if (parsedImages.length === 0) {
-    return res.status(400).json({ status: "error", message: "at least one photo is required", code: "invalid" });
-  }
+  if (parsedImages.length === 0) return bad(res, "at least one photo is required");
 
   return queueGeneration(req, res, {
     type: BRAND_STORY_JOB,
     tool: "marketing_kit",
-    request: {
-      provider: "gemini",
-      model: "gemini-2.5-pro",
-      modelLabel: "Sparkle 2.5 Pro",
-      kind: "brand_story",
-      imageCount: parsedImages.length,
-      tone,
-      length,
-    },
+    request: { ...WRITER, kind: "brand_story", imageCount: parsedImages.length, tone, length },
     payload: {
       images: parsedImages,
       sheetImages: parseImages(sheetImages),
@@ -101,9 +91,7 @@ async function queueAffinityRun(req, res, { type, kind, name }) {
   const { items, preview, conversationId } = req.body || {};
   const max = kind === "collection_story" ? MAX_COLLECTION_ITEMS : MAX_AFFINITY_ITEMS;
 
-  if (!Array.isArray(items) || items.length === 0) {
-    return res.status(400).json({ status: "error", message: "no pieces provided", code: "invalid" });
-  }
+  if (!Array.isArray(items) || items.length === 0) return bad(res, "no pieces provided");
   if (items.length > max) {
     return res.status(400).json({
       status: "error",
@@ -113,9 +101,7 @@ async function queueAffinityRun(req, res, { type, kind, name }) {
   }
 
   const categories = kind === "collection_story" ? readCategories(req.body?.categories, items.length) : [];
-  if (categories === null) {
-    return res.status(400).json({ status: "error", message: "every piece must be in at least one category", code: "invalid" });
-  }
+  if (categories === null) return bad(res, "every piece must be in at least one category");
 
   // Parsed here so the worker never re-parses a data URI, and so a piece
   // whose photo isn't really an image is rejected before anything is queued.
@@ -125,17 +111,13 @@ async function queueAffinityRun(req, res, { type, kind, name }) {
     sheetExcelText: Array.isArray(item?.sheetExcelText) ? item.sheetExcelText.filter((text) => typeof text === "string") : [],
   }));
 
-  if (parsedItems.every((item) => !item.image)) {
-    return res.status(400).json({ status: "error", message: "each piece needs a photo", code: "invalid" });
-  }
+  if (parsedItems.every((item) => !item.image)) return bad(res, "each piece needs a photo");
 
   return queueGeneration(req, res, {
     type,
     tool: "marketing_kit",
     request: {
-      provider: "gemini",
-      model: "gemini-2.5-pro",
-      modelLabel: "Sparkle 2.5 Pro",
+      ...WRITER,
       kind,
       itemCount: parsedItems.length,
       withSheets: parsedItems.filter((item) => item.sheetImages.length || item.sheetExcelText.length).length,
@@ -168,7 +150,7 @@ function readCategories(value, itemCount) {
     const cover = Number(entry.coverIndex);
     categories.push({
       // The person's grouping name — a hint for the model, which writes the real one.
-      label: typeof entry.label === "string" ? entry.label.trim().slice(0, 100) : "",
+      label: clean(entry.label, 100),
       pieceIndexes,
       coverIndex: pieceIndexes.includes(cover) ? cover : pieceIndexes[0],
     });
@@ -177,6 +159,71 @@ function readCategories(value, itemCount) {
   if (seen.size !== itemCount) return null;
   // One group is just the plain deck — no category covers needed.
   return categories.length > 1 ? categories : [];
+}
+
+/*
+ * ── Picture runs ────────────────────────────────────────────────────────────
+ * What Campaign Kit, Festive Poster, Charm Shots and Styled on Model share.
+ * `name` is the tool in the audit log; `request` and `payload` are what it
+ * adds to the fields they all queue.
+ */
+
+/** Retouching one picture edits it and costs one image, rather than making another whole kit. */
+function queueRetouch(req, res, { type, name, request, payload }) {
+  const { provider, model, modelLabel, quality } = resolveProviderModel(req.body.model, req.body.quality);
+  const parsed = parseDataUri(req.body.refineImage);
+  if (!parsed) return bad(res, "refine image must be a data URI");
+
+  return queueGeneration(req, res, {
+    type,
+    tool: "marketing_kit",
+    request: { provider, model, modelLabel, quality, ...request, isRefinement: true, conversationId: req.body.conversationId || null },
+    payload: { ...refinementPayload(req.body, parsed), ...payload },
+    message: `queued a ${name} retouch on ${modelLabel}`,
+  });
+}
+
+/**
+ * A first run: `count` images of the same pieces, each charged on its own.
+ * `opening` is how the chat's first message starts, before the person's brief.
+ * (Campaign Kit, always the same four shots, queues its own.)
+ */
+function queueShots(req, res, { type, name, request, payload, pieces, options, count, opening }) {
+  const { model: requestedModel, quality: requestedQuality, conversationId, preview } = req.body;
+  const { provider, model, modelLabel, quality } = resolveProviderModel(requestedModel, requestedQuality);
+
+  return queueGeneration(req, res, {
+    type,
+    tool: "marketing_kit",
+    preview,
+    request: {
+      provider,
+      model,
+      modelLabel,
+      quality,
+      ...request,
+      isRefinement: false,
+      jewelryCount: pieces.length,
+      aspect: options.aspect,
+      count,
+      conversationId: conversationId || null,
+    },
+    payload: {
+      isRefinement: false,
+      sourceImages: pieces,
+      ...payload,
+      options,
+      count,
+      defaultCount: 1,
+      // The frame shape itself, not only the words — see gemini generateImage.
+      aspectRatio: ASPECT_RATIOS[options.aspect],
+      userPrompt: `${opening}${options.description ? ` — ${options.description}` : ""}`,
+      requestedModel,
+      requestedQuality,
+      conversationId: conversationId || null,
+    },
+    message: `queued ${name} (${count} image${count > 1 ? "s" : ""}) on ${modelLabel}`,
+  });
 }
 
 /*
@@ -201,48 +248,19 @@ router.post("/campaign", async (req, res) => {
     conversationId,
   } = req.body || {};
 
-  const { provider, model, modelLabel, quality } = resolveProviderModel(requestedModel, requestedQuality);
-
-  // Retouching one shot costs one image, not another whole kit.
   if (refineImage && instruction) {
-    const parsed = parseDataUri(refineImage);
-    if (!parsed) {
-      return res.status(400).json({ status: "error", message: "refine image must be a data URI", code: "invalid" });
-    }
-
-    return queueGeneration(req, res, {
-      type: CAMPAIGN_KIT_JOB,
-      tool: "marketing_kit",
-      request: {
-        provider,
-        model,
-        modelLabel,
-        quality,
-        kind: "campaign",
-        isRefinement: true,
-        shotLabel: shotLabel || null,
-        conversationId: conversationId || null,
-      },
-      payload: { ...refinementPayload(req.body, parsed), shotLabel: shotLabel || null },
-      message: `queued a Campaign Kit retouch on ${modelLabel}`,
-    });
+    // Whether a person is in the shot is read off its label: see prompts/campaignKit.js.
+    const shot = { shotLabel: shotLabel || null };
+    return queueRetouch(req, res, { type: CAMPAIGN_KIT_JOB, name: "Campaign Kit", request: { kind: "campaign", ...shot }, payload: shot });
   }
 
   const jewelryList = parseImages(jewelryImages);
-  if (jewelryList.length === 0) {
-    return res.status(400).json({ status: "error", message: "at least one jewellery photo is required", code: "invalid" });
-  }
+  if (jewelryList.length === 0) return bad(res, "at least one jewellery photo is required");
 
-  let baseModel;
-  try {
-    baseModel = await resolveBaseModel({ dbUser: req.dbUser, modelId, modelImage });
-  } catch (err) {
-    return res.status(400).json({ status: "error", message: err.message, code: "invalid" });
-  }
-  if (!baseModel) {
-    return res.status(400).json({ status: "error", message: "choose a model for the lifestyle shots", code: "invalid" });
-  }
+  const { baseModel, error } = await resolveBaseModel({ dbUser: req.dbUser, modelId, modelImage, missing: "choose a model for the lifestyle shots" });
+  if (error) return bad(res, error.message);
 
+  const { provider, model, modelLabel, quality } = resolveProviderModel(requestedModel, requestedQuality);
   const options = {
     description: description || "",
     aspect: aspect || "square",
@@ -295,58 +313,27 @@ const MAX_FESTIVE_VARIATIONS = 4;
 
 /** The poster's words and title font, cleaned — or null for a poster with no text. */
 function readPosterText(value) {
-  const line = (entry, max) => (typeof entry === "string" ? entry.replace(/\s+/g, " ").trim().slice(0, max) : "");
   // Asked for with every line left empty is still a poster with text: the
   // model writes the words itself (see textBlock in prompts/festivePoster.js).
   if (!value || value.enabled === false) return null;
-  const headline = line(value.headline, 60);
   return {
-    headline,
-    subtitle: line(value.subtitle, 60),
-    tagline: line(value.tagline, 90),
+    headline: oneLine(value.headline, 60),
+    subtitle: oneLine(value.subtitle, 60),
+    tagline: oneLine(value.tagline, 90),
     font: POSTER_FONT_IDS.includes(value.font) ? value.font : "surprise",
     placement: ["left", "center", "right"].includes(value.placement) ? value.placement : "center",
   };
 }
 
 router.post("/festive", async (req, res) => {
-  const {
-    jewelryImages,
-    event,
-    customEvent,
-    description,
-    aspect,
-    count,
-    model: requestedModel,
-    quality: requestedQuality,
-    refineImage,
-    instruction,
-    conversationId,
-    preview,
-  } = req.body || {};
+  const { jewelryImages, event, customEvent, description, aspect, count, refineImage, instruction } = req.body || {};
 
-  const { provider, model, modelLabel, quality } = resolveProviderModel(requestedModel, requestedQuality);
-
-  // Retouching one poster costs one image and edits it — no new kit.
   if (refineImage && instruction) {
-    const parsed = parseDataUri(refineImage);
-    if (!parsed) {
-      return res.status(400).json({ status: "error", message: "refine image must be a data URI", code: "invalid" });
-    }
-
-    return queueGeneration(req, res, {
-      type: FESTIVE_POSTER_JOB,
-      tool: "marketing_kit",
-      request: { provider, model, modelLabel, quality, kind: "festive", isRefinement: true, conversationId: conversationId || null },
-      payload: refinementPayload(req.body, parsed),
-      message: `queued a Poster retouch on ${modelLabel}`,
-    });
+    return queueRetouch(req, res, { type: FESTIVE_POSTER_JOB, name: "Poster", request: { kind: "festive" } });
   }
 
   const pieces = parseImages(jewelryImages);
-  if (pieces.length === 0) {
-    return res.status(400).json({ status: "error", message: "add at least one jewellery photo", code: "invalid" });
-  }
+  if (pieces.length === 0) return bad(res, "add at least one jewellery photo");
   if (pieces.length > MAX_FESTIVE_PIECES) {
     return res.status(400).json({
       status: "error",
@@ -355,51 +342,26 @@ router.post("/festive", async (req, res) => {
     });
   }
 
-  const custom = typeof customEvent === "string" ? customEvent.trim().slice(0, 200) : "";
-  if (!custom && !FESTIVE_EVENT_IDS.includes(event)) {
-    return res.status(400).json({ status: "error", message: "choose an event, or type your own", code: "invalid" });
-  }
+  const custom = clean(customEvent, 200);
+  if (!custom && !FESTIVE_EVENT_IDS.includes(event)) return bad(res, "choose an event, or type your own");
 
   const options = {
     eventId: custom ? null : event,
     customEvent: custom || null,
     description: typeof description === "string" ? description.slice(0, 1000) : "",
-    aspect: Object.hasOwn(FESTIVE_ASPECT_RATIOS, aspect) ? aspect : "square",
+    aspect: Object.hasOwn(ASPECT_RATIOS, aspect) ? aspect : "square",
     text: readPosterText(req.body?.text),
   };
-  const variations = Math.min(MAX_FESTIVE_VARIATIONS, clampCount(count, 1));
+  const poster = `${eventLabel(options)} poster`;
 
-  return queueGeneration(req, res, {
+  return queueShots(req, res, {
     type: FESTIVE_POSTER_JOB,
-    tool: "marketing_kit",
-    preview,
-    request: {
-      provider,
-      model,
-      modelLabel,
-      quality,
-      kind: "festive",
-      isRefinement: false,
-      event: eventLabel(options),
-      jewelryCount: pieces.length,
-      aspect: options.aspect,
-      count: variations,
-      conversationId: conversationId || null,
-    },
-    payload: {
-      isRefinement: false,
-      sourceImages: pieces,
-      options,
-      count: variations,
-      defaultCount: 1,
-      // The frame shape itself, not only the words — see gemini generateImage.
-      aspectRatio: FESTIVE_ASPECT_RATIOS[options.aspect],
-      userPrompt: `${eventLabel(options)} poster${options.description ? ` — ${options.description}` : ""}`,
-      requestedModel,
-      requestedQuality,
-      conversationId: conversationId || null,
-    },
-    message: `queued a ${eventLabel(options)} poster (${variations} image${variations > 1 ? "s" : ""}) on ${modelLabel}`,
+    name: `a ${poster}`,
+    request: { kind: "festive", event: eventLabel(options) },
+    pieces,
+    options,
+    count: Math.min(MAX_FESTIVE_VARIATIONS, clampCount(count, 1)),
+    opening: poster,
   });
 });
 
@@ -420,40 +382,14 @@ const MAX_CHARM_IMAGES = 8;
 const MAX_CHARMS = 30;
 
 router.post("/charms", async (req, res) => {
-  const {
-    charmImages,
-    metal,
-    description,
-    aspect,
-    count,
-    model: requestedModel,
-    quality: requestedQuality,
-    refineImage,
-    instruction,
-    conversationId,
-    preview,
-  } = req.body || {};
+  const { charmImages, metal, description, aspect, count, refineImage, instruction } = req.body || {};
+  // `mode` is what the queue rail and toasts reopen the run by (frontend lib/nav.ts workspacePathFor).
+  const tool = { type: CHARM_STORY_JOB, name: "Charm Shots", request: { kind: "charms", mode: "charms" } };
 
-  const { provider, model, modelLabel, quality } = resolveProviderModel(requestedModel, requestedQuality);
-
-  if (refineImage && instruction) {
-    const parsed = parseDataUri(refineImage);
-    if (!parsed) {
-      return res.status(400).json({ status: "error", message: "refine image must be a data URI", code: "invalid" });
-    }
-    return queueGeneration(req, res, {
-      type: CHARM_STORY_JOB,
-      tool: "marketing_kit",
-      request: { provider, model, modelLabel, quality, kind: "charms", mode: "charms", isRefinement: true, conversationId: conversationId || null },
-      payload: refinementPayload(req.body, parsed),
-      message: `queued a Charm Shots retouch on ${modelLabel}`,
-    });
-  }
+  if (refineImage && instruction) return queueRetouch(req, res, tool);
 
   const pieces = parseImages(charmImages);
-  if (pieces.length === 0) {
-    return res.status(400).json({ status: "error", message: "add at least one charm photo", code: "invalid" });
-  }
+  if (pieces.length === 0) return bad(res, "add at least one charm photo");
   if (pieces.length > MAX_CHARMS) {
     return res.status(400).json({ status: "error", message: `use at most ${MAX_CHARMS} charms`, code: "too_many_items" });
   }
@@ -461,43 +397,16 @@ router.post("/charms", async (req, res) => {
   const options = {
     metal: CHARM_METAL_IDS.includes(metal) ? metal : "match",
     // The brief, when written, sets the scene (see sceneBlock in prompts/charmStory.js).
-    description: typeof description === "string" ? description.replace(/\s+/g, " ").trim().slice(0, 1000) : "",
-    aspect: Object.hasOwn(CHARM_ASPECT_RATIOS, aspect) ? aspect : "portrait",
+    description: oneLine(description, 1000),
+    aspect: Object.hasOwn(ASPECT_RATIOS, aspect) ? aspect : "portrait",
   };
-  const images = Math.min(MAX_CHARM_IMAGES, clampCount(count, 1));
 
-  return queueGeneration(req, res, {
-    type: CHARM_STORY_JOB,
-    tool: "marketing_kit",
-    preview,
-    request: {
-      provider,
-      model,
-      modelLabel,
-      quality,
-      kind: "charms",
-      // What the queue rail and toasts reopen the run by (frontend lib/nav.ts workspacePathFor).
-      mode: "charms",
-      isRefinement: false,
-      jewelryCount: pieces.length,
-      aspect: options.aspect,
-      count: images,
-      conversationId: conversationId || null,
-    },
-    payload: {
-      isRefinement: false,
-      sourceImages: pieces,
-      options,
-      count: images,
-      defaultCount: 1,
-      // The frame shape itself, not only the words — see gemini generateImage.
-      aspectRatio: CHARM_ASPECT_RATIOS[options.aspect],
-      userPrompt: `Charm Shots — ${pieces.length} charm${pieces.length > 1 ? "s" : ""} on one chain${options.description ? ` — ${options.description}` : ""}`,
-      requestedModel,
-      requestedQuality,
-      conversationId: conversationId || null,
-    },
-    message: `queued Charm Shots (${images} image${images > 1 ? "s" : ""}) on ${modelLabel}`,
+  return queueShots(req, res, {
+    ...tool,
+    pieces,
+    options,
+    count: Math.min(MAX_CHARM_IMAGES, clampCount(count, 1)),
+    opening: `Charm Shots — ${pieces.length} charm${pieces.length > 1 ? "s" : ""} on one chain`,
   });
 });
 
@@ -526,34 +435,15 @@ router.post("/on-model", async (req, res) => {
     // pieces. Without one, the model is created in the shot, as before.
     modelId,
     modelImage,
-    model: requestedModel,
-    quality: requestedQuality,
     refineImage,
     instruction,
-    conversationId,
-    preview,
   } = req.body || {};
+  const tool = { type: ON_MODEL_JOB, name: "Styled on Model", request: { kind: "on_model", mode: "on_model" } };
 
-  const { provider, model, modelLabel, quality } = resolveProviderModel(requestedModel, requestedQuality);
-
-  if (refineImage && instruction) {
-    const parsed = parseDataUri(refineImage);
-    if (!parsed) {
-      return res.status(400).json({ status: "error", message: "refine image must be a data URI", code: "invalid" });
-    }
-    return queueGeneration(req, res, {
-      type: ON_MODEL_JOB,
-      tool: "marketing_kit",
-      request: { provider, model, modelLabel, quality, kind: "on_model", mode: "on_model", isRefinement: true, conversationId: conversationId || null },
-      payload: refinementPayload(req.body, parsed),
-      message: `queued a Styled on Model retouch on ${modelLabel}`,
-    });
-  }
+  if (refineImage && instruction) return queueRetouch(req, res, tool);
 
   const pieces = parseImages(jewelryImages);
-  if (pieces.length === 0) {
-    return res.status(400).json({ status: "error", message: "add at least one jewellery photo", code: "invalid" });
-  }
+  if (pieces.length === 0) return bad(res, "add at least one jewellery photo");
   if (pieces.length > MAX_ON_MODEL_PIECES) {
     return res.status(400).json({
       status: "error",
@@ -568,17 +458,12 @@ router.post("/on-model", async (req, res) => {
     arrangement: ON_MODEL_ARRANGEMENTS.includes(arrangement) ? arrangement : "auto",
     tone: ON_MODEL_TONES.includes(tone) ? tone : "natural",
     // The brief, when written, leads (see sceneBlock in prompts/onModel.js).
-    description: typeof description === "string" ? description.replace(/\s+/g, " ").trim().slice(0, 1000) : "",
-    aspect: Object.hasOwn(ON_MODEL_ASPECT_RATIOS, aspect) ? aspect : "portrait",
+    description: oneLine(description, 1000),
+    aspect: Object.hasOwn(ASPECT_RATIOS, aspect) ? aspect : "portrait",
   };
-  const images = Math.min(MAX_ON_MODEL_IMAGES, clampCount(count, 1));
 
-  let baseModel = null;
-  try {
-    baseModel = await resolveBaseModel({ dbUser: req.dbUser, modelId, modelImage });
-  } catch (err) {
-    return res.status(400).json({ status: "error", message: err.message, code: "invalid" });
-  }
+  const { baseModel, error } = await resolveBaseModel({ dbUser: req.dbUser, modelId, modelImage });
+  if (error) return bad(res, error.message);
   /*
    * Same shape as Campaign Kit: a library model by reference (read when the
    * job runs), or an upload still saving as the first source image —
@@ -591,39 +476,15 @@ router.post("/on-model", async (req, res) => {
         // The pieces keep the role they had before a model could be picked.
         ...(baseModel.ref ? {} : { sourceRoles: ["model", ...pieces.map(() => "uploaded")] }),
       }
-    : { sourceImages: pieces, modelSource: null };
+    : { modelSource: null };
 
-  return queueGeneration(req, res, {
-    type: ON_MODEL_JOB,
-    tool: "marketing_kit",
-    preview,
-    request: {
-      provider,
-      model,
-      modelLabel,
-      quality,
-      kind: "on_model",
-      mode: "on_model",
-      isRefinement: false,
-      jewelryCount: pieces.length,
-      aspect: options.aspect,
-      count: images,
-      conversationId: conversationId || null,
-    },
-    payload: {
-      isRefinement: false,
-      ...modelFields,
-      options,
-      count: images,
-      defaultCount: 1,
-      // The frame shape itself, not only the words — see gemini generateImage.
-      aspectRatio: ON_MODEL_ASPECT_RATIOS[options.aspect],
-      userPrompt: `Styled on Model — ${pieces.length} piece${pieces.length > 1 ? "s" : ""}${options.description ? ` — ${options.description}` : ""}`,
-      requestedModel,
-      requestedQuality,
-      conversationId: conversationId || null,
-    },
-    message: `queued Styled on Model (${images} image${images > 1 ? "s" : ""}) on ${modelLabel}`,
+  return queueShots(req, res, {
+    ...tool,
+    payload: modelFields,
+    pieces,
+    options,
+    count: Math.min(MAX_ON_MODEL_IMAGES, clampCount(count, 1)),
+    opening: `Styled on Model — ${pieces.length} piece${pieces.length > 1 ? "s" : ""}`,
   });
 });
 
@@ -637,8 +498,6 @@ const MAX_PRESENTATION_IMAGES = 30;
 const MAX_PRESENTATION_SOURCES = 20;
 const PRESENTATION_STYLES = ["auto", "luxury", "minimal", "corporate", "bold", "editorial"];
 const PRESENTATION_LENGTHS = ["auto", "short", "medium", "long"];
-
-const clean = (value, max) => (typeof value === "string" ? value.trim().slice(0, max) : "");
 
 router.post("/presentation", async (req, res) => {
   const { sources, images, preview, conversationId } = req.body || {};
@@ -661,11 +520,7 @@ router.post("/presentation", async (req, res) => {
     .filter(Boolean);
 
   if (!readSources.length && !readImages.length && brief.length < 10) {
-    return res.status(400).json({
-      status: "error",
-      message: "Add some files or pictures, or describe the presentation you want",
-      code: "invalid",
-    });
+    return bad(res, "Add some files or pictures, or describe the presentation you want");
   }
 
   return queueGeneration(req, res, {
@@ -673,9 +528,7 @@ router.post("/presentation", async (req, res) => {
     tool: "marketing_kit",
     preview,
     request: {
-      provider: "gemini",
-      model: "gemini-2.5-pro",
-      modelLabel: "Sparkle 2.5 Pro",
+      ...WRITER,
       kind: "presentation",
       sourceCount: readSources.length,
       // Not `imageCount`: the quote reads that as how many images a run
@@ -704,9 +557,7 @@ router.post("/presentation/redesign", async (req, res) => {
   const { images, design, outline, source } = req.body || {};
   const validDesign = design && design.version === 1 && Array.isArray(design.slides) && design.slides.length > 0;
   const validOutline = outline && Array.isArray(outline.slides) && outline.slides.length > 0;
-  if (!validDesign || !validOutline) {
-    return res.status(400).json({ status: "error", message: "That deck couldn't be read. Please try again.", code: "invalid" });
-  }
+  if (!validDesign || !validOutline) return bad(res, "That deck couldn't be read. Please try again.");
   // Optional: without it the deck still saves, it just can't be rearranged by description later.
   const validSource =
     source && typeof source === "object" && Array.isArray(source.slides) && JSON.stringify(source).length <= MAX_REDESIGN_SOURCE_BYTES;
@@ -748,6 +599,16 @@ router.post("/presentation/redesign", async (req, res) => {
   }
 });
 
+/** The thread a deck was built in. Every later turn joins it, so History shows one conversation per deck rather than one per message. */
+async function threadOf(kit) {
+  const run = kit.generationId ? await Generation.findById(kit.generationId).select("conversationId").lean() : null;
+  return run?.conversationId ? String(run.conversationId) : null;
+}
+
+/** The thread an edit sees — enough to resolve "that slide" or "undo it", not the whole history. */
+const EDIT_HISTORY_MESSAGES = 8;
+const recentMessages = (kit) => (kit.presentation.messages ?? []).slice(-EDIT_HISTORY_MESSAGES).map(({ role, text }) => ({ role, text }));
+
 /*
  * A description of how a redesigned deck should be arranged ("slides 1, 2, 6,
  * 10 and 14 are concept slides; the pencil sketches are background drama"),
@@ -760,14 +621,10 @@ const MAX_PLAN_CURRENT_BYTES = 20_000;
 
 router.post("/presentation/redesign/plan", async (req, res) => {
   const instruction = clean(req.body?.instruction, 4000);
-  if (!instruction) return res.status(400).json({ status: "error", message: "Describe how the slides should be arranged", code: "invalid" });
+  if (!instruction) return bad(res, "Describe how the slides should be arranged");
 
   const kitId = String(req.body?.kitId || "");
-  const kit = mongoose.Types.ObjectId.isValid(kitId)
-    ? await MarketingKit.findOne({ _id: kitId, tenantId: req.dbUser.tenantId, userId: req.dbUser._id, deletedAt: null })
-        .select("generationId presentation.images presentation.messages presentation.redesign")
-        .lean()
-    : null;
+  const kit = await kits.findOwnKit(req.dbUser, kitId)?.select("generationId presentation.images presentation.messages presentation.redesign").lean();
   if (!kit?.presentation?.redesign?.source) {
     return res.status(404).json({ status: "error", message: "That deck can't be rearranged by description", code: "not_found" });
   }
@@ -778,54 +635,38 @@ router.post("/presentation/redesign/plan", async (req, res) => {
     .map((picture) => ({ id: clean(picture?.id, 40), piece: Number(picture?.piece) }))
     .filter((picture) => picture.id && Number.isInteger(picture.piece) && picture.piece >= 0 && picture.piece < imageCount);
   const current = req.body?.current && typeof req.body.current === "object" ? req.body.current : {};
-  if (JSON.stringify(current).length > MAX_PLAN_CURRENT_BYTES) {
-    return res.status(400).json({ status: "error", message: "That deck couldn't be read. Please try again.", code: "invalid" });
-  }
+  if (JSON.stringify(current).length > MAX_PLAN_CURRENT_BYTES) return bad(res, "That deck couldn't be read. Please try again.");
 
-  // Every description joins the deck's own thread, so History shows one conversation per deck.
-  const conversationId = kit.generationId
-    ? (await Generation.findById(kit.generationId).select("conversationId").lean())?.conversationId
-    : null;
+  const conversationId = await threadOf(kit);
 
   return queueGeneration(req, res, {
     type: PRESENTATION_REDESIGN_JOB,
     tool: "marketing_kit",
-    request: {
-      provider: "gemini",
-      model: "gemini-2.5-pro",
-      modelLabel: "Sparkle 2.5 Pro",
-      kind: "presentation",
-      isRedesign: true,
-      kitId,
-      count: 1,
-      conversationId: conversationId ? String(conversationId) : null,
-    },
+    request: { ...WRITER, kind: "presentation", isRedesign: true, kitId, count: 1, conversationId },
     payload: {
       kitId,
       instruction,
       summary: clean(req.body?.summary, MAX_PLAN_SUMMARY_CHARS),
       current,
       pictures,
-      history: (kit.presentation.messages ?? []).slice(-EDIT_HISTORY_MESSAGES).map((message) => ({ role: message.role, text: message.text })),
-      conversationId: conversationId ? String(conversationId) : null,
+      history: recentMessages(kit),
+      conversationId,
     },
     message: "queued a Presentation redesign",
   });
 });
 
-/** The thread an edit sees — enough to resolve "that slide" or "undo it", not the whole history. */
-const EDIT_HISTORY_MESSAGES = 8;
-
 router.post("/presentation/edit", async (req, res) => {
   const instruction = clean(req.body?.instruction, 2000);
-  if (!instruction) return res.status(400).json({ status: "error", message: "Say what to change", code: "invalid" });
+  if (!instruction) return bad(res, "Say what to change");
 
   // The stored outline, not one the client sends: it is what the last edit
   // wrote, and only the owner's own deck can be edited.
   const kitId = String(req.body?.kitId || "");
-  const kit = mongoose.Types.ObjectId.isValid(kitId)
-    ? await MarketingKit.findOne({ _id: kitId, tenantId: req.dbUser.tenantId, userId: req.dbUser._id, deletedAt: null }).lean()
-    : null;
+  const kit = await kits
+    .findOwnKit(req.dbUser, kitId)
+    ?.select("generationId presentation.outline presentation.images presentation.imageNotes presentation.messages")
+    .lean();
   if (!kit?.presentation?.outline) {
     return res.status(404).json({ status: "error", message: "That presentation could not be found", code: "not_found" });
   }
@@ -833,32 +674,19 @@ router.post("/presentation/edit", async (req, res) => {
   const imageCount = kit.presentation.images?.length ?? 0;
   const imageNotes = Array.from({ length: imageCount }, (_, n) => kit.presentation.imageNotes?.[n] || kit.presentation.images[n]?.fileName || "");
 
-  // Every edit joins the thread the deck was built in, so History shows one
-  // conversation per deck rather than a new one per message.
-  const conversationId =
-    req.body?.conversationId ||
-    (kit.generationId ? (await Generation.findById(kit.generationId).select("conversationId").lean())?.conversationId : null) ||
-    null;
+  const conversationId = req.body.conversationId ? String(req.body.conversationId) : await threadOf(kit);
 
   return queueGeneration(req, res, {
     type: PRESENTATION_EDIT_JOB,
     tool: "marketing_kit",
-    request: {
-      provider: "gemini",
-      model: "gemini-2.5-pro",
-      modelLabel: "Sparkle 2.5 Pro",
-      kind: "presentation",
-      isRefinement: true,
-      kitId,
-      conversationId: conversationId ? String(conversationId) : null,
-    },
+    request: { ...WRITER, kind: "presentation", isRefinement: true, kitId, conversationId },
     payload: {
       kitId,
       instruction,
       outline: kit.presentation.outline,
       imageNotes,
-      history: (kit.presentation.messages ?? []).slice(-EDIT_HISTORY_MESSAGES).map((message) => ({ role: message.role, text: message.text })),
-      conversationId: conversationId ? String(conversationId) : null,
+      history: recentMessages(kit),
+      conversationId,
     },
     message: "queued a Presentation edit",
   });
@@ -906,7 +734,7 @@ router.get("/kits", async (req, res) => {
 
 router.get("/kits/:id", async (req, res) => {
   const kit = await kits.getKit({ dbUser: req.dbUser, id: req.params.id });
-  if (!kit) return res.status(404).json({ status: "error", message: "kit not found", code: "not_found" });
+  if (!kit) return notFound(res, "kit");
   res.json({ status: "success", kit });
 });
 
@@ -920,13 +748,13 @@ router.patch("/kits/:id", async (req, res) => {
     console.error("[marketing-kit] update failed:", err);
     return res.status(500).json({ status: "error", message: "Could not save that edit", code: "server_error" });
   }
-  if (!kit) return res.status(404).json({ status: "error", message: "kit not found", code: "not_found" });
+  if (!kit) return notFound(res, "kit");
   res.json({ status: "success", kit });
 });
 
 router.delete("/kits/:id", async (req, res) => {
   const result = await kits.deleteKit({ dbUser: req.dbUser, id: req.params.id });
-  if (!result) return res.status(404).json({ status: "error", message: "kit not found", code: "not_found" });
+  if (!result) return notFound(res, "kit");
   res.json({ status: "success", ...result });
 });
 

@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CalendarRange, ChevronDown, Film, Loader2, type LucideIcon, MoreHorizontal, Search, SlidersHorizontal, Users, X } from "lucide-react";
 import { CLEANING_SUBTOOLS, TOOLS } from "@/lib/nav";
 import { KIT_LABEL } from "@/lib/marketingKits";
-import { useDismissable } from "@/lib/useEscapeKey";
+import { useDropdown } from "@/lib/useEscapeKey";
 import { cn } from "@/lib/utils";
+import { CheckRow } from "@/components/ui/CheckRow";
 
 /*
  * The History page's header controls: the History / Marketing Kits toggle and
@@ -85,7 +86,7 @@ type FilterOption = { id: string; label: string };
  * down to just those.
  */
 function CheckboxFilter({
-  icon: Icon,
+  icon,
   label,
   emptyLabel,
   options,
@@ -121,26 +122,7 @@ function CheckboxFilter({
 
   return (
     <div className="relative" ref={containerRef}>
-      <button
-        type="button"
-        onClick={togglePanel}
-        aria-expanded={open}
-        aria-haspopup="listbox"
-        aria-label={label}
-        title={label}
-        className={cn(
-          "flex items-center rounded-full border border-white/10 bg-surface-raised font-medium text-cream transition-colors hover:border-white/20",
-          compact ? "h-7 w-7 justify-center md:h-8 md:w-8" : "gap-1.5 py-1.5 pl-3 pr-2.5 text-xs"
-        )}
-      >
-        <Icon size={compact ? 14 : 12} className="text-faint" />
-        {!compact && (
-          <>
-            <span>{label}</span>
-            <ChevronDown size={13} className="text-faint" />
-          </>
-        )}
-      </button>
+      <ChecklistButton icon={icon} label={label} compact={compact} open={open} onClick={togglePanel} />
 
       {/* What's checked, not what they are — the list itself already shows
           every option. */}
@@ -183,31 +165,16 @@ function CheckboxFilter({
               </div>
               <div className="thin-scrollbar max-h-64 overflow-y-auto py-1">
                 {showPinned && (
-                  <label className="flex cursor-pointer items-center gap-2 border-b border-white/5 px-3 py-1.5 text-xs font-medium text-cream hover:bg-white/[0.05]">
-                    <input
-                      type="checkbox"
-                      checked={selected.includes(pinned.id)}
-                      onChange={() => toggle(pinned.id)}
-                      style={{ accentColor: "var(--color-gold)" }}
-                    />
+                  <CheckRow pinned checked={selected.includes(pinned.id)} onToggle={() => toggle(pinned.id)}>
                     <span className="truncate">Myself</span>
                     <span className="truncate text-[10px] font-normal text-faint">{pinned.label}</span>
-                  </label>
+                  </CheckRow>
                 )}
                 {listed.length === 0 && !showPinned && <p className="px-3 py-1.5 text-[11px] text-faint">No matches</p>}
                 {listed.map((option) => (
-                  <label
-                    key={option.id}
-                    className="flex cursor-pointer items-center gap-2 px-3 py-1.5 text-xs text-cream hover:bg-white/[0.05]"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={selected.includes(option.id)}
-                      onChange={() => toggle(option.id)}
-                      style={{ accentColor: "var(--color-gold)" }}
-                    />
+                  <CheckRow key={option.id} checked={selected.includes(option.id)} onToggle={() => toggle(option.id)}>
                     <span className="truncate">{option.label}</span>
-                  </label>
+                  </CheckRow>
                 ))}
               </div>
             </>
@@ -336,24 +303,58 @@ function panelSide(anchor: HTMLElement | null) {
 }
 
 /**
- * The open/close plumbing every filter popover here shares: its state, the
- * container that counts as "inside", dismissal on Escape or an outside
- * click, and which side the panel opens to — measured once when it opens,
- * not on every render.
+ * The open/close plumbing every filter popover here shares: a dropdown that
+ * also knows which side its panel opens to — measured once when it opens, not
+ * on every render.
  */
 function usePopover() {
-  const [open, setOpen] = useState(false);
+  const { open, toggleOpen, rootRef: containerRef } = useDropdown();
   const [side, setSide] = useState("right-0");
-  const containerRef = useRef<HTMLDivElement>(null);
-  const close = useCallback(() => setOpen(false), []);
-  useDismissable(containerRef, open, close);
 
-  const toggle = useCallback(() => {
+  function toggle() {
     setSide(panelSide(containerRef.current));
-    setOpen((wasOpen) => !wasOpen);
-  }, []);
+    toggleOpen();
+  }
 
   return { open, side, toggle, containerRef };
+}
+
+/** What opens a checklist: its icon and name, or the icon alone when `compact`. */
+function ChecklistButton({
+  icon: Icon,
+  label,
+  compact,
+  open,
+  onClick,
+}: {
+  icon: LucideIcon;
+  label: string;
+  compact: boolean;
+  open: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-expanded={open}
+      aria-haspopup="listbox"
+      aria-label={label}
+      title={label}
+      className={cn(
+        "flex items-center rounded-full border border-white/10 bg-surface-raised font-medium text-cream transition-colors hover:border-white/20",
+        compact ? "h-7 w-7 justify-center md:h-8 md:w-8" : "gap-1.5 py-1.5 pl-3 pr-2.5 text-xs"
+      )}
+    >
+      <Icon size={compact ? 14 : 12} className="text-faint" />
+      {!compact && (
+        <>
+          <span>{label}</span>
+          <ChevronDown size={13} className="text-faint" />
+        </>
+      )}
+    </button>
+  );
 }
 
 /** The gold count on a filter's corner — how many of its values are set. Renders nothing at zero. */
@@ -622,18 +623,9 @@ export function OutputFilter({
         <p className="px-3 py-1.5 text-[11px] text-faint">{emptyLabel}</p>
       ) : (
         options.map((option) => (
-          <label
-            key={option.id}
-            className="flex cursor-pointer items-center gap-2 px-3 py-1.5 text-xs text-cream hover:bg-white/[0.05]"
-          >
-            <input
-              type="checkbox"
-              checked={selected.includes(option.id)}
-              onChange={() => toggleIn(selected, option.id, onChange)}
-              style={{ accentColor: "var(--color-gold)" }}
-            />
+          <CheckRow key={option.id} checked={selected.includes(option.id)} onToggle={() => toggleIn(selected, option.id, onChange)}>
             <span className="truncate">{option.label}</span>
-          </label>
+          </CheckRow>
         ))
       )}
     </div>
@@ -641,26 +633,7 @@ export function OutputFilter({
 
   return (
     <div className="relative" ref={containerRef}>
-      <button
-        type="button"
-        onClick={togglePanel}
-        aria-expanded={open}
-        aria-haspopup="listbox"
-        aria-label={label}
-        title={label}
-        className={cn(
-          "flex items-center rounded-full border border-white/10 bg-surface-raised font-medium text-cream transition-colors hover:border-white/20",
-          compact ? "h-7 w-7 justify-center md:h-8 md:w-8" : "gap-1.5 py-1.5 pl-3 pr-2.5 text-xs"
-        )}
-      >
-        <Film size={compact ? 14 : 12} className="text-faint" />
-        {!compact && (
-          <>
-            <span>{label}</span>
-            <ChevronDown size={13} className="text-faint" />
-          </>
-        )}
-      </button>
+      <ChecklistButton icon={Film} label={label} compact={compact} open={open} onClick={togglePanel} />
 
       <CountBadge count={count} />
 

@@ -50,7 +50,7 @@ const clamp = (value: unknown, min: number, max: number, fallback: number) => {
   return Math.min(max, Math.max(min, n));
 };
 
-function typeStyle(font: FontOption, theme: LookbookTheme): TypeStyle {
+export function typeStyle(font: FontOption, theme: LookbookTheme): TypeStyle {
   const script = font.category === "script";
   return {
     family: font.family,

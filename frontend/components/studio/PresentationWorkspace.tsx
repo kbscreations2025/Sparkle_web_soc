@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowUp, CalendarClock, Download, FileDown, FileSpreadsheet, FileText, ImageIcon, LayoutTemplate, Loader2, MessageSquare, PenLine, Presentation as PresentationIcon, RotateCcw, Sparkles, Upload, X } from "lucide-react";
@@ -40,6 +40,7 @@ import { failureMessage, useSettledJob } from "@/lib/useSettledJob";
 import { useAuth } from "@/lib/auth-context";
 import { can } from "@/lib/permissions";
 import { doubleTap } from "@/lib/doubleTap";
+import { useFileDrop } from "@/lib/useFileDrop";
 import { Lightbox } from "@/components/studio/Lightbox";
 import { PasteImages } from "@/components/studio/PasteImages";
 import { cn } from "@/lib/utils";
@@ -98,7 +99,7 @@ export function PresentationWorkspace() {
   const [style, setStyle] = useState("auto");
   const [length, setLength] = useState("auto");
   const [reading, setReading] = useState(false);
-  const [dragging, setDragging] = useState(false);
+  const { dragging, dropProps } = useFileDrop((transfer) => void addFiles(transfer.files));
   const [notice, setNotice] = useState("");
   /** More pictures than a written deck can use. Said only when writing: a redesign uses them all. */
   const [overLimit, setOverLimit] = useState(false);
@@ -431,12 +432,6 @@ export function PresentationWorkspace() {
   function onPick(event: ChangeEvent<HTMLInputElement>) {
     addFiles(event.target.files);
     event.target.value = "";
-  }
-
-  function onDrop(event: DragEvent) {
-    event.preventDefault();
-    setDragging(false);
-    addFiles(event.dataTransfer.files);
   }
 
   async function handleBuild() {
@@ -877,12 +872,7 @@ export function PresentationWorkspace() {
                 tabIndex={0}
                 onClick={() => fileInput.current?.click()}
                 onKeyDown={(event) => (event.key === "Enter" || event.key === " ") && fileInput.current?.click()}
-                onDragOver={(event) => {
-                  event.preventDefault();
-                  setDragging(true);
-                }}
-                onDragLeave={() => setDragging(false)}
-                onDrop={onDrop}
+                {...dropProps}
                 className={cn(
                   "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl px-6 py-10 text-center",
                   uploadFrame({ dragging })

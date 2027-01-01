@@ -82,15 +82,8 @@ app.use("/api/notifications", notificationRoutes);
 app.use("/api/cleaning", cleaningRoutes);
 app.use("/api/chat-to-edit", chatToEditRoutes);
 app.use("/api/text-to-image", textToImageRoutes);
-// Both Live Lookbook routers go ahead of the sketch tools' router below. That
-// one is mounted on all of /api and applies requireAuth to every request
-// passing through it, so anything mounted after it is behind a login. The
-// public page read must not be, and the builder's routes would otherwise
-// check the session twice.
 app.use("/api/public/lookbooks", publicLookbookRoutes);
 app.use("/api/lookbooks", lookbookRoutes);
-// One router for the three sketch tools — each owns a path under it.
-app.use("/api", sketchToolRoutes);
 app.use("/api/lifestyle", lifestyleRoutes);
 app.use("/api/image-to-text", imageToTextRoutes);
 app.use("/api/image-to-video", imageToVideoRoutes);
@@ -111,6 +104,10 @@ app.use("/api/jobs", jobRoutes);
 app.use("/api/audit-log", auditLogRoutes);
 app.use("/api/credits", creditRoutes);
 app.use("/api/org/members", orgMemberRoutes);
+// One router for the three sketch tools, each with its own path under /api.
+// Last, because it checks the sign-in of every /api request that reaches it: a
+// router after it would check twice, and a public one would need a login.
+app.use("/api", sketchToolRoutes);
 
 /**
  * Last stop for anything a route didn't handle itself.

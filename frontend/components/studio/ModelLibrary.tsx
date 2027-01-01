@@ -454,7 +454,7 @@ function ModelBuilderDrawer({
               aria-hidden
               className="relative w-20 shrink-0 [mask-image:linear-gradient(to_right,transparent,black_45%)] md:w-44"
             >
-              <Image src="/raw_to_ai/model_1.png" alt="" fill sizes="(min-width: 768px) 176px, 80px" className="object-cover object-[50%_15%]" />
+              <Image src="/raw_to_ai/model_1.webp" alt="" fill sizes="(min-width: 768px) 176px, 80px" className="object-cover object-[50%_15%]" />
             </div>
           </div>
 

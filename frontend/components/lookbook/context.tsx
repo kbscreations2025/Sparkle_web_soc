@@ -33,7 +33,6 @@ export type MediaRequest = { cardId: string; slot: MediaSlot; kind: MediaKind };
 
 /** What the builder lends the renderer in edit mode. */
 export type EditorBridge = {
-  selectedId: string | null;
   select: (id: string | null) => void;
   /**
    * Changes one card. `coalesce` names a run of edits that should undo as
@@ -61,8 +60,22 @@ export type RenderContextValue = {
   openZoom: (items: { media: Media; caption?: string }[], index: number) => void;
   /** Scrolls to a card, for the hero's button. */
   scrollToCard: (id: string) => void;
-  cards: LookbookCard[];
 };
+
+/*
+ * What every card is given must stay the same object from one keystroke to
+ * the next, or every card is drawn again for a letter typed in one of them.
+ * So the two things that do change have contexts of their own, read only by
+ * the few parts that need them.
+ */
+
+/** The page's cards by order and kind, without what is written on them. */
+export type OutlineEntry = Pick<LookbookCard, "id" | "type" | "hidden">;
+export const OutlineContext = createContext<OutlineEntry[]>([]);
+export const useOutline = () => useContext(OutlineContext);
+
+export const SelectedContext = createContext<string | null>(null);
+export const useIsSelected = (id: string) => useContext(SelectedContext) === id;
 
 export const RenderContext = createContext<RenderContextValue | null>(null);
 

@@ -4,13 +4,15 @@ const { resolveProviderModel } = require("../aiRouting");
 const { parseDataUri } = require("../generationService");
 const { queueGeneration, parseImages, refinementPayload } = require("./queueGeneration");
 const { resolveBaseModel, modelPayload } = require("./baseModel");
+const { bad, notFound } = require("./_shared");
+const { clean } = require("../text");
 const { LIFESTYLE_JOB, LIFESTYLE_MODEL_JOB } = require("../jobs/lifestyle");
 const models = require("../services/lifestyleModels");
 
 const router = express.Router();
 
 const MAX_TEXT = 1000;
-const text = (value) => (typeof value === "string" ? value.trim().slice(0, MAX_TEXT) : "");
+const text = (value) => clean(value, MAX_TEXT);
 
 /**
  * Two or more jewellery categories worn together: `[{ category, value, options }]`
@@ -64,6 +66,13 @@ router.get("/models", requireAnyPermission(MODEL_LIBRARY_PERMISSIONS), async (re
   res.json({ status: "success", models: await models.listModels(req.dbUser) });
 });
 
+/** What the library itself refuses — a photo that isn't one, someone else's model — as an answer. Anything else is an error. */
+function refuse(err, res, next) {
+  if (err.code === "invalid") return bad(res, err.message);
+  if (err.code === "forbidden") return res.status(403).json({ status: "error", message: err.message, code: "forbidden" });
+  next(err);
+}
+
 /** Saves a directly uploaded photo — no generation, just whatever was picked. */
 router.post("/models", requireAnyPermission(MODEL_LIBRARY_PERMISSIONS), async (req, res, next) => {
   try {
@@ -71,10 +80,7 @@ router.post("/models", requireAnyPermission(MODEL_LIBRARY_PERMISSIONS), async (r
     const model = await models.createModel({ dbUser: req.dbUser, name, imageDataUri });
     res.status(201).json({ status: "success", model });
   } catch (err) {
-    if (err.code === "invalid") {
-      return res.status(400).json({ status: "error", message: err.message, code: "invalid" });
-    }
-    next(err);
+    refuse(err, res, next);
   }
 });
 
@@ -109,10 +115,7 @@ router.patch("/models/:id", requireAnyPermission(MODEL_LIBRARY_PERMISSIONS), asy
     }
     res.json({ status: "success", model });
   } catch (err) {
-    if (err.code === "forbidden") {
-      return res.status(403).json({ status: "error", message: err.message, code: "forbidden" });
-    }
-    next(err);
+    refuse(err, res, next);
   }
 });
 
@@ -124,13 +127,10 @@ router.delete("/models/:id", requireAnyPermission(MODEL_LIBRARY_PERMISSIONS), as
       id: req.params.id,
       isAdmin: isAdmin(req),
     });
-    if (!model) return res.status(404).json({ status: "error", message: "model not found", code: "not_found" });
+    if (!model) return notFound(res, "model");
     res.json({ status: "success", model });
   } catch (err) {
-    if (err.code === "forbidden") {
-      return res.status(403).json({ status: "error", message: err.message, code: "forbidden" });
-    }
-    next(err);
+    refuse(err, res, next);
   }
 });
 
@@ -181,9 +181,7 @@ router.post("/", requirePermission("tool.life_style.run"), async (req, res) => {
    */
   if (refineImage && instruction) {
     const parsedImage = parseDataUri(refineImage);
-    if (!parsedImage) {
-      return res.status(400).json({ status: "error", message: "refine image must be a data URI", code: "invalid" });
-    }
+    if (!parsedImage) return bad(res, "refine image must be a data URI");
 
     const jewelryRefs = parseImages(jewelryImages);
     // Its `references` are the style references alone.
@@ -216,21 +214,12 @@ router.post("/", requirePermission("tool.life_style.run"), async (req, res) => {
 
   // Either a `jewelryImages` array (a set) or a single `jewelryImage`.
   const jewelryList = parseImages(Array.isArray(jewelryImages) && jewelryImages.length ? jewelryImages : jewelryImage);
-  if (jewelryList.length === 0) {
-    return res.status(400).json({ status: "error", message: "at least one jewellery photo is required", code: "invalid" });
-  }
+  if (jewelryList.length === 0) return bad(res, "at least one jewellery photo is required");
 
   // A library model (recorded by reference, read when the job runs) or a
   // photo sent with the request (still saving to the library) — see baseModel.js.
-  let baseModel;
-  try {
-    baseModel = await resolveBaseModel({ dbUser: req.dbUser, modelId, modelImage });
-  } catch (err) {
-    return res.status(400).json({ status: "error", message: err.message, code: "invalid" });
-  }
-  if (!baseModel) {
-    return res.status(400).json({ status: "error", message: "choose a model to place the jewellery on", code: "invalid" });
-  }
+  const { baseModel, error } = await resolveBaseModel({ dbUser: req.dbUser, modelId, modelImage, missing: "choose a model to place the jewellery on" });
+  if (error) return bad(res, error.message);
 
   const pieces = resolvePieces(req.body?.placements);
 

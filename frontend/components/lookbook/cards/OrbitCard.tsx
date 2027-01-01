@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
-import { ImagePlus } from "lucide-react";
 import { aspectRatio } from "@/lib/lookbook/media";
 import { ORBIT_MAX_CARDS, type OrbitCard as OrbitCardType, type StoriesFrameSize } from "@/lib/lookbook/types";
 import { useEditable, useRender } from "../context";
+import { frameGap } from "../motion";
 import { MediaView } from "../MediaView";
-import { CardFrame, Eyebrow, Title, cardRadius, justifyFor } from "../parts";
+import { AddPhotosButton, CardFrame, CardHeading, EmptyCard, cardRadius, onControl, usePickPhoto } from "../parts";
 
 /** A card's width on a computer at each size, in rem. A phone fits the ring to the screen instead. */
 const SIZES = { s: 8.5, m: 10.5, l: 12.5 } as const;
@@ -55,11 +55,6 @@ function geometryOf(width: number, count: number, ratio: number, size: StoriesFr
   return { height, cardW, cardH, radius: ring * cardW };
 }
 
-/** A click on a button or on words being edited belongs to them, not to the cards. */
-function onControl(target: EventTarget | null) {
-  return target instanceof Element && Boolean(target.closest("button, a, input, textarea, [contenteditable='true']"));
-}
-
 type Motion = { x: number; y: number; s: number; r: number };
 type Live = { count: number; geometry: Geometry; open: number | null; turnSeconds: number; wheel: boolean; still: boolean };
 
@@ -76,6 +71,7 @@ type Live = { count: number; geometry: Geometry; open: number | null; turnSecond
 export function OrbitCard({ card }: { card: OrbitCardType }) {
   const { mode, theme, reduceMotion, scrollRoot, editor, openZoom } = useRender();
   const editable = useEditable();
+  const pickPhoto = usePickPhoto(card.id);
   // The public page shows only cards with a picture; the builder shows every one, to fill in. Never
   // more than ORBIT_MAX_CARDS: a crowded ring loses its shape.
   const items = useMemo(
@@ -117,12 +113,17 @@ export function OrbitCard({ card }: { card: OrbitCardType }) {
   useEffect(() => {
     if (!stage) return;
     const state = engine.current;
+    const gapMs = frameGap();
     let frame = 0;
     let last = 0;
     let visible = true;
 
     const tick = (now: number) => {
       frame = 0;
+      if (last && now - last < gapMs) {
+        frame = requestAnimationFrame(tick);
+        return;
+      }
       const s = live.current;
       const cards = stage.querySelectorAll<HTMLElement>("[data-orbit-card]");
       const n = cards.length;
@@ -240,21 +241,10 @@ export function OrbitCard({ card }: { card: OrbitCardType }) {
     engine.current.hover = index;
     engine.current.kick();
   };
-  const addPhotos = (slot: `orbit:${string}`) => {
-    editor?.select(card.id);
-    editor?.pickMedia({ cardId: card.id, slot, kind: "image" });
-  };
-
-  const transitions = reduceMotion ? undefined : "filter 420ms ease, opacity 420ms ease, box-shadow 420ms ease";
 
   return (
     <CardFrame card={card}>
-      {card.showHeading && (
-        <div className="mb-4 flex flex-col gap-2 @2xl:mb-6" style={{ alignItems: justifyFor(card.style.align), textAlign: card.style.align }}>
-          <Eyebrow value={card.eyebrow} path={["eyebrow"]} />
-          <Title value={card.title} path={["title"]} placeholder="Orbit title" />
-        </div>
-      )}
+      <CardHeading card={card} placeholder="Orbit title" className="mb-4 @2xl:mb-6" />
 
       <div
         ref={setStage}
@@ -298,9 +288,9 @@ export function OrbitCard({ card }: { card: OrbitCardType }) {
                 boxShadow: forward ? `${OPEN_SHADOW}, inset 0 0 0 2px rgba(255, 255, 255, 0.7)` : CARD_SHADOW,
                 // Each card lies over the one before it, round the ring; the one brought forward over all.
                 zIndex: forward ? count + 10 : index + 1,
-                filter: behind ? "blur(5px)" : "blur(0px)",
                 opacity: behind ? 0.72 : 1,
-                transition: transitions,
+                // One on its way back stays over the blur until that has cleared, or it would blur the moment it is let go.
+                transition: reduceMotion ? undefined : `opacity 420ms ease, z-index 0s ${forward ? "0s" : "420ms"}`,
                 cursor: interactive ? (forward && zoomable ? "zoom-in" : "pointer") : undefined,
               }}
             >
@@ -316,7 +306,7 @@ export function OrbitCard({ card }: { card: OrbitCardType }) {
                   label="Add a photo"
                 />
               ) : (
-                <EmptyCard number={index + 1} onPick={editable && editor ? () => addPhotos(`orbit:${item.id}`) : undefined} />
+                <EmptyCard number={pad3(index + 1)} className="text-[2.2rem]" color="#1a1a1a" background={CARD_FACE} onPick={editable && editor ? () => pickPhoto(`orbit:${item.id}`) : undefined} />
               )}
               {card.showNumbers && item.media && (
                 <span
@@ -338,59 +328,25 @@ export function OrbitCard({ card }: { card: OrbitCardType }) {
           );
         })}
 
+        {/* The ring behind the one brought forward, out of focus: blurred as one picture. A blur on each card froze phones. */}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-y-0"
+          style={{
+            insetInline: "calc(-1 * var(--lb-edge))",
+            zIndex: count + 5,
+            backdropFilter: "blur(5px)",
+            WebkitBackdropFilter: "blur(5px)",
+            opacity: openIndex === null ? 0 : 1,
+            visibility: openIndex === null ? "hidden" : "visible",
+            transition: reduceMotion ? undefined : `opacity 420ms ease, visibility 0s ${openIndex === null ? "420ms" : "0s"}`,
+          }}
+        />
+
         {editable && card.items.filter((item) => item.media).length < ORBIT_MAX_CARDS && (
-          <button
-            type="button"
-            onClick={(event) => {
-              event.stopPropagation();
-              addPhotos("orbit:add");
-            }}
-            className="lb-ui absolute bottom-2 left-2 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11.5px] font-medium transition-opacity hover:opacity-90"
-            style={{
-              zIndex: count + 20,
-              background: "rgba(255, 255, 255, 0.94)",
-              color: "#1a1a1a",
-              boxShadow: "0 6px 20px -8px rgba(0, 0, 0, 0.28), 0 0 0 1px rgba(0, 0, 0, 0.06)",
-            }}
-          >
-            <ImagePlus size={13} />
-            Add photos
-          </button>
+          <AddPhotosButton className="absolute bottom-2 left-2" style={{ zIndex: count + 20 }} onAdd={() => pickPhoto("orbit:add")} />
         )}
       </div>
     </CardFrame>
-  );
-}
-
-/** A card with no photo yet: its number, large. In the builder a click on it adds the photo. */
-function EmptyCard({ number, onPick }: { number: number; onPick?: () => void }) {
-  const face = (
-    <>
-      <span className="text-[2.2rem] font-bold leading-none tracking-tight" style={{ color: "#1a1a1a", fontFamily: "var(--font-inter), system-ui, sans-serif" }}>
-        {pad3(number)}
-      </span>
-      {onPick && (
-        <span className="text-[11px] font-medium" style={{ color: "#8a8580", fontFamily: "var(--font-inter), system-ui, sans-serif" }}>
-          Add a photo
-        </span>
-      )}
-    </>
-  );
-  return onPick ? (
-    <button
-      type="button"
-      onClick={(event) => {
-        event.stopPropagation();
-        onPick();
-      }}
-      className="absolute inset-0 flex flex-col items-center justify-center gap-2"
-      style={{ background: CARD_FACE }}
-    >
-      {face}
-    </button>
-  ) : (
-    <div aria-hidden className="absolute inset-0 flex flex-col items-center justify-center gap-2" style={{ background: CARD_FACE }}>
-      {face}
-    </div>
   );
 }

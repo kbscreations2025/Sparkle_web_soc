@@ -5,6 +5,7 @@ const { getQueueForType, toPublicJob } = require("../queue");
 const { logRequestAudit } = require("../auditLog");
 const Job = require("../models/job");
 const credit = require("../services/credits");
+const { bad, notFound } = require("./_shared");
 
 const router = express.Router();
 
@@ -54,17 +55,6 @@ router.get("/", async (req, res) => {
   });
 });
 
-router.get("/:id", async (req, res) => {
-  if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
-    return res.status(400).json({ status: "error", message: "invalid job id", code: "invalid" });
-  }
-
-  const job = await Job.findOne({ _id: req.params.id, userId: req.dbUser._id });
-  if (!job) return res.status(404).json({ status: "error", message: "job not found", code: "not_found" });
-
-  res.json({ status: "success", job: toPublicJob(job) });
-});
-
 /**
  * Cancels a job that has not started yet.
  *
@@ -74,12 +64,10 @@ router.get("/:id", async (req, res) => {
  * an abort signal threaded down to the provider SDKs, which does not exist yet.
  */
 router.delete("/:id", async (req, res) => {
-  if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
-    return res.status(400).json({ status: "error", message: "invalid job id", code: "invalid" });
-  }
+  if (!mongoose.Types.ObjectId.isValid(req.params.id)) return bad(res, "invalid job id");
 
   const job = await Job.findOne({ _id: req.params.id, userId: req.dbUser._id });
-  if (!job) return res.status(404).json({ status: "error", message: "job not found", code: "not_found" });
+  if (!job) return notFound(res, "job");
 
   if (job.status !== "queued") {
     return res.status(409).json({

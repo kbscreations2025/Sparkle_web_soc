@@ -3,9 +3,8 @@
  * offers exactly these, and every write validates against them — so a typo
  * like "tool.cleanning.run" fails loudly instead of silently hiding a tool.
  *
- * The tool keys are also the `toolKey` values `dataScope.toolKeys` limits, and
- * they must match the ids in `frontend/lib/nav.ts`. A key on only one side is
- * a tool nobody can reach.
+ * The tool keys must match the ids in `frontend/lib/nav.ts`. A key on only one
+ * side is a tool nobody can reach.
  */
 const TOOLS = [
   { key: "cleaning", label: "Image Cleaning" },
@@ -18,16 +17,13 @@ const TOOLS = [
   { key: "image_to_sketch", label: "Image to Sketch" },
   { key: "marketing_kit", label: "Marketing Kit" },
   { key: "chat_to_edit", label: "Chat to Edit" },
-  // Its page is gone and /background goes with Chat to Edit, so nobody is offered it. Still a key: people hold it,
-  // and `dataScope.toolKeys` can name the runs it made.
+  // Its page is gone and /background goes with Chat to Edit, so nobody is offered it. Still a key: people hold it.
   { key: "product_background", label: "Product Background", hidden: true },
   // Builds pages rather than running a model, so it has no generations and
   // costs no credits. Marketing Kit's grant opens it too (routes/lookbooks.js).
   { key: "live_lookbook", label: "Live Lookbook" },
   { key: "cad_to_render", label: "Corel / CAD to Render" },
 ];
-
-const TOOL_KEYS = TOOLS.map((tool) => tool.key);
 
 // Grouped so the console can render them as sections rather than one flat list.
 const GRANT_GROUPS = [
@@ -50,7 +46,7 @@ const GRANT_GROUPS = [
          * Everyone gets this — see BASELINE_GRANTS. Offered as a checkbox it
          * could only ever be ticked, since unticking it is undone on the next
          * save, and a control that cannot change anything is worse than no
-         * control. Still a real grant: it is what `resultReadFilter` reads.
+         * control. Still a real grant: it is what the History routes ask for.
          */
         hidden: true,
         hint: "Everyone sees their own results — the History page needs it",
@@ -64,9 +60,8 @@ const GRANT_GROUPS = [
          * and "All" mean further, and a grant that only ever agreed with
          * the scope was a second click that could disagree with it.
          *
-         * Still listed here, and still a real grant: `resultReadFilter` and
-         * `canExport` read it, existing rows carry it, and dropping it from
-         * the catalogue would make `unknownGrants` reject every save of a
+         * Still listed here, and still a real grant: `reachFilter` reads
+         * it, existing rows carry it, and dropping it from the catalogue would make `unknownGrants` reject every save of a
          * member who has it. It is now derived from the scope on write —
          * see `withScopeGrant`.
          */
@@ -257,7 +252,6 @@ function normalizeGrants({ role, permissions, scopeKind }) {
 }
 
 module.exports = {
-  TOOL_KEYS,
   normalizeGrants,
   GRANT_GROUPS,
   ALL_GRANTS,

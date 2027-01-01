@@ -22,6 +22,7 @@ import {
   type SheetFields,
 } from "@/lib/sheetFields";
 import { readSheetFiles, SHEET_FILE_ACCEPT } from "@/lib/sheetFiles";
+import { useFileDrop } from "@/lib/useFileDrop";
 import { PasteImages } from "@/components/studio/PasteImages";
 import { cn } from "@/lib/utils";
 
@@ -196,7 +197,7 @@ export function BulkPieceUpload({
   const [categories, setCategories] = useState<Category[]>([]);
   const [loose, setLoose] = useState<UploadedFile[]>([]);
   const [skipped, setSkipped] = useState(0);
-  const [dragging, setDragging] = useState(false);
+  const { dragging, dropProps } = useFileDrop(async (transfer) => accept(await droppedFiles(transfer)));
   const [preview, setPreview] = useState<string | null>(null);
   /** Pieces picked on the grid, waiting for a category to be clicked. */
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -587,16 +588,7 @@ export function BulkPieceUpload({
       <PasteImages disabled={Boolean(rows)} onFiles={(images) => accept(images.map((file) => ({ file, path: file.name })))} />
       {!rows && (
         <div
-          onDragOver={(event) => {
-            event.preventDefault();
-            setDragging(true);
-          }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={async (event) => {
-            event.preventDefault();
-            setDragging(false);
-            accept(await droppedFiles(event.dataTransfer));
-          }}
+          {...dropProps}
           className={cn(
             "flex flex-col items-center gap-3 rounded-xl px-4 py-6 text-center",
             uploadFrame({ dragging }),

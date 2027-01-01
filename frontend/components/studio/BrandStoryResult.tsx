@@ -21,12 +21,10 @@ import { cn } from "@/lib/utils";
 export function BrandStoryResult({
   text,
   images = [],
-  className,
   pending = null,
 }: {
   text?: string | null;
   images?: { url: string; thumbnailUrl?: string | null }[];
-  className?: string;
   /**
    * Set while the narrative is still being written: the card is shown at
    * once with the photo in place, and the text side holds placeholder lines
@@ -82,12 +80,7 @@ export function BrandStoryResult({
     // `overflow-clip`, not `overflow-hidden`: both round off the corners, but
     // `hidden` also makes this a scroll container, which pins the sticky
     // photo inside to a box that never scrolls — so it would not stick.
-    <div
-      className={cn(
-        "relative overflow-clip rounded-2xl border border-gold/20 bg-gradient-to-br from-gold/[0.04] via-transparent to-transparent",
-        className
-      )}
-    >
+    <div className="relative overflow-clip rounded-2xl border border-gold/20 bg-gradient-to-br from-gold/[0.04] via-transparent to-transparent">
       {/* The thin gold seam along the top — the one flourish that marks this
           out as the finished piece rather than a working panel. */}
       <span aria-hidden className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-gold/60 to-transparent" />

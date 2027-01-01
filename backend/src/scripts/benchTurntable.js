@@ -22,9 +22,7 @@ const path = require("path");
 const { execFile } = require("child_process");
 const { promisify } = require("util");
 const ffmpegPath = require("ffmpeg-static");
-const { connectDb } = require("../db");
-const Tenant = require("../models/tenant");
-const { decryptSecret } = require("../secrets");
+const { openrouterKey, readPhoto } = require("./benchShared");
 const openrouter = require("../providers/openrouter");
 const { TURNTABLE, buildTurntableSegmentPrompt } = require("../prompts/video");
 const { frameSize, filmSegments, assembleLoop, motionOf, withFiles } = require("../video/turntable");
@@ -48,20 +46,13 @@ async function main() {
   // The Front first, as the job orders them.
   const given = pairs.map((pair) => {
     const [label, file] = pair.split("=");
-    return {
-      label,
-      image: { mimeType: /\.png$/i.test(file) ? "image/png" : "image/jpeg", base64: fs.readFileSync(file).toString("base64") },
-    };
+    return { label, image: readPhoto(file) };
   });
   given.sort((a, b) => (b.label === "Front") - (a.label === "Front"));
   const views = given.map((entry) => entry.image);
   const labels = given.map((entry) => entry.label);
 
-  await connectDb();
-  const tenant = (await Tenant.find()).find((t) => t.routableProviders().some((p) => p.provider === "openrouter"));
-  if (!tenant) throw new Error("no tenant has an OpenRouter key");
-  const entry = tenant.routableProviders().find((p) => p.provider === "openrouter");
-  const apiKey = decryptSecret((await Tenant.loadProvider(tenant._id, entry._id)).credential, { provider: "openrouter" });
+  const apiKey = await openrouterKey();
 
   const callText = async ({ prompt, images, responseSchema, maxOutputTokens }) =>
     (

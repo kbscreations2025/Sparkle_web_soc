@@ -6,6 +6,8 @@ const { PRODUCT_BACKGROUND_JOB } = require("../jobs/productBackground");
 const { THEME_BY_ID, backgroundFromWords } = require("../prompts/productBackground");
 const { analyse, nearestAspectRatio } = require("../services/cutout");
 const { queueGeneration, parseImages } = require("./queueGeneration");
+const { bad } = require("./_shared");
+const { clean } = require("../text");
 
 const TOOL = "product_background";
 
@@ -39,7 +41,7 @@ function readBackground(value) {
     return hex ? { kind, hex } : null;
   }
   if (kind === "theme") {
-    const prompt = typeof value.prompt === "string" ? value.prompt.trim().slice(0, 600) : "";
+    const prompt = clean(value.prompt, 600);
     const theme = THEME_BY_ID.has(value.theme) ? value.theme : "custom";
     return { kind, theme, prompt };
   }
@@ -50,16 +52,12 @@ router.post("/", async (req, res) => {
   const body = req.body || {};
 
   const [photo] = parseImages(body.image);
-  if (!photo) {
-    return res.status(400).json({ status: "error", message: "a photo of the piece is required", code: "invalid" });
-  }
+  if (!photo) return bad(res, "a photo of the piece is required");
   const background = readBackground(body.background);
-  if (!background) {
-    return res.status(400).json({ status: "error", message: "choose a background: transparent, white, a colour or a scene", code: "invalid" });
-  }
+  if (!background) return bad(res, "choose a background: transparent, white, a colour or a scene");
   const [backdrop] = background.kind === "theme" ? parseImages(body.backdropImage) : [];
   if (background.kind === "theme" && background.theme === "custom" && !background.prompt && !backdrop) {
-    return res.status(400).json({ status: "error", message: "describe the scene, or add a background photo", code: "invalid" });
+    return bad(res, "describe the scene, or add a background photo");
   }
 
   // The photo's proportions (so a generated scene keeps its framing) and
@@ -70,7 +68,7 @@ router.post("/", async (req, res) => {
     analysis = await analyse(Buffer.from(photo.base64, "base64"));
   } catch (err) {
     console.warn(`${TOOL}: could not read the uploaded photo:`, err.message);
-    return res.status(400).json({ status: "error", message: "That photo could not be read. Try a JPG or PNG.", code: "invalid" });
+    return bad(res, "That photo could not be read. Try a JPG or PNG.");
   }
   const aspectRatio = nearestAspectRatio(analysis.width, analysis.height);
   const conversationId = body.conversationId || null;

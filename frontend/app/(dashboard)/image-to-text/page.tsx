@@ -11,9 +11,8 @@ import { ReadOnlyChatNotice } from "@/components/studio/ReadOnlyChatNotice";
 import { SinglePhotoUpload } from "@/components/studio/SinglePhotoUpload";
 import { fetchConversationForTool, imageToText } from "@/lib/api";
 import { compressImage, makeThumbnail } from "@/lib/image";
-import { useCreditGuard } from "@/lib/credit-guard";
-import { useJobs } from "@/lib/jobs-context";
-import { failureMessage, useSettledJob } from "@/lib/useSettledJob";
+import { useQueuedRun, type RunStatus } from "@/lib/useQueuedRun";
+import { failureMessage } from "@/lib/useSettledJob";
 import { useAuth } from "@/lib/auth-context";
 import { can } from "@/lib/permissions";
 import { ToolAccessNotice } from "@/components/studio/ToolAccessNotice";
@@ -27,16 +26,14 @@ const PERMISSION = "tool.image_to_text.run";
  * generate-then-refine workspace — the answer is a description, and a
  * follow-up would be a fresh reading of the same photo rather than an edit
  * of the last one. What it does share is the queue: the run is followed
- * through `useJobs`, so closing the tab doesn't lose the answer.
+ * through `useQueuedRun`, so closing the tab doesn't lose the answer.
  */
 export default function ImageToTextPage() {
   const { user } = useAuth();
-  const { jobs, track } = useJobs();
-  const creditGuard = useCreditGuard();
 
   const [photo, setPhoto] = useState<string | null>(null);
   const [prompt, setPrompt] = useState("");
-  const [status, setStatus] = useState<"idle" | "reading" | "done" | "failed">("idle");
+  const [status, setStatus] = useState<RunStatus>("idle");
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   /** A colleague's read (or the viewer's own, reopened) opened to look back at — no composer, no re-run. */
@@ -72,33 +69,27 @@ export default function ImageToTextPage() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- resumes once for this page's lifetime; re-running on searchParams identity changes would refetch on every unrelated navigation
   }, []);
-  /**
-   * The run this page is following. State rather than a ref because the
-   * progress bar renders from it — a ref write would not re-render, so the
-   * bar would lag a tick behind the job it is measuring.
-   */
-  const [jobId, setJobId] = useState<string | null>(null);
 
-  const job = jobId ? (jobs.find((entry) => entry.id === jobId) ?? null) : null;
+  const run = useQueuedRun({
+    setStatus,
+    setError,
+    onSettled: (settled) => {
+      const text = settled.status === "completed" ? (settled.result?.text ?? "") : "";
+      if (text) {
+        setPrompt(text);
+        setStatus("done");
+        return;
+      }
 
-  /** Settles the run once the queue reports it finished. */
-  useSettledJob(job, (settled) => {
-    setJobId(null);
-
-    const text = settled.status === "completed" ? (settled.result?.text ?? "") : "";
-    if (text) {
-      setPrompt(text);
-      setStatus("done");
-      return;
-    }
-
-    setStatus("failed");
-    setError(
-      settled.status === "completed"
-        ? "The model returned no description"
-        : failureMessage(settled, "Could not read that photo")
-    );
+      setStatus("failed");
+      setError(
+        settled.status === "completed"
+          ? "The model returned no description"
+          : failureMessage(settled, "Could not read that photo")
+      );
+    },
   });
+  const { job } = run;
 
   // Resets itself after a moment so the button can be used again without
   // the tick getting stuck on.
@@ -127,34 +118,21 @@ export default function ImageToTextPage() {
 
   async function handleRead() {
     if (!photo) return;
-    setError("");
     setPrompt("");
-    setStatus("reading");
-
-    const preview = await makeThumbnail(photo);
-    const res = await imageToText({ image: photo, preview });
-
-    if (res.status === "queued" && res.job) {
-      setJobId(res.job.id);
-      track(res.job);
-    } else if (creditGuard(res)) {
-      setStatus("idle");
-    } else {
-      setStatus("failed");
-      setError(res.message || "Could not queue this analysis");
-    }
+    await run.start(
+      async () => imageToText({ image: photo, preview: await makeThumbnail(photo) }),
+      "Could not queue this analysis"
+    );
   }
 
   function reset() {
+    run.reset();
     setPhoto(null);
     setPrompt("");
-    setStatus("idle");
-    setError("");
-    setJobId(null);
     setReadOnly(null);
   }
 
-  const reading = status === "reading";
+  const reading = status === "running";
 
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden">

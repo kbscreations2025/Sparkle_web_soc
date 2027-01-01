@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
 import { aspectRatio, sizesFor } from "@/lib/lookbook/media";
 import type { StackCard as StackCardType } from "@/lib/lookbook/types";
 import { useEditable, useRender } from "../context";
 import { Txt } from "../EditableText";
 import { MediaView } from "../MediaView";
-import { CardFrame, Eyebrow, Title, cardRadius, justifyFor } from "../parts";
+import { CardFrame, CardHeading, EmptyCard, cardRadius, justifyFor, onControl, pad2, useShownItems } from "../parts";
 
 /** The stack's width on a large screen at each size; a narrow card or a phone fits it to the room there is. */
 const WIDTHS = { s: "14rem", m: "18rem", l: "22rem" } as const;
@@ -24,13 +24,6 @@ const SETTLE_MS = 560;
 /** The cards are white whatever the page, so a product shot on white sits on them seamlessly. */
 const CARD_FACE = "#ffffff";
 const CARD_SHADOW = "0 18px 40px -16px rgba(0,0,0,0.34), 0 2px 6px rgba(0,0,0,0.06)";
-
-const pad = (value: number) => String(value).padStart(2, "0");
-
-/** A click on a button or on words being edited belongs to them, not to turning the stack. */
-function onControl(target: EventTarget | null) {
-  return target instanceof Element && Boolean(target.closest("button, a, input, textarea, [contenteditable='true']"));
-}
 
 /**
  * Where a card `depth` places behind the front one sits. "Offset" fans the cards up and to the right,
@@ -65,8 +58,7 @@ function leavingPlacement(pile: boolean, tilt: number): CSSProperties {
 export function StackCard({ card }: { card: StackCardType }) {
   const { mode, theme, reduceMotion, scrollRoot, editor } = useRender();
   const editable = useEditable();
-  // The public page shows only cards with a picture; the builder shows every one, to fill in.
-  const items = useMemo(() => (mode === "public" ? card.items.filter((item) => item.media) : card.items), [mode, card.items]);
+  const items = useShownItems(card.items);
   const count = items.length;
   /** An ever-growing turn count: the stack only ever turns on, so going round it is just more of it. */
   const [turns, setTurns] = useState(0);
@@ -157,12 +149,7 @@ export function StackCard({ card }: { card: StackCardType }) {
   return (
     <CardFrame card={card}>
       <div className="flex flex-col gap-6 @2xl:gap-8" style={{ alignItems: justifyFor(card.style.align) }}>
-        {card.showHeading && (
-          <div className="flex flex-col gap-2" style={{ alignItems: justifyFor(card.style.align), textAlign: card.style.align }}>
-            <Eyebrow value={card.eyebrow} path={["eyebrow"]} />
-            <Title value={card.title} path={["title"]} placeholder="Stack title" />
-          </div>
-        )}
+        <CardHeading card={card} placeholder="Stack title" />
 
         <div style={{ width: WIDTHS[card.size] ?? WIDTHS.m, maxWidth: "100%" }}>
           <div
@@ -189,6 +176,9 @@ export function StackCard({ card }: { card: StackCardType }) {
               const out = item.id === leaving;
               const tilt = PILE_TILTS[index % PILE_TILTS.length];
               const place = out ? leavingPlacement(pile, tilt) : placement(depth, pile, tilt);
+              // Only what can be seen, the next to appear, and the last (it comes back on "previous"): a phone
+              // keeping every photo of a long stack ready runs out of memory.
+              if (depth > DEPTH + 1 && depth !== count - 1) return null;
               return (
                 <div
                   key={item.id}
@@ -218,12 +208,16 @@ export function StackCard({ card }: { card: StackCardType }) {
                       fit={card.style.fit}
                       aspect="auto"
                       layout="cover"
-                      sizes={sizesFor({ desktop: 0.3, mobile: 0.8, maxWidth: theme.maxWidth })}
+                      // Those further back show only an edge: the small copy does until they are next in line.
+                      sizes={depth <= 1 || out ? sizesFor({ desktop: 0.3, mobile: 0.8, maxWidth: theme.maxWidth }) : "120px"}
                       label="Add a photo"
                     />
                   ) : (
                     <EmptyCard
-                      number={index + 1}
+                      number={pad2(index + 1)}
+                      className="text-[3rem]"
+                      color="#111111"
+                      background={CARD_FACE}
                       onPick={editable && editor ? () => editor.pickMedia({ cardId: card.id, slot: `stack:${item.id}`, kind: "image" }) : undefined}
                     />
                   )}
@@ -245,40 +239,12 @@ export function StackCard({ card }: { card: StackCardType }) {
             />
             {card.showCount && count > 1 && (
               <p className="text-[0.72rem] font-medium tabular-nums tracking-[0.2em]" style={{ color: "var(--lb-m)" }}>
-                {pad(top + 1)} / {pad(count)}
+                {pad2(top + 1)} / {pad2(count)}
               </p>
             )}
           </div>
         )}
       </div>
     </CardFrame>
-  );
-}
-
-/**
- * A card with no photo yet: its number, large, the way the stack reads before anything is in it. In
- * the builder a click on it adds the photo.
- */
-function EmptyCard({ number, onPick }: { number: number; onPick?: () => void }) {
-  const face = (
-    <>
-      <span className="text-[3rem] font-bold leading-none tracking-tight" style={{ color: "#111111", fontFamily: "var(--font-inter), system-ui, sans-serif" }}>
-        {pad(number)}
-      </span>
-      {onPick && (
-        <span className="text-[11px] font-medium" style={{ color: "#8a8580", fontFamily: "var(--font-inter), system-ui, sans-serif" }}>
-          Add a photo
-        </span>
-      )}
-    </>
-  );
-  return onPick ? (
-    <button type="button" onClick={onPick} className="absolute inset-0 flex flex-col items-center justify-center gap-2" style={{ background: CARD_FACE }}>
-      {face}
-    </button>
-  ) : (
-    <div aria-hidden className="absolute inset-0 flex flex-col items-center justify-center gap-2" style={{ background: CARD_FACE }}>
-      {face}
-    </div>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -16,7 +16,7 @@ import { NotificationBell } from "@/components/nav/NotificationBell";
 import { SignalBars } from "@/components/nav/SignalBars";
 import { QueueIndicator } from "@/components/studio/QueueIndicator";
 import { useCredits } from "@/lib/useCredits";
-import { useDismissable } from "@/lib/useEscapeKey";
+import { useDropdown } from "@/lib/useEscapeKey";
 import { cn } from "@/lib/utils";
 
 /**
@@ -30,8 +30,6 @@ import { cn } from "@/lib/utils";
  */
 export function TopNav() {
   const pathname = usePathname();
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const drawerRef = useRef<HTMLDivElement>(null);
   // Only the tools this person was granted.
   const navItems = useNavItems();
   const { credits } = useCredits();
@@ -40,8 +38,7 @@ export function TopNav() {
   const toolbar = usePageToolbarValue();
   const actions = usePageActionsValue();
 
-  const closeDrawer = useCallback(() => setDrawerOpen(false), []);
-  useDismissable(drawerRef, drawerOpen, closeDrawer);
+  const { open: drawerOpen, toggleOpen: toggleDrawer, close: closeDrawer, rootRef: drawerRef } = useDropdown();
 
   const creditsText = credits
     ? `${credits.available.toLocaleString()} available${
@@ -50,10 +47,7 @@ export function TopNav() {
           : ""
       }`
     : "Loading your balance…";
-  const [creditsTipOpen, setCreditsTipOpen] = useState(false);
-  const creditsRef = useRef<HTMLSpanElement>(null);
-  const closeCreditsTip = useCallback(() => setCreditsTipOpen(false), []);
-  useDismissable(creditsRef, creditsTipOpen, closeCreditsTip);
+  const { open: creditsTipOpen, toggleOpen: toggleCreditsTip, rootRef: creditsRef } = useDropdown<HTMLSpanElement>();
 
   // A second tap on the logo within this window counts as a double tap.
   // Tracked by hand rather than with `onDoubleClick`, which phone browsers
@@ -64,12 +58,12 @@ export function TopNav() {
     const now = Date.now();
     if (now - lastTapRef.current < 350) {
       lastTapRef.current = 0;
-      setDrawerOpen(false);
+      closeDrawer();
       router.push("/");
       return;
     }
     lastTapRef.current = now;
-    setDrawerOpen((value) => !value);
+    toggleDrawer();
   };
 
   return (
@@ -132,7 +126,7 @@ export function TopNav() {
                     href={href}
                     // A tap that navigates should leave the drawer behind,
                     // not sitting on top of the page it just opened.
-                    onClick={() => setDrawerOpen(false)}
+                    onClick={closeDrawer}
                     className={cn(
                       row,
                       isActive ? "bg-gold/[0.10] text-gold font-medium" : "text-muted hover:text-cream hover:bg-white/[0.07]"
@@ -205,7 +199,7 @@ export function TopNav() {
               title={creditsText}
               onClick={(event) => {
                 if ((event.nativeEvent as PointerEvent).pointerType === "mouse") return;
-                setCreditsTipOpen((value) => !value);
+                toggleCreditsTip();
               }}
               className={cn(
                 "cursor-default text-[11px] md:text-xs font-semibold tabular-nums leading-none",

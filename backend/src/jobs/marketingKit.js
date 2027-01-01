@@ -594,6 +594,8 @@ registerJobHandler(ON_MODEL_JOB, async (context) => {
 });
 
 module.exports = {
+  WRITING_MODEL,
+  KIT_MODEL,
   BRAND_STORY_JOB,
   AFFINITY_JOB,
   COLLECTION_STORY_JOB,

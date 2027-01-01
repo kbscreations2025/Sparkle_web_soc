@@ -318,13 +318,13 @@ async function generateText({
 
 /**
  * Kicks off a Veo generation and polls the long-running operation to
- * completion (see `pollVideo`, which reports each poll through `onPoll`).
+ * completion (see `pollVideo`).
  *
  * Returns the same `{ base64, mimeType }` shape as `generateImage`, so
  * everything downstream — the router, the asset writer, the job result —
  * handles a video exactly as it handles an image.
  */
-async function generateVideo({ apiKey, modelId, prompt, image, config, onPoll }) {
+async function generateVideo({ apiKey, modelId, prompt, image, config }) {
   // No client timeout: the submit call returns an operation handle in
   // seconds, and every long wait after it is our own polling loop, which
   // has its own deadline.
@@ -337,8 +337,6 @@ async function generateVideo({ apiKey, modelId, prompt, image, config, onPoll })
   const operation = await pollVideo(submitted, {
     poll: (current) => ai.operations.getVideosOperation({ operation: current }),
     isDone: (current) => current.done,
-    onPoll,
-    provider: "gemini",
   });
 
   if (operation.error) {

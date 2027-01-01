@@ -14,6 +14,8 @@
  * Browser-only (DOMParser, createImageBitmap). Positions are in inches.
  */
 
+import { IMAGE_TYPES } from "./image";
+
 export type Box = { x: number; y: number; w: number; h: number };
 
 export type PptxParagraph = {
@@ -75,15 +77,6 @@ export type PptxDeck = {
 
 const EMU_PER_INCH = 914400;
 const R_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-
-const MIME: Record<string, string> = {
-  png: "image/png",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  gif: "image/gif",
-  webp: "image/webp",
-  bmp: "image/bmp",
-};
 
 // ── XML helpers ──────────────────────────────────────────────────────────────
 
@@ -288,7 +281,7 @@ export async function readPptxStructure(file: File): Promise<PptxDeck> {
       const rel = rels.get(blip?.getAttributeNS(R_NS, "embed") ?? blip?.getAttribute("r:embed") ?? "");
       if (!rel) return;
       const extension = rel.target.split(".").pop()?.toLowerCase() ?? "";
-      const mimeType = MIME[extension];
+      const mimeType = IMAGE_TYPES[extension];
       if (!mimeType) {
         unreadable(`a picture in ${extension.toUpperCase() || "an unknown"} format`);
         return;

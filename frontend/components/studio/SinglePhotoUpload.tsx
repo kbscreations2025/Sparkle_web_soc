@@ -1,9 +1,10 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { LibraryPicker } from "@/components/studio/LibraryPicker";
 import { UploadPrompt, uploadFrame } from "@/components/studio/UploadPrompt";
 import { useLibraryPicker } from "@/lib/library";
+import { useFileDrop } from "@/lib/useFileDrop";
 import { PasteImages } from "@/components/studio/PasteImages";
 import { cn } from "@/lib/utils";
 
@@ -47,18 +48,15 @@ export function usePhotoPicker(onFile: (file: File | undefined) => void) {
  * from tool to tool, so that stays with the page.
  */
 export function SinglePhotoUpload({
-  subject = "a jewellery photo",
   hint,
   onFile,
 }: {
-  /** What to upload, as the box asks for it — "a product photo". */
-  subject?: string;
   /** The line under the request — what the tool does with the photo. */
   hint: string;
   onFile: (file: File | undefined) => void;
 }) {
   const picker = usePhotoPicker(onFile);
-  const [dragging, setDragging] = useState(false);
+  const { dragging, dropProps } = useFileDrop((transfer) => onFile(transfer.files?.[0]));
 
   return (
     <>
@@ -67,19 +65,10 @@ export function SinglePhotoUpload({
       <button
         type="button"
         onClick={picker.show}
-        onDragOver={(event) => {
-          event.preventDefault();
-          setDragging(true);
-        }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={(event) => {
-          event.preventDefault();
-          setDragging(false);
-          onFile(event.dataTransfer.files?.[0]);
-        }}
+        {...dropProps}
         className={cn("flex w-full flex-col items-center justify-center gap-2 rounded-xl px-6 py-10 text-center", uploadFrame({ dragging }))}
       >
-        <UploadPrompt title={`Upload ${subject}`} library={picker.available} hint={hint} dragging={dragging} />
+        <UploadPrompt title="Upload a jewellery photo" library={picker.available} hint={hint} dragging={dragging} />
       </button>
     </>
   );

@@ -645,6 +645,13 @@ function grouped(...make: ((group: string) => DesignElement)[]) {
   };
 }
 
+/** A gold rule with a diamond at its middle, its lines at height `y`. Spread into `grouped`. */
+const diamondRule = (y: number) => [
+  (group: string) => shapeElement({ x: 552, y, w: 72, h: 2, shape: "line", stroke: GOLD, strokeWidth: 1.5, fill: "transparent", groupId: group }),
+  (group: string) => shapeElement({ x: 634, y: y - 5, w: 12, h: 12, shape: "diamond", fill: GOLD, groupId: group }),
+  (group: string) => shapeElement({ x: 656, y, w: 72, h: 2, shape: "line", stroke: GOLD, strokeWidth: 1.5, fill: "transparent", groupId: group }),
+];
+
 const SECTIONS: { title: string; presets: Preset[] }[] = [
   {
     title: "Shapes",
@@ -696,14 +703,7 @@ const SECTIONS: { title: string; presets: Preset[] }[] = [
           (group) => shapeElement({ ...at(320, 4), y: 362, shape: "line", fill: "transparent", stroke: GOLD, strokeWidth: 1.5, groupId: group })
         ),
       },
-      {
-        label: "Divider",
-        make: grouped(
-          (group) => shapeElement({ x: 552, y: 359, w: 72, h: 2, shape: "line", stroke: GOLD, strokeWidth: 1.5, fill: "transparent", groupId: group }),
-          (group) => shapeElement({ x: 634, y: 354, w: 12, h: 12, shape: "diamond", fill: GOLD, groupId: group }),
-          (group) => shapeElement({ x: 656, y: 359, w: 72, h: 2, shape: "line", stroke: GOLD, strokeWidth: 1.5, fill: "transparent", groupId: group })
-        ),
-      },
+      { label: "Divider", make: grouped(...diamondRule(359)) },
       {
         label: "Sparkle rule",
         make: grouped(
@@ -820,9 +820,7 @@ const SECTIONS: { title: string; presets: Preset[] }[] = [
         label: "Heading",
         make: grouped(
           (group) => textElement({ ...at(560, 64), y: 300, text: "Section Title", fontSize: 48, align: "center", color: DECK.titleGold, groupId: group }),
-          (group) => shapeElement({ x: 552, y: 389, w: 72, h: 2, shape: "line", stroke: GOLD, strokeWidth: 1.5, fill: "transparent", groupId: group }),
-          (group) => shapeElement({ x: 634, y: 384, w: 12, h: 12, shape: "diamond", fill: GOLD, groupId: group }),
-          (group) => shapeElement({ x: 656, y: 389, w: 72, h: 2, shape: "line", stroke: GOLD, strokeWidth: 1.5, fill: "transparent", groupId: group })
+          ...diamondRule(389)
         ),
       },
       {

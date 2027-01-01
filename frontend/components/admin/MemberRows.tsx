@@ -5,7 +5,7 @@ import { Mail, Minus, Monitor, Plus, Shield, SlidersHorizontal, Trash2, Loader2 
 import type { GrantGroup, Member, DataScope, updateMember } from "@/lib/api";
 import { Modal } from "@/components/admin/Modal";
 import { DailyAllowanceControl } from "@/components/admin/DailyAllowanceControl";
-import { COMPACT_CELL as CELL, COMPACT_HEAD as HEAD, HEAD_ROW, TABLE_FRAME } from "@/components/admin/table";
+import { COMPACT_CELL as CELL, COMPACT_HEAD as HEAD, HEAD_ROW, STATUS_TONE, TABLE_FRAME } from "@/components/admin/table";
 import { cn } from "@/lib/utils";
 import { Select } from "@/components/ui/Select";
 
@@ -29,13 +29,6 @@ const SCOPE_LABEL: Record<DataScope["kind"], string> = {
 
 /** The wildcard grant is shown as a "select all" checkbox rather than a row in the list. */
 const ALL_TOOLS_GRANT = "tool.*.run";
-
-const STATUS_TONE: Record<string, string> = {
-  active: "border-success/30 bg-success/10 text-success",
-  invited: "border-gold/30 bg-gold/10 text-gold",
-  suspended: "border-error/25 bg-error/[0.08] text-error",
-  removed: "border-white/15 bg-white/[0.06] text-faint",
-};
 
 /** "21 Aug 2026" and "4:05 pm", or "Never" for someone who has not signed in yet. */
 function formatLastLogin(value?: string) {

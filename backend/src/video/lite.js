@@ -18,12 +18,6 @@ const run = promisify(execFile);
  */
 const LITE_SHORT_SIDE = { "1080p": 720, "720p": 480 };
 
-/** The size label of the smaller copy for a clip made at `quality`, or null when there is no step down. */
-function liteLabelFor(quality) {
-  const side = LITE_SHORT_SIDE[quality];
-  return side ? `${side}p` : null;
-}
-
 /**
  * Re-encodes `buffer` (an mp4) one step below `quality`. Returns the new mp4
  * as a Buffer, or null when this quality has no smaller copy.
@@ -73,4 +67,4 @@ async function makeLiteCopy(buffer, quality) {
   });
 }
 
-module.exports = { makeLiteCopy, liteLabelFor, LITE_SHORT_SIDE };
+module.exports = { makeLiteCopy };

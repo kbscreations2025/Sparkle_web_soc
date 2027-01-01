@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import { ChevronsLeftRight } from "lucide-react";
 import { aspectRatio, naturalRatio, sizesFor } from "@/lib/lookbook/media";
 import type { BeforeAfterCard as BeforeAfterCardType } from "@/lib/lookbook/types";
@@ -77,6 +77,8 @@ function Slider({ card }: { card: BeforeAfterCardType }) {
   const box = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
   const [position, setPosition] = useState(card.start);
+  /** Where the line is during a drag, written straight to the page: React hears of it once, when the finger lifts. */
+  const live = useRef(card.start);
   // The inspector's starting point wins whenever it changes.
   const [startSeen, setStartSeen] = useState(card.start);
   if (card.start !== startSeen) {
@@ -91,7 +93,13 @@ function Slider({ card }: { card: BeforeAfterCardType }) {
   const moveTo = (clientX: number) => {
     const rect = box.current?.getBoundingClientRect();
     if (!rect || rect.width === 0) return;
-    setPosition(Math.min(100, Math.max(0, ((clientX - rect.left) / rect.width) * 100)));
+    live.current = Math.min(100, Math.max(0, ((clientX - rect.left) / rect.width) * 100));
+    box.current?.style.setProperty("--at", `${live.current}%`);
+  };
+  const endDrag = () => {
+    if (!dragging.current) return;
+    dragging.current = false;
+    setPosition(live.current);
   };
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
@@ -113,21 +121,21 @@ function Slider({ card }: { card: BeforeAfterCardType }) {
     <div
       ref={box}
       className="relative mx-auto w-full select-none overflow-hidden"
-      style={{ aspectRatio: String(ratio), borderRadius: radius, touchAction: "pan-y", cursor: "ew-resize", background: "var(--lb-surface)" }}
+      style={{ "--at": `${position}%`, aspectRatio: String(ratio), borderRadius: radius, touchAction: "pan-y", cursor: "ew-resize", background: "var(--lb-surface)" } as CSSProperties}
       onPointerDown={onPointerDown}
       onPointerMove={(event) => dragging.current && moveTo(event.clientX)}
-      onPointerUp={() => (dragging.current = false)}
-      onPointerCancel={() => (dragging.current = false)}
+      onPointerUp={endDrag}
+      onPointerCancel={endDrag}
     >
       <MediaView media={card.before} slot="before" fit={style.fit} aspect="auto" layout="cover" sizes={sizes} />
-      <div className="absolute inset-0" style={{ clipPath: `inset(0 0 0 ${position}%)` }}>
+      <div className="absolute inset-0" style={{ clipPath: "inset(0 0 0 var(--at))" }}>
         <MediaView media={card.after} slot="after" fit={style.fit} aspect="auto" layout="cover" sizes={sizes} />
       </div>
 
       <Label side="left" value={card.beforeLabel} path="beforeLabel" />
       <Label side="right" value={card.afterLabel} path="afterLabel" />
 
-      <div className="pointer-events-none absolute inset-y-0" style={{ left: `${position}%` }}>
+      <div className="pointer-events-none absolute inset-y-0" style={{ left: "var(--at)" }}>
         <div className="absolute inset-y-0 -translate-x-1/2 bg-white/90" style={{ width: 2, boxShadow: "0 0 12px rgba(0,0,0,0.35)" }} />
         <div
           role="slider"

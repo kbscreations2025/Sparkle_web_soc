@@ -1,5 +1,5 @@
 const { ASPECT_TEXT, ASPECT_RATIOS } = require("./textToImage");
-const { buildReferenceNote } = require("./shared");
+const { buildReferenceNote, shuffled, NO_TEXT } = require("./shared");
 const { ANATOMY_NOTE, REALISM_NOTE, SCALE_NOTE, HANDS_NOTE } = require("./lifestyle");
 
 /**
@@ -188,16 +188,6 @@ const POSES = [
 /** Where on her each kind of piece is worn — what a pose's crop has to hold. */
 const REGION_BY_TYPE = { ring: "hand", bracelet: "hand", earrings: "ear", necklace: "neck", pendant: "neck", charm: "neck" };
 
-/** A copy of `list` in random order — each run gets its own mix. */
-function shuffled(list) {
-  const copy = [...list];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy;
-}
-
 /**
  * This run's poses, one per image, at random — the ones that can show every
  * typed piece first. "auto" pieces don't narrow the choice: the shot adapts
@@ -275,8 +265,6 @@ const FOCUS_BLOCK = `FOCUS
 - The jewellery is the reason for the photo — the eye lands on it first.`;
 
 const FIDELITY_REMINDER = `REMINDER — every piece's DESIGN comes out identical to its reference photo: shape, stone count, cut, colour, metal and internal proportions. Identical design does NOT mean identical size: the references are close-ups, so on the model each piece is scaled down, as a whole, to its real small size. And EXACTLY the uploaded pieces are worn — each one once, nothing merged, nothing added (no extra rings, earrings, necklaces or watch). Earrings are one pair: one in each ear, never two of them in the same ear — when only one ear is in frame, only one earring shows.`;
-
-const NO_TEXT = "NO TEXT — no words, letters, numbers, logos or watermarks anywhere in the image.";
 
 /** The scene for one image: the chosen grade with this image's pose, or the brand's brief first. */
 function sceneBlock({ brief, tone, pose, index, total, chosenModel = false, earrings = "no" }) {
@@ -387,7 +375,6 @@ module.exports = {
   ON_MODEL_PIECE_TYPES: Object.keys(PIECE_TYPES),
   ON_MODEL_ARRANGEMENTS: Object.keys(ARRANGEMENTS),
   ON_MODEL_TONES: Object.keys(TONES),
-  ON_MODEL_ASPECT_RATIOS: ASPECT_RATIOS,
   buildOnModelShots,
   buildOnModelRefinePrompt,
 };

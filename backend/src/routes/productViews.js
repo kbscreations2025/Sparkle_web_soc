@@ -4,6 +4,8 @@ const { resolveProviderModel } = require("../aiRouting");
 const { PRODUCT_VIEWS_JOB } = require("../jobs/productViews");
 const { CATEGORIES, CATEGORY_IDS, VIEW_BY_ID, viewIdsFor } = require("../prompts/productViews");
 const { queueGeneration, parseImages } = require("./queueGeneration");
+const { bad } = require("./_shared");
+const { clean } = require("../text");
 
 /**
  * Product Views — a card on Image Cleaning, so it runs under that tool's grant,
@@ -34,18 +36,16 @@ router.post("/", async (req, res) => {
   const { keyViews } = CATEGORIES[category];
   if (!photoViews.some((view) => keyViews.includes(view))) {
     const names = keyViews.map((view) => VIEW_BY_ID.get(view).label.toLowerCase()).join(" or ");
-    return res.status(400).json({ status: "error", message: `add a ${names} photo of the piece`, code: "invalid" });
+    return bad(res, `add a ${names} photo of the piece`);
   }
 
   const views = [...new Set(Array.isArray(body.views) ? body.views : [])].filter(
     (view) => categoryViews.includes(view) && !photoViews.includes(view)
   );
-  if (!views.length) {
-    return res.status(400).json({ status: "error", message: "every view already has a photo — nothing to generate", code: "invalid" });
-  }
+  if (!views.length) return bad(res, "every view already has a photo — nothing to generate");
 
   const { provider, model, modelLabel, quality } = resolveProviderModel(body.model, body.quality);
-  const notes = typeof body.notes === "string" ? body.notes.trim().slice(0, 600) : "";
+  const notes = clean(body.notes, 600);
   const labels = views.map((view) => VIEW_BY_ID.get(view).label.toLowerCase()).join(", ");
 
   return queueGeneration(req, res, {

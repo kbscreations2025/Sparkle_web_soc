@@ -49,7 +49,7 @@ function clearAuthCookies(res, { keepDeviceToken = false } = {}) {
 function decodeUserProfile(raw) {
   try {
     return JSON.parse(Buffer.from(raw || "", "base64").toString("utf8"));
-  } catch (err) {
+  } catch {
     return {};
   }
 }

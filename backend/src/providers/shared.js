@@ -123,23 +123,15 @@ class VideoTimeoutError extends Error {
 }
 
 /**
- * Refreshes a long-running video job with `poll` until `isDone` says so,
- * reporting each poll through `onPoll` — the only signal a run produces, and
- * without it the progress bar would have nothing but the clock to go on.
+ * Refreshes a long-running video job with `poll` until `isDone` says so.
  *
  * @throws {VideoTimeoutError} once the ceiling passes with the job unfinished.
  * @returns The job's last state.
  */
-async function pollVideo(job, { poll, isDone, onPoll, provider }) {
+async function pollVideo(job, { poll, isDone }) {
   for (let count = 0; !isDone(job) && count < VIDEO_MAX_POLLS; count++) {
     await sleep(VIDEO_POLL_INTERVAL_MS);
     job = await poll(job);
-    // Best-effort: a progress push that throws must not lose the video.
-    try {
-      await onPoll?.(count + 1, VIDEO_MAX_POLLS);
-    } catch (err) {
-      console.error(`[${provider}] video poll progress failed:`, err.message);
-    }
   }
   if (!isDone(job)) throw new VideoTimeoutError();
   return job;

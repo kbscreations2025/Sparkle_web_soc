@@ -3,55 +3,15 @@
 import { memo, useCallback, useRef, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, ChevronLeft, ChevronRight, ImageIcon, Loader2, TriangleAlert, X } from "lucide-react";
-import type { MarketingKitKind, QueuedJob } from "@/lib/api";
+import type { QueuedJob } from "@/lib/api";
 import { describeJob, useNow } from "@/lib/job-progress";
 import { useCancelJob, useJobs, useQueueList } from "@/lib/jobs-context";
-import { conversationHref, TOOL_LABELS } from "@/lib/nav";
-import { kitHref } from "@/lib/marketingKits";
+import { TOOL_LABELS } from "@/lib/nav";
+import { jobHref } from "@/lib/marketingKits";
 import { useDismissable } from "@/lib/useEscapeKey";
 import { cn } from "@/lib/utils";
 import { useThumbnail } from "@/lib/thumbnail";
 import { JobProgressBar } from "./JobProgressBar";
-
-/** A Marketing Kit job's type → which of the three surfaces it came from. */
-const KIT_KIND_BY_JOB_TYPE: Record<string, MarketingKitKind> = {
-  "marketingKit.brandStory": "brand_story",
-  "marketingKit.affinity": "affinity",
-  "marketingKit.campaign": "campaign",
-  "marketingKit.collectionStory": "collection_story",
-  "marketingKit.festive": "festive",
-  "marketingKit.charms": "charms",
-  "marketingKit.onModel": "on_model",
-  "marketingKit.presentation": "presentation",
-  "marketingKit.presentationEdit": "presentation",
-  "marketingKit.presentationRedesign": "presentation",
-};
-
-/**
- * Image kits that reopen in their page's chat — where a shot is retouched by
- * typing — rather than in a kit view. Their pages have no kit view at all.
- */
-const OPENS_IN_CHAT = new Set<MarketingKitKind>(["charms", "on_model"]);
-
-/**
- * Where clicking a row takes you: the run's own results.
- *
- * Marketing Kit is several pages under one tool, and most reopen a result by
- * its saved kit (`?kitId=`), not by conversation — a conversation link lands on
- * the kit picker, which shows nothing of the run. Until the kit exists (still
- * running, or it failed) the row falls back to the conversation link.
- *
- * Charm Shots and Styled on Model always take the conversation link, to
- * their own page's chat. Their jobs carry their page as `mode`; one queued
- * before that was added falls back to its kind, which names the same page.
- */
-function jobHref(job: QueuedJob, model?: string) {
-  const kind = KIT_KIND_BY_JOB_TYPE[job.type];
-  const inChat = Boolean(kind && OPENS_IN_CHAT.has(kind));
-  if (kind && job.result?.kitId && !inChat) return kitHref({ id: job.result.kitId, kind });
-  const mode = job.request?.mode ?? (inChat ? kind : undefined);
-  return conversationHref(job.tool, job.result?.conversationId || job.request?.conversationId, model, mode);
-}
 
 /** How many finished jobs stay listed under whatever is still running. */
 const SETTLED_SHOWN = 6;
@@ -229,7 +189,7 @@ const RailRow = memo(function RailRow({
   // — not only once it finishes, like a first pass.
   // `model` is passed so a GPT cleaning run reopens in the workspace that
   // produced it rather than the Gemini one — both record under `cleaning`.
-  const href = jobHref(job, model);
+  const href = jobHref(job);
 
   function handleCancel(event: React.MouseEvent) {
     // The row is a link; cancelling must not also navigate.

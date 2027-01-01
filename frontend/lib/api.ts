@@ -286,9 +286,7 @@ export type Organization = {
 export type DataScope = {
   kind: "own" | "organization" | "selected";
   userIds?: string[];
-  toolKeys?: string[];
   notBefore?: string;
-  canExport?: boolean;
 };
 
 export type Member = {
@@ -659,15 +657,9 @@ export function updatePricingRule(id: string, patch: Partial<PricingRuleInput>) 
   });
 }
 
-/**
- * Retires a rule by default, which keeps it on record. `purge` removes the
- * row outright — only for one created by mistake that never priced anything.
- */
-export function deletePricingRule(id: string, purge = false) {
-  return apiRequest<{ rule?: PricingRule }>(
-    `/api/admin/pricing/${id}${purge ? "?purge=true" : ""}`,
-    { method: "DELETE" }
-  );
+/** Retires a rule, which keeps it on record. */
+export function deletePricingRule(id: string) {
+  return apiRequest<{ rule?: PricingRule }>(`/api/admin/pricing/${id}`, { method: "DELETE" });
 }
 
 // ── image cleaning ──────────────────────────────────────────────────────────
@@ -756,8 +748,6 @@ export const TESTING_CLEANING_MODELS = [
   { id: "meta/muse-image", label: "Muse Image", provider: "Meta", quality: "2K", qualities: EDIT_TIERS, description: "Reasons before it renders" },
 ] as const;
 
-export type TestingCleaningModelId = (typeof TESTING_CLEANING_MODELS)[number]["id"];
-
 /**
  * What the testing page actually offers: only the badged models — the ones
  * that kept the design intact, the white metal white and the gold consistent
@@ -841,11 +831,6 @@ export function qualitiesFor(modelId: string): readonly string[] {
     LIFESTYLE_MODELS.find((m) => m.id === modelId)?.qualities ??
     ["1K"]
   );
-}
-
-/** The size a freshly-picked model starts on — its best. */
-export function defaultQualityFor(modelId: string): string {
-  return qualitiesFor(modelId)[0];
 }
 
 export type CleaningModelId = (typeof CLEANING_MODELS)[number]["id"];
@@ -1166,10 +1151,6 @@ export function fetchJobs(params: { status?: string; tool?: string; limit?: numb
   if (params.limit) query.set("limit", String(params.limit));
   const suffix = query.toString() ? `?${query}` : "";
   return apiRequest<{ jobs?: QueuedJob[]; activeCount?: number }>(`/api/jobs${suffix}`);
-}
-
-export function fetchJob(id: string) {
-  return apiRequest<{ job?: QueuedJob }>(`/api/jobs/${id}`);
 }
 
 /** Only works while a job is still waiting — a started one can't be recalled. */
@@ -1760,12 +1741,6 @@ export type VideoModelId = (typeof VIDEO_MODELS)[number]["id"];
 /** The best of them — Wan 3.0, which landed exactly on our photos in the 360° test. */
 export const DEFAULT_VIDEO_MODEL: VideoModelId = "alibaba/wan-3.0";
 
-/**
- * Verified live against this account: durations outside 4–8s were rejected
- * as "out of bound" at the time this was tested, so longer values are
- * offered but may still be refused depending on model and tier.
- */
-export const VIDEO_DURATIONS = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] as const;
 export const DEFAULT_VIDEO_DURATION = 8;
 
 /** `w`/`h` draw the shape on the chip, as everywhere else a ratio is picked. */
@@ -1810,13 +1785,7 @@ export const VIDEO_MOOD_STYLES = [
 ] as const;
 
 /**
- * How many views a clip can be built from. Mirrors MAX_VIEWS in
- * `backend/src/prompts/video.js`.
- */
-export const MAX_VIDEO_VIEWS = 6;
-
-/**
- * How many of those Veo will take as visual references — its own hard
+ * How many of a clip's views Veo will take as visual references — its own hard
  * limit, not ours. The remaining views are still read by the design-spec
  * pass, which has no such cap, so they sharpen the written description the
  * clip is held to rather than being ignored.

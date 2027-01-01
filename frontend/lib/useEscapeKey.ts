@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 
 /**
  * Closes something on Escape.
@@ -57,4 +57,14 @@ export function useDismissable(
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [ref, open, onDismiss, alsoInside]);
+}
+
+/** A dropdown's open state and the element it lives in, closed again by Escape or a click outside `rootRef`. */
+export function useDropdown<T extends HTMLElement = HTMLDivElement>() {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<T>(null);
+  const close = useCallback(() => setOpen(false), []);
+  useDismissable(rootRef, open, close);
+
+  return { open, toggleOpen: () => setOpen((current) => !current), close, rootRef };
 }

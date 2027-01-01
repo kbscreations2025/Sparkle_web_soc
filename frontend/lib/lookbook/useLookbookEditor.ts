@@ -313,5 +313,3 @@ export function useLookbookEditor(initial: Lookbook) {
     resolveConflict,
   };
 }
-
-export type LookbookEditor = ReturnType<typeof useLookbookEditor>;

@@ -1,4 +1,4 @@
-const { ASPECT_TEXT, ASPECT_RATIOS: FESTIVE_ASPECT_RATIOS } = require("./textToImage");
+const { ASPECT_TEXT } = require("./textToImage");
 const { buildReferenceNote } = require("./shared");
 
 /**
@@ -214,7 +214,6 @@ function buildFestivePosterRefinePrompt({ instruction, referenceCount = 0 }) {
 
 module.exports = {
   FESTIVE_EVENT_IDS,
-  FESTIVE_ASPECT_RATIOS,
   POSTER_FONT_IDS,
   buildFestivePosterPrompt,
   buildFestivePosterRefinePrompt,

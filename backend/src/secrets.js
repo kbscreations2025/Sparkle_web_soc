@@ -95,13 +95,6 @@ function decryptSecret(credential, { provider }) {
   ]).toString("utf8");
 }
 
-// Re-wraps an existing credential under the active KEK. Plaintext never leaves
-// this function, so a rotation job needs no access to the raw keys.
-function rotateCredential(credential, { provider }) {
-  if (credential.keyVersion === activeKeyVersion()) return null; // already current
-  return encryptSecret(decryptSecret(credential, { provider }), { provider });
-}
-
 // HMAC rather than a bare digest: API keys have low entropy in their prefix and
 // a plain sha256 would let anyone with the DB confirm a guessed key offline.
 function fingerprintSecret(plaintext) {
@@ -127,7 +120,6 @@ module.exports = {
   activeKeyVersion,
   encryptSecret,
   decryptSecret,
-  rotateCredential,
   fingerprintSecret,
   fingerprintMatches,
   hintSecret,

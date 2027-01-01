@@ -1,16 +1,16 @@
 "use client";
 
 import { useRef, type KeyboardEvent, type ClipboardEvent, type ChangeEvent } from "react";
+import { fieldGlow } from "./AuthShell";
 
 interface OtpCodeInputProps {
   value: string;
   onChange: (value: string) => void;
   length?: number;
-  autoFocus?: boolean;
 }
 
 /** Segmented "_ _ _ _ _ _" one-digit-per-box code entry — auto-advances, supports backspace-to-previous and pasting the full code at once. */
-export function OtpCodeInput({ value, onChange, length = 6, autoFocus = true }: OtpCodeInputProps) {
+export function OtpCodeInput({ value, onChange, length = 6 }: OtpCodeInputProps) {
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
   const digits = Array.from({ length }, (_, i) => value[i] ?? "");
 
@@ -69,19 +69,12 @@ export function OtpCodeInput({ value, onChange, length = 6, autoFocus = true }: 
           autoComplete={i === 0 ? "one-time-code" : "off"}
           maxLength={1}
           value={digit}
-          autoFocus={autoFocus && i === 0}
+          autoFocus={i === 0}
           onChange={(e) => handleChange(i, e)}
           onKeyDown={(e) => handleKeyDown(i, e)}
           className="w-full aspect-square min-w-0 rounded-xl text-center text-lg font-semibold outline-none transition-all duration-200"
           style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.09)", color: "rgba(255,255,255,0.92)" }}
-          onFocus={(e) => {
-            e.currentTarget.style.border = "1px solid rgba(196,168,106,0.40)";
-            e.currentTarget.style.background = "rgba(255,255,255,0.09)";
-          }}
-          onBlur={(e) => {
-            e.currentTarget.style.border = "1px solid rgba(255,255,255,0.09)";
-            e.currentTarget.style.background = "rgba(255,255,255,0.06)";
-          }}
+          {...fieldGlow}
         />
       ))}
     </div>

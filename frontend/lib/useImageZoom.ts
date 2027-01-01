@@ -15,12 +15,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
  * than jumping. Buttons pass no anchor and so zoom about the centre.
  */
 
+/** One wheel notch. Multiplicative, so a notch feels the same at 50% and 400%. */
+const WHEEL_STEP = 1.12;
+
 export type ZoomOptions = {
   /** Smallest scale. 1 keeps the image from shrinking below its natural fit. */
   min?: number;
   max?: number;
-  /** One wheel notch. Multiplicative, so a notch feels the same at 50% and 400%. */
-  wheelStep?: number;
   /** One button press. */
   buttonStep?: number;
   /** Changing this resets the view — pass the image being shown. */
@@ -30,7 +31,6 @@ export type ZoomOptions = {
 export function useImageZoom({
   min = 1,
   max = 4,
-  wheelStep = 1.12,
   buttonStep = 1.25,
   resetKey,
 }: ZoomOptions = {}) {
@@ -97,11 +97,11 @@ export function useImageZoom({
     if (!frame) return;
     function onWheel(event: WheelEvent) {
       event.preventDefault();
-      zoomBy(event.deltaY < 0 ? wheelStep : 1 / wheelStep, event.clientX, event.clientY);
+      zoomBy(event.deltaY < 0 ? WHEEL_STEP : 1 / WHEEL_STEP, event.clientX, event.clientY);
     }
     frame.addEventListener("wheel", onWheel, { passive: false });
     return () => frame.removeEventListener("wheel", onWheel);
-  }, [zoomBy, wheelStep, resetKey]);
+  }, [zoomBy, resetKey]);
 
   /**
    * Spread onto the element that should be draggable. Panning only starts once

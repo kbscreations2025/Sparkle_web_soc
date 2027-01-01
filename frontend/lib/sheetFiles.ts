@@ -1,6 +1,7 @@
 "use client";
 
 import { compressImage } from "./image";
+import { openPdf, pageToJpeg } from "./pdf";
 
 /**
  * Production development sheets, read in the browser.
@@ -29,45 +30,26 @@ const MAX_PDF_PAGES = 8;
 
 const EXCEL_EXTENSIONS = /\.(xlsx|xlsm|xls|csv)$/i;
 
-/** Renders each page of a PDF to a PNG data URL. */
+/** Renders each page of a PDF to a data URI. */
 async function pdfToImages(file: File): Promise<string[]> {
-  const pdfjs = await import("pdfjs-dist");
-  // The worker is fetched from a CDN pinned to the exact version of the
-  // library that asked for it — a mismatch between the two fails at parse
-  // time with an error that says nothing about versions.
-  pdfjs.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.mjs`;
-
-  const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
+  const pdf = await openPdf(file);
   const pages: string[] = [];
 
   for (let page = 1; page <= Math.min(pdf.numPages, MAX_PDF_PAGES); page++) {
-    const rendered = await pdf.getPage(page);
     // 1.5 rather than 1: a technical sheet's printed setting codes are the
     // point of reading it, and at native scale they don't survive.
-    const viewport = rendered.getViewport({ scale: 1.5 });
-
-    const canvas = document.createElement("canvas");
-    canvas.width = viewport.width;
-    canvas.height = viewport.height;
-    const context = canvas.getContext("2d");
-    if (!context) continue;
-
-    // White under the page first: a JPEG has no transparency, and an
-    // unpainted canvas would come out black behind the drawing.
-    context.fillStyle = "#ffffff";
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    await rendered.render({ canvasContext: context, viewport, canvas }).promise;
     // JPEG, not PNG: a rendered sheet page is several times smaller this way
     // with the printed codes still legible, and a 24-piece Collection Story
     // has to fit in one request.
-    pages.push(canvas.toDataURL("image/jpeg", 0.85));
+    const image = await pageToJpeg(await pdf.getPage(page), 1.5, 0.85);
+    if (image) pages.push(image);
   }
 
   return pages;
 }
 
 /** Flattens a workbook to one plain-text block per sheet. */
-async function excelToText(file: File): Promise<string> {
+export async function excelToText(file: File): Promise<string> {
   const xlsx = await import("xlsx");
   const workbook = xlsx.read(await file.arrayBuffer(), { type: "array" });
 

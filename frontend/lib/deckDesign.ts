@@ -238,8 +238,8 @@ export function shapeElement(patch: Partial<ShapeElement> & Pick<ShapeElement, "
   } as ShapeElement;
 }
 
-export function blankSlide(background = "#FFFFFF"): DesignSlide {
-  return { id: uid(), background, elements: [] };
+export function blankSlide(): DesignSlide {
+  return { id: uid(), background: "#FFFFFF", elements: [] };
 }
 
 /**

@@ -11,7 +11,6 @@ import {
   addMember,
   updateMember,
   deleteMember,
-  getGrantCatalogue,
   listAppUsers,
   grantCredits,
   type Organization,
@@ -27,10 +26,10 @@ import { Select, type SelectOption } from "@/components/ui/Select";
 import { FilterChecklist, TableFilterBar } from "@/components/admin/TableFilterBar";
 import { useMemberFilter } from "@/components/admin/MemberFilterBar";
 import { GrantHistory } from "@/components/admin/GrantHistory";
-import { CELL, HEAD_ROW, TABLE_FRAME } from "@/components/admin/table";
+import { CELL, HEAD_ROW, STATUS_TONE, TABLE_FRAME } from "@/components/admin/table";
 import { CreditAmountPicker } from "@/components/admin/CreditAmountDialog";
 import { ErrorBanner } from "@/components/admin/ErrorBanner";
-import { useConsoleLoad } from "@/components/admin/useConsoleLoad";
+import { loadOrgsAndCatalogue, useConsoleLoad } from "@/components/admin/useConsoleLoad";
 import { cn } from "@/lib/utils";
 
 const ORG_STATUS_OPTIONS = [
@@ -39,13 +38,6 @@ const ORG_STATUS_OPTIONS = [
   { value: "suspended", label: "Suspended" },
   { value: "archived", label: "Archived" },
 ];
-
-const STATUS_TONE: Record<Organization["status"], string> = {
-  active: "border-success/30 bg-success/10 text-success",
-  trial: "border-gold/30 bg-gold/10 text-gold",
-  suspended: "border-error/25 bg-error/[0.08] text-error",
-  archived: "border-white/15 bg-white/[0.06] text-faint",
-};
 
 /** Common zones first; the full IANA list after, where the runtime provides one. */
 const COMMON_TIMEZONES = ["Asia/Kolkata", "Asia/Dubai", "Asia/Singapore", "Europe/London", "America/New_York", "UTC"];
@@ -97,8 +89,6 @@ async function fetchPeople(orgId: string) {
   if (result.status !== "success") throw new Error(result.message || "Could not load members");
   return (result.members ?? []).filter((member) => member.status !== "removed");
 }
-
-const loadOrgsAndCatalogue = () => Promise.all([listOrganizations(), getGrantCatalogue()]);
 
 export default function ConsolePage() {
   const [organizations, setOrganizations] = useState<Organization[]>([]);

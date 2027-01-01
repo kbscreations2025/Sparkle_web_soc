@@ -90,6 +90,41 @@ function designVariationShots(data, buildVariationPrompt) {
 }
 
 /**
+ * Edits one picture, once per prompt and all at the same time, and returns what
+ * came back. An edit that fails is left out; only when none worked does it throw.
+ *
+ * @param images        what goes to the model; each result keeps the shape of the first
+ * @param colourAnchors the picture, or pictures, each result keeps the colours of:
+ *                      every redraw comes back a little pinker than what it edits,
+ *                      and the next one starts from it
+ */
+async function runEdits({ tenant, provider, model, quality, prompts, images, colourAnchors, instruction, setProgress, withProgress }) {
+  const sent = images.map(({ mimeType, base64 }) => ({ mimeType, base64 }));
+  const settled = await withProgress({ from: 20, to: 85, phase: "generating", steps: prompts.length }, ({ stepDone }) =>
+    Promise.allSettled(
+      prompts.map(async (prompt) => {
+        const result = await routeProviderCall({ tenant, provider, modelId: model, prompt, quality, images: sent, aspectRatio: askedShape(instruction), keepShape: true });
+        const output = await matchColour(result.output, colourAnchors, instruction);
+
+        // Shown while the result is still being uploaded and recorded, so the
+        // wait ends when the model answers rather than when storage does.
+        const preview = await createLivePreview(Buffer.from(output.base64, "base64"));
+        await stepDone(preview?.dataUrl ?? null);
+        return { ...result, output };
+      })
+    )
+  );
+
+  const successes = settled.filter((entry) => entry.status === "fulfilled").map((entry) => entry.value);
+  if (successes.length === 0) {
+    throw settled.find((entry) => entry.status === "rejected")?.reason ?? new Error("The model returned no image");
+  }
+
+  await setProgress(88, "saving");
+  return successes;
+}
+
+/**
  * @param tool              A key from GENERATION_TOOLS, for history and audit.
  * @param buildPrompt       `({ data, count }) => string` for an initial run.
  *                          Every variation is sent the same words.
@@ -177,30 +212,18 @@ async function runGenerationJob({
           variationTotal: variations,
         }) + closing
     );
-    const images = [refineImage, ...references].map(({ mimeType, base64 }) => ({ mimeType, base64 }));
-
-    const settled = await withProgress({ from: 20, to: 85, phase: "generating", steps: variations }, ({ stepDone }) =>
-      Promise.allSettled(
-        prompts.map(async (variationPrompt) => {
-          const result = await routeProviderCall({ tenant, provider, modelId: model, prompt: variationPrompt, quality, images, aspectRatio: askedShape(instruction), keepShape: true });
-          // Every redraw comes back a little pinker than the picture it edits, and the next one starts from it.
-          const output = await matchColour(result.output, refineImage, instruction);
-
-          // Shown while the result is still being uploaded and recorded, so the
-          // wait ends when the model answers rather than when storage does.
-          const preview = await createLivePreview(Buffer.from(output.base64, "base64"));
-          await stepDone(preview?.dataUrl ?? null);
-          return { ...result, output };
-        })
-      )
-    );
-
-    const successes = settled.filter((entry) => entry.status === "fulfilled").map((entry) => entry.value);
-    if (successes.length === 0) {
-      throw settled.find((entry) => entry.status === "rejected")?.reason ?? new Error("The model returned no image");
-    }
-
-    await setProgress(88, "saving");
+    const successes = await runEdits({
+      tenant,
+      provider,
+      model,
+      quality,
+      prompts,
+      images: [refineImage, ...references],
+      colourAnchors: refineImage,
+      instruction,
+      setProgress,
+      withProgress,
+    });
 
     const saved = await recordGeneration({
       ...common,
@@ -375,6 +398,7 @@ function toResult(saved, fields) {
 
 module.exports = {
   runGenerationJob,
+  runEdits,
   clampCount,
   toResult,
   historyPrompt,

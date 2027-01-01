@@ -1,6 +1,7 @@
 "use client";
 
 import { SLIDE_H, SLIDE_W, imageElement, shapeElement, textElement, uid, type DeckDesign, type DesignElement, type DesignSlide } from "./deckDesign";
+import { readAsDataUrl } from "./image";
 import { fitSize, heightAt, type OutlineSlide, type PresentationOutline } from "./presentation";
 import { readPptxStructure, type Box, type Crop, type PptxMedia, type PptxParagraph, type PptxTable, type PptxText } from "./pptxStructure";
 
@@ -435,15 +436,6 @@ function usableCrop(crop: Crop | null): Crop {
 }
 
 const isCropped = (crop: Crop) => crop.l > 0 || crop.t > 0 || crop.r > 0 || crop.b > 0;
-
-function readAsDataUrl(blob: Blob) {
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(blob);
-  });
-}
 
 /**
  * One stored picture of the deck, and how see-through it is. A picture used
@@ -1286,8 +1278,6 @@ export async function redesignPptx(file: File) {
   const laid = layoutRedesign(source, null);
   return { ...laid, source, images, skipped, text: sourceText(source), slideCount: { before: source.slides.length, after: laid.design.slides.length } };
 }
-
-export type RedesignedDeck = Awaited<ReturnType<typeof redesignPptx>>;
 
 // ── Telling a model about the deck ──────────────────────────────────────────
 

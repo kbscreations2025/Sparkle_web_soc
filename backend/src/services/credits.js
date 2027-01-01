@@ -196,12 +196,9 @@ async function closedAlready(key) {
  * @returns what was frozen, to be stored on the job and closed out later.
  */
 async function holdForRun({ tenantId, userId, userName, tool, priced, jobHint }) {
-  let account = await CreditAccount.ensure(tenantId, userId);
   // A member on a daily allowance gets today's top-up before the first run
   // of the day is priced, even if the scheduled pass hasn't reached them yet.
-  if (account.dailyAllowance != null) {
-    account = (await applyDailyReset(tenantId, userId)) || account;
-  }
+  const account = await toppedUp(await CreditAccount.ensure(tenantId, userId));
   if (priced.cost <= 0) return { accountId: account._id, ...priced, held: 0 };
 
   const updated = await CreditAccount.hold(account._id, priced.cost);
@@ -568,6 +565,14 @@ async function setDailyAllowance({ tenantId, userId, amount, actorUserId }) {
   return CreditAccount.findById(account._id);
 }
 
+/** The account with today's allowance in it. The database is asked for a reset only when today's hasn't happened. */
+async function toppedUp(account) {
+  if (account?.dailyAllowance == null) return account;
+  const timeZone = await timezoneFor(account.tenantId);
+  if (account.lastResetOn === dayKey(timeZone)) return account;
+  return (await applyDailyReset(account.tenantId, account.userId, timeZone)) || account;
+}
+
 /** The nightly pass: every account on an allowance, in its own organization's day. */
 async function runDailyResets() {
   const accounts = await CreditAccount.find({ dailyAllowance: { $ne: null }, userId: { $ne: null } })
@@ -605,7 +610,7 @@ function startDailyResetScheduler(intervalMs = 5 * 60 * 1000) {
 }
 
 module.exports = {
-  applyDailyReset,
+  toppedUp,
   setDailyAllowance,
   startDailyResetScheduler,
   totalsByTenant,

@@ -18,15 +18,16 @@ type TxtProps = {
   placeholder?: string;
   /** Render even when empty outside the editor (a table cell keeps its place). */
   keepEmpty?: boolean;
-  maxLength?: number;
 };
+
+const MAX_LENGTH = 3000;
 
 /**
  * A piece of a card's text. On the public page it is plain text. In the
  * builder it is typed into where it stands, with the page's own fonts and
  * colours, so what is being written is exactly what will be seen.
  */
-export function Txt({ value, path, as: Tag = "span", className, style, multiline, placeholder, keepEmpty, maxLength = 3000 }: TxtProps) {
+export function Txt({ value, path, as: Tag = "span", className, style, multiline, placeholder, keepEmpty }: TxtProps) {
   const editable = useEditable();
   if (!editable) {
     if (!value && !keepEmpty) return null;
@@ -45,12 +46,11 @@ export function Txt({ value, path, as: Tag = "span", className, style, multiline
       style={style}
       multiline={multiline}
       placeholder={placeholder}
-      maxLength={maxLength}
     />
   );
 }
 
-function EditableText({ value, path, as: Tag = "span", className, style, multiline, placeholder, maxLength }: TxtProps) {
+function EditableText({ value, path, as: Tag = "span", className, style, multiline, placeholder }: TxtProps) {
   const { editor } = useRender();
   const card = useCard();
   const ref = useRef<HTMLElement>(null);
@@ -75,8 +75,8 @@ function EditableText({ value, path, as: Tag = "span", className, style, multili
     const element = ref.current;
     if (!element || !editor) return;
     let text = readText(element);
-    if (maxLength && text.length > maxLength) {
-      text = text.slice(0, maxLength);
+    if (text.length > MAX_LENGTH) {
+      text = text.slice(0, MAX_LENGTH);
       element.textContent = text;
     }
     reported.current = text;

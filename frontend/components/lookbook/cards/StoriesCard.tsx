@@ -1,14 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { preload } from "react-dom";
 import { ChevronLeft, ChevronRight, Gem, ImagePlus, Pause, Play } from "lucide-react";
-import { sizesFor, thumbOf } from "@/lib/lookbook/media";
+import { responsiveSources, sizesFor, thumbOf } from "@/lib/lookbook/media";
 import type { StoriesCard as StoriesCardType } from "@/lib/lookbook/types";
 import { cn } from "@/lib/utils";
 import { useEditable, useRender } from "../context";
 import { Txt } from "../EditableText";
 import { MediaView } from "../MediaView";
-import { CardFrame, Eyebrow, Title, cardRadius, justifyFor } from "../parts";
+import { CardFrame, CardHeading, cardRadius, justifyFor, onControl, useShownItems } from "../parts";
 
 /** The frame's width on a large screen at each size; a narrow card or a phone fits it to the room there is. */
 const FRAME_WIDTHS = { s: "17rem", m: "21rem", l: "25rem" } as const;
@@ -61,11 +62,6 @@ function EmptyStory({ onPick }: { onPick?: () => void }) {
   );
 }
 
-/** A press that lands on a button or on words being edited belongs to them, not to stepping through the stories. */
-function onControl(target: EventTarget | null) {
-  return target instanceof Element && Boolean(target.closest("button, a, input, textarea, [contenteditable='true']"));
-}
-
 /**
  * Stories, the way Instagram shows them: one tall frame, a bar per story along its top that fills
  * while the story is up, the brand's logo and name beneath with a pause button, and round back and
@@ -79,8 +75,7 @@ function onControl(target: EventTarget | null) {
 export function StoriesCard({ card }: { card: StoriesCardType }) {
   const { mode, theme, reduceMotion, scrollRoot, editor } = useRender();
   const editable = useEditable();
-  // The public page shows only stories with a picture; the builder shows every one, to fill in.
-  const items = useMemo(() => (mode === "public" ? card.items.filter((item) => item.media) : card.items), [mode, card.items]);
+  const items = useShownItems(card.items);
   const count = items.length;
   const [index, setIndex] = useState(0);
   const current = count ? Math.min(index, count - 1) : 0;
@@ -189,6 +184,7 @@ export function StoriesCard({ card }: { card: StoriesCardType }) {
     }
     let frameId = 0;
     let last = performance.now();
+    let drawn = 0;
     const tick = (now: number) => {
       // A long gap (a hidden tab, a busy frame) counts as a short one, so a bar never jumps.
       const elapsed = Math.min(now - last, 100);
@@ -217,12 +213,27 @@ export function StoriesCard({ card }: { card: StoriesCardType }) {
         progress.current += elapsed / (Math.max(1, latest.current.seconds) * 1000);
         if (progress.current >= 1) step(1);
       }
-      if (fill.current) fill.current.style.transform = `scaleX(${Math.min(1, Math.max(0, progress.current))})`;
+      // The bar creeps along less than a dot at a time: 30 drawings a second are plenty.
+      if (fill.current && now - drawn >= 30) {
+        drawn = now;
+        fill.current.style.transform = `scaleX(${Math.min(1, Math.max(0, progress.current))})`;
+      }
       frameId = requestAnimationFrame(tick);
     };
     frameId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frameId);
   }, [autoplay, holdClip, current, mode, step]);
+
+  const sizes = sizesFor({ desktop: 0.32, mobile: 0.92, maxWidth: theme.maxWidth });
+  // The next story's photo is fetched while this one plays, so it is there when it is due.
+  // After a moment, so a card still far down the page doesn't take the connection from what is on screen.
+  const following = mode === "public" && visible && count > 1 ? items[(current + 1) % count].media : null;
+  useEffect(() => {
+    if (following?.kind !== "image") return;
+    const { src, srcSet } = responsiveSources(following);
+    const timer = window.setTimeout(() => preload(src, { as: "image", imageSrcSet: srcSet, imageSizes: srcSet && sizes }), 800);
+    return () => window.clearTimeout(timer);
+  }, [following, sizes]);
 
   if (mode === "public" && count === 0) return null;
 
@@ -300,7 +311,7 @@ export function StoriesCard({ card }: { card: StoriesCardType }) {
               fit={card.style.fit}
               aspect="auto"
               layout="cover"
-              sizes={sizesFor({ desktop: 0.32, mobile: 0.92, maxWidth: theme.maxWidth })}
+              sizes={sizes}
               label="Add a photo or clip"
             />
           ) : (
@@ -318,7 +329,8 @@ export function StoriesCard({ card }: { card: StoriesCardType }) {
             {/* Done bars full, waiting ones empty; the current one's fill is drawn by the effects above. */}
             <span
               ref={position === current ? fill : undefined}
-              className="absolute inset-0 origin-left rounded-full"
+              // The filling bar is a layer of its own, or the picture and its blur beneath are drawn again every frame.
+              className={cn("absolute inset-0 origin-left rounded-full", position === current && "will-change-transform")}
               style={{ background: WHITE, ...(position === current ? {} : { transform: `scaleX(${position < current ? 1 : 0})` }) }}
             />
           </span>
@@ -327,7 +339,7 @@ export function StoriesCard({ card }: { card: StoriesCardType }) {
 
       <div className="absolute inset-x-3 top-[18px] z-20 flex items-center gap-2" style={{ fontFamily: CHROME_FONT, color: WHITE }}>
         <span
-          className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full text-[11px] font-semibold backdrop-blur-sm"
+          className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full text-[11px] font-semibold"
           style={{ background: logo ? WHITE : "rgba(255,255,255,0.2)", boxShadow: "0 0 0 1px rgba(255,255,255,0.4)" }}
         >
           {logo ? (
@@ -351,7 +363,7 @@ export function StoriesCard({ card }: { card: StoriesCardType }) {
             onClick={() => setPaused((value) => !value)}
             aria-label={paused ? "Play the stories" : "Pause the stories"}
             title={paused ? "Play" : "Pause"}
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full backdrop-blur-sm transition-colors bg-[rgba(0,0,0,0.28)] hover:bg-[rgba(0,0,0,0.45)]"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-colors bg-[rgba(0,0,0,0.28)] hover:bg-[rgba(0,0,0,0.45)]"
             style={{ color: WHITE }}
           >
             {paused ? <Play size={12} fill="currentColor" /> : <Pause size={12} fill="currentColor" />}
@@ -403,12 +415,7 @@ export function StoriesCard({ card }: { card: StoriesCardType }) {
   return (
     <CardFrame card={card}>
       <div className="flex flex-col gap-5 @2xl:gap-6" style={{ alignItems: justifyFor(card.style.align) }}>
-        {card.showHeading && (
-          <div className="flex flex-col gap-2" style={{ alignItems: justifyFor(card.style.align), textAlign: card.style.align }}>
-            <Eyebrow value={card.eyebrow} path={["eyebrow"]} />
-            <Title value={card.title} path={["title"]} placeholder="Stories title" />
-          </div>
-        )}
+        <CardHeading card={card} placeholder="Stories title" />
         <div style={{ width: FRAME_WIDTHS[card.size] ?? FRAME_WIDTHS.m, maxWidth: "100%" }}>
           {phone ? (
             <div style={{ border: "9px solid #111", borderRadius: frameRadius + 9, background: "#111", boxShadow: "0 30px 60px -20px rgba(0,0,0,0.45)" }}>

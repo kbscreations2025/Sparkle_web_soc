@@ -6,6 +6,8 @@ const { TEXT_TO_SKETCH_JOB, SKETCH_TO_IMAGE_JOB, IMAGE_TO_SKETCH_JOB } = require
 const { resolveSketchMode, variationCountFor, describeSketchMode } = require("../prompts/intent");
 const { drawingTypeOf } = require("../prompts/sketch");
 const { queueGeneration, parseImages, readRefinement, MAX_REFERENCE_PHOTOS } = require("./queueGeneration");
+const { bad } = require("./_shared");
+const { clean } = require("../text");
 const { readTrendCues } = require("../services/trends");
 const { aspectOf } = require("../services/cutout");
 
@@ -31,9 +33,7 @@ router.post("/text-to-sketch", requirePermission("tool.text_to_sketch.run"), asy
   const { provider, model, modelLabel, quality } = resolveProviderModel(body.model, body.quality);
   const refinement = readRefinement(body);
 
-  if (!refinement && !body.prompt?.trim() && !body.referenceImage) {
-    return res.status(400).json({ status: "error", message: "a description or a reference image is required", code: "invalid" });
-  }
+  if (!refinement && !body.prompt?.trim() && !body.referenceImage) return bad(res, "a description or a reference image is required");
 
   const count = refinement ? 1 : clampCount(body.count, TEXT_DEFAULT_COUNT);
   const shared = { provider, model, modelLabel, quality };
@@ -101,9 +101,7 @@ router.post("/sketch-to-image", requirePermission("tool.sketch_to_image.run"), a
   // Every uploaded view of the piece goes into one request, so the model sees
   // the whole design rather than one angle of it.
   const sketches = parseImages(onSketch ? [body.refineImage, ...(body.referenceImages ?? [])] : body.images);
-  if (sketches.length === 0) {
-    return res.status(400).json({ status: "error", message: "at least one sketch is required", code: "invalid" });
-  }
+  if (sketches.length === 0) return bad(res, "at least one sketch is required");
 
   const description = String((onSketch ? body.instruction : body.description) ?? "").trim();
   const userPrompt = String((onSketch ? body.displayPrompt || body.instruction : body.description) ?? "").trim() || null;
@@ -164,12 +162,10 @@ router.post("/image-to-sketch", requirePermission("tool.image_to_sketch.run"), a
   const refinement = readRefinement(body);
 
   const photo = refinement ? [] : parseImages(body.image);
-  if (!refinement && photo.length === 0) {
-    return res.status(400).json({ status: "error", message: "an image is required", code: "invalid" });
-  }
+  if (!refinement && photo.length === 0) return bad(res, "an image is required");
 
   const count = refinement ? 1 : clampCount(body.count, PHOTO_DEFAULT_COUNT);
-  const notes = typeof body.notes === "string" ? body.notes.trim().slice(0, 2000) : "";
+  const notes = clean(body.notes, 2000);
   const shared = { provider, model, modelLabel, quality };
 
   return queueGeneration(req, res, {

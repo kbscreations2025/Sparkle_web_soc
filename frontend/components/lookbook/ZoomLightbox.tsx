@@ -6,6 +6,7 @@ import { ChevronLeft, ChevronRight, Loader2, X } from "lucide-react";
 import { thumbOf } from "@/lib/lookbook/media";
 import { cn } from "@/lib/utils";
 import type { Media } from "@/lib/lookbook/types";
+import { isHandheld } from "./motion";
 
 export type ZoomItem = { media: Media; caption?: string };
 
@@ -31,6 +32,8 @@ export function ZoomLightbox({ items, index: startIndex, onClose }: { items: Zoo
   /** A swipe in progress at 1x: sideways to move on, down to close. */
   const [swipe, setSwipe] = useState<Point>({ x: 0, y: 0 });
   const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
+  /** Zoomed into this photo since it came up. */
+  const [detail, setDetail] = useState(false);
   const [animating, setAnimating] = useState(false);
 
   const stage = useRef<HTMLDivElement>(null);
@@ -66,6 +69,7 @@ export function ZoomLightbox({ items, index: startIndex, onClose }: { items: Zoo
       setScale(1);
       setOffset({ x: 0, y: 0 });
       setSwipe({ x: 0, y: 0 });
+      setDetail(false);
     },
     [items.length]
   );
@@ -112,6 +116,7 @@ export function ZoomLightbox({ items, index: startIndex, onClose }: { items: Zoo
       const next = bounded === 1 ? { x: 0, y: 0 } : { x: p.x - (p.x - from.offset.x) * ratio, y: p.y - (p.y - from.offset.y) * ratio };
       setScale(bounded);
       setOffset(clampOffset(next, bounded));
+      if (bounded > 1) setDetail(true);
     },
     [centre, clampOffset]
   );
@@ -224,6 +229,9 @@ export function ZoomLightbox({ items, index: startIndex, onClose }: { items: Zoo
   // With the picture's shape known, its box is laid out before a byte arrives: as large as fits.
   const ratio = media.width && media.height ? media.width / media.height : null;
   const box = ratio ? { width: `min(100vw, calc((100dvh - 140px) * ${ratio}))`, aspectRatio: String(ratio) } : null;
+  // A phone or a tablet shows the page's own copy, already sharper than its screen. The original, often 9 MB and
+  // seven times that once open in its memory, comes only when someone zooms in for the detail.
+  const original = detail || !box || !media.webUrl || !isHandheld();
   const transform = `translate3d(${offset.x + swipe.x}px, ${offset.y + swipe.y}px, 0) scale(${scale})`;
   const fade = swipe.y > 0 ? Math.max(0.35, 1 - swipe.y / 400) : 1;
 
@@ -238,7 +246,7 @@ export function ZoomLightbox({ items, index: startIndex, onClose }: { items: Zoo
       <div className="flex items-center justify-between px-4 pb-2" style={{ paddingTop: "max(12px, env(safe-area-inset-top))" }}>
         <span className="text-[13px] tabular-nums text-white/70">{items.length > 1 ? `${index + 1} / ${items.length}` : ""}</span>
         <div className="flex items-center gap-3">
-          {!loaded && (
+          {!loaded && original && (
             <span className="flex items-center gap-1.5 text-[12px] text-white/60">
               <Loader2 size={13} className="animate-spin" /> Full resolution
             </span>
@@ -263,16 +271,24 @@ export function ZoomLightbox({ items, index: startIndex, onClose }: { items: Zoo
           style={{ transform, transition: animating ? "transform 260ms cubic-bezier(0.22, 1, 0.36, 1)" : "none", willChange: "transform" }}
         >
           <div className="relative" style={box ?? undefined}>
-            {/* A copy first, so there's something to look at while the original arrives: the page's own, already here and sharp, or the small one softened. */}
-            {!loaded && box && (
+            {/* A copy first, so there's something to look at while the original arrives: the page's own, already here and sharp, or the small one softened. The page's own stays under it, so nothing blinks as the original fades in. */}
+            {box && (!loaded || media.webUrl) && (
               // eslint-disable-next-line @next/next/no-img-element -- placeholder for the original below
-              <img src={media.webUrl ?? thumbOf(media)} alt="" aria-hidden draggable={false} className={cn("absolute inset-0 h-full w-full object-contain", !media.webUrl && "blur-[2px]")} />
+              <img
+                src={media.webUrl ?? thumbOf(media)}
+                alt=""
+                aria-hidden
+                draggable={false}
+                className={cn("absolute inset-0 h-full w-full object-contain", !media.webUrl && "blur-[2px]")}
+                // The small copy behind it, on the page already, until even that one has arrived. Not behind a cutout, which would show it.
+                style={media.webUrl && media.thumbnailUrl && !media.alpha ? { background: `url("${media.thumbnailUrl}") center / contain no-repeat` } : undefined}
+              />
             )}
             {/* eslint-disable-next-line @next/next/no-img-element -- the untouched original, at full resolution */}
             <img
               ref={image}
               key={media.url}
-              src={media.url}
+              src={original ? media.url : undefined}
               alt={media.alt || item.caption || ""}
               draggable={false}
               onLoad={() => setLoadedUrl(media.url)}

@@ -1,8 +1,8 @@
 const mongoose = require("mongoose");
-const Lookbook = require("../models/lookbook");
 const LookbookTemplate = require("../models/lookbookTemplate");
-const { parseDesign } = require("./lookbookDesign");
-const { LookbookError } = require("./lookbooks");
+const { clean, oneLine } = require("../text");
+const { parseDesign, isPlainObject } = require("./lookbookDesign");
+const { LookbookError, findOwn } = require("./lookbooks");
 
 /**
  * Templates for Live Lookbook. An organization admin turns one of their pages
@@ -12,7 +12,6 @@ const { LookbookError } = require("./lookbooks");
 
 const MAX_TEMPLATES = 60;
 
-const isPlainObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 const isMedia = (value) => isPlainObject(value) && (value.kind === "image" || value.kind === "video");
 
 /**
@@ -66,11 +65,10 @@ async function listTemplates({ dbUser }) {
 }
 
 async function createTemplate({ dbUser, lookbookId, name, description }) {
-  if (!mongoose.Types.ObjectId.isValid(lookbookId)) throw new LookbookError(404, "not_found", "That lookbook could not be found");
-  const source = await Lookbook.findOne({ _id: lookbookId, tenantId: dbUser.tenantId, userId: dbUser._id, deletedAt: null });
-  if (!source?.design) throw new LookbookError(404, "not_found", "That lookbook could not be found");
+  const source = await findOwn(dbUser, lookbookId);
+  if (!source.design) throw new LookbookError(404, "not_found", "That lookbook could not be found");
 
-  const title = (typeof name === "string" ? name.replace(/\s+/g, " ").trim().slice(0, 120) : "") || source.title;
+  const title = oneLine(name, 120) || source.title;
   const existing = await LookbookTemplate.countDocuments({ tenantId: dbUser.tenantId, deletedAt: null });
   if (existing >= MAX_TEMPLATES) {
     throw new LookbookError(400, "too_many", "Your organization has reached its template limit. Delete one first.");
@@ -83,7 +81,7 @@ async function createTemplate({ dbUser, lookbookId, name, description }) {
     createdBy: dbUser._id,
     createdByName: dbUser.name || dbUser.email || "",
     name: title,
-    description: typeof description === "string" ? description.trim().slice(0, 300) : "",
+    description: clean(description, 300),
     design,
     sourceLookbookId: source._id,
   });

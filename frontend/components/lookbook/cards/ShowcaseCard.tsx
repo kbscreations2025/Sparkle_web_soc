@@ -8,7 +8,7 @@ import { useEditable, useRender } from "../context";
 import { Txt } from "../EditableText";
 import { MediaView } from "../MediaView";
 import { Reveal } from "../motion";
-import { CardFrame, Eyebrow, Title, cardRadius, justifyFor } from "../parts";
+import { CardFrame, Eyebrow, Title, cardRadius, justifyFor, useShownItems } from "../parts";
 
 /** How many names either side of the chosen one show; the next one out is fully faded, so nothing pops. */
 const REACH = 3;
@@ -111,8 +111,7 @@ type WheelNode = { el: HTMLDivElement; item: number; copy: number; sub?: HTMLEle
 export function ShowcaseCard({ card }: { card: ShowcaseCardType }) {
   const { mode, theme, openZoom, reduceMotion } = useRender();
   const editable = useEditable();
-  // The public page shows only entries that have a picture; the builder shows every one, to fill in.
-  const items = useMemo(() => (mode === "public" ? card.items.filter((item) => item.media) : card.items), [mode, card.items]);
+  const items = useShownItems(card.items);
   const count = items.length;
   /** An ever-growing step count: the wheel only ever turns on, so going round the loop is just more of it. */
   const [active, setActive] = useState(0);
@@ -122,7 +121,10 @@ export function ShowcaseCard({ card }: { card: ShowcaseCardType }) {
   const lastCurrent = useRef(current);
   const lastChangeAt = useRef(0);
   const quickChange = useRef(false);
+  /** The picture on its way out. It, the chosen one and the next are the only ones on the page: a phone can't hold them all. */
+  const outgoing = useRef(current);
   if (current !== lastCurrent.current) {
+    outgoing.current = lastCurrent.current;
     const now = Date.now();
     quickChange.current = now - lastChangeAt.current < 900;
     lastChangeAt.current = now;
@@ -160,7 +162,7 @@ export function ShowcaseCard({ card }: { card: ShowcaseCardType }) {
   const [engaged, setEngaged] = useState(false);
   const engagedRef = useRef(false);
   engagedRef.current = engaged;
-  const pause = (ms = PAUSE_AFTER_TOUCH) => (pausedUntil.current = Date.now() + ms);
+  const pause = () => (pausedUntil.current = Date.now() + PAUSE_AFTER_TOUCH);
 
   /** The wheel's turn, in names: eases toward `active`. Written to the names each frame, never via React. */
   const turn = useRef(0);
@@ -260,6 +262,7 @@ export function ShowcaseCard({ card }: { card: ShowcaseCardType }) {
     if (!autoplay) return;
     let frame = 0;
     let last = performance.now();
+    let drawn = 0;
     const tick = (now: number) => {
       // A long gap (a hidden tab, a busy frame) counts as a short one, so the fill never jumps.
       const elapsed = Math.min(now - last, 100);
@@ -271,11 +274,13 @@ export function ShowcaseCard({ card }: { card: ShowcaseCardType }) {
           setActive((index) => index + 1);
         }
       }
+      // The surface drifts sideways, slowly, so the liquid looks alive even while it is held.
+      wave.current = (wave.current + elapsed * 0.03) % 28; // one wave is 28px wide, so wrapping there is seamless
       const target = fillRef.current;
-      if (target) {
+      // It moves a pixel or so at a time: 30 drawings a second look the same as a phone's 120, for a quarter of the work.
+      if (target && now - drawn >= 30) {
+        drawn = now;
         target.style.setProperty("--fill", (progress.current * 100).toFixed(2));
-        // The surface drifts sideways, slowly, so the liquid looks alive even while it is held.
-        wave.current = (wave.current + elapsed * 0.03) % 28; // one wave is 28px wide, so wrapping there is seamless
         target.style.setProperty("--wave", wave.current.toFixed(1));
       }
       frame = requestAnimationFrame(tick);
@@ -361,7 +366,7 @@ export function ShowcaseCard({ card }: { card: ShowcaseCardType }) {
                 className="absolute inset-0"
                 style={pictureStyle(index === current, reduceMotion, quickChange.current)}
               >
-                <MediaView
+                {(index === current || index === outgoing.current || index === (current + 1) % count) && <MediaView
                   media={item.media}
                   slot={`showcase:${item.id}`}
                   fit={card.style.fit}
@@ -379,7 +384,7 @@ export function ShowcaseCard({ card }: { card: ShowcaseCardType }) {
                           )
                       : undefined
                   }
-                />
+                />}
               </div>
             ))}
           </div>

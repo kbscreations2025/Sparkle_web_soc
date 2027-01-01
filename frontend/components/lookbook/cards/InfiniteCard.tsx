@@ -1,13 +1,14 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { ImagePlus, Pause, Play } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Pause, Play } from "lucide-react";
 import { aspectRatio, largeOf, naturalRatio, thumbOf, withAlpha } from "@/lib/lookbook/media";
 import { rand, seedOf, smoothstep } from "@/lib/lookbook/random";
 import type { DriftAmount, Fit, InfiniteCard as InfiniteCardType, Media } from "@/lib/lookbook/types";
 import { cn } from "@/lib/utils";
-import { useEditable, useRender } from "../context";
-import { CardFrame, Eyebrow, Title, cardRadius, justifyFor } from "../parts";
+import { useEditable, useIsSelected, useRender } from "../context";
+import { frameGap, isHandheld } from "../motion";
+import { AddPhotosButton, CHROME, CardFrame, CardHeading, WORLD_HEIGHTS, cardRadius, onControl, pointOf, usePickPhoto } from "../parts";
 
 /*
  * Every size and distance in the world is in focal lengths (the eye's distance to the picture plane),
@@ -46,8 +47,6 @@ const FOCUS_FILL = 0.62;
 const IDLE_MS = 5000;
 /** How fast it drifts when it does, in focal lengths per second. */
 const DRIFT = { off: 0, slow: 0.1, medium: 0.2, fast: 0.38 } as const;
-/** The field's height, as a share of one screen, and the least it may be. Never the whole screen, so the page can always be scrolled past it. */
-const HEIGHTS = { s: { share: 0.55, min: "20rem" }, m: { share: 0.72, min: "24rem" }, l: { share: 0.86, min: "28rem" } } as const;
 /** The wheel steers the world only once this much of the field is on screen; until then it scrolls the page. */
 const WHEEL_FROM = 0.6;
 /** A photo fades in over this long once it has loaded, in ms. */
@@ -127,6 +126,42 @@ function drawFitted(ctx: CanvasRenderingContext2D, image: HTMLImageElement, x: n
 }
 
 /**
+ * Widths (device px) a photo is made ready at, each twice the last: never shrunk by more than half, it stays
+ * crisp with the quickest scaling (the finer ones cost most of the frame rate). One shown larger than the last
+ * is drawn directly: only the few nearest are.
+ */
+const PRINT_WIDTHS = [60, 120, 240, 480];
+/** Room round a ready-made photo for its shadow, as a share of its width. */
+const PRINT_MARGIN = 0.2;
+
+/** A photo in its frame: on its print with the shadow and the hairline edge, or, for a cutout, on its own. `px` is the canvas's pixels per unit. */
+function drawPhoto(ctx: CanvasRenderingContext2D, image: HTMLImageElement, x: number, y: number, w: number, h: number, r: number, fit: Fit, print: boolean, px: number) {
+  if (print) {
+    // A canvas shadow isn't scaled by the transform, so its size is given in device pixels.
+    const blur = Math.min(30, Math.max(3, w * 0.08));
+    ctx.save();
+    ctx.shadowColor = PRINT_SHADOW;
+    ctx.shadowBlur = blur * px;
+    ctx.shadowOffsetY = blur * 0.35 * px;
+    ctx.fillStyle = PRINT;
+    outline(ctx, x, y, w, h, r);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.save();
+  outline(ctx, x, y, w, h, r);
+  ctx.clip();
+  drawFitted(ctx, image, x, y, w, h, fit);
+  ctx.restore();
+  if (print) {
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = PRINT_EDGE;
+    outline(ctx, x + 0.5, y + 0.5, w - 1, h - 1, Math.max(0, r - 0.5));
+    ctx.stroke();
+  }
+}
+
+/**
  * The world and the eye looking into it, drawn on a canvas: dozens of photos at different depths as
  * page elements would each need a layer of their own and go soft as they grow, while a canvas redraws
  * each frame sharp and cheaply.
@@ -139,6 +174,9 @@ function drawFitted(ctx: CanvasRenderingContext2D, image: HTMLImageElement, x: n
  */
 function createWorld(canvas: HTMLCanvasElement, stage: HTMLElement, read: () => Live) {
   const ctx = canvas.getContext("2d");
+  const gapMs = frameGap();
+  /** The grid's walls are full, and a phone or a tablet can't redraw them all: it leaves out the last, faintest ones. */
+  const handheld = isHandheld();
   let width = 0;
   let height = 0;
   let dpr = 1;
@@ -158,9 +196,14 @@ function createWorld(canvas: HTMLCanvasElement, stage: HTMLElement, read: () => 
   let frame = 0;
   let last = 0;
   let wake = 0;
+  let release = 0;
   /** What was drawn last, far to near: what a click lands on. */
   let drawn: Tile[] = [];
   const images = new Map<string, Loaded>();
+  /** Photos made ready with their shadow and corners: doing that for a hundred of them every frame is what stutters. */
+  const prints = new Map<string, HTMLCanvasElement>();
+  /** How many more may be made this frame, so the first frames don't stall; the rest are drawn directly until their turn. */
+  let printsLeft = 0;
   const pointers = new Map<number, { x: number; y: number }>();
   let gesture: { moved: boolean; button: number; startX: number; startY: number; lastX: number; lastY: number; spread: number } | null = null;
 
@@ -195,6 +238,28 @@ function createWorld(canvas: HTMLCanvasElement, stage: HTMLElement, read: () => 
     return full?.ready ? full : null;
   };
 
+  const printOf = (image: HTMLImageElement, tile: Tile, s: Settings, print: boolean) => {
+    const size = PRINT_WIDTHS.find((entry) => tile.w * dpr <= entry);
+    if (!size) return null;
+    const key = `${size} ${image.src}`;
+    const ready = prints.get(key);
+    if (ready || printsLeft <= 0) return ready ?? null;
+    printsLeft -= 1;
+    const w = size / dpr;
+    const h = (w * tile.h) / tile.w;
+    const margin = w * PRINT_MARGIN;
+    const made = document.createElement("canvas");
+    made.width = Math.ceil((w + margin * 2) * dpr);
+    made.height = Math.ceil((h + margin * 2) * dpr);
+    const to = made.getContext("2d");
+    if (!to) return null;
+    to.scale(made.width / (w + margin * 2), made.height / (h + margin * 2));
+    to.imageSmoothingQuality = "high";
+    drawPhoto(to, image, margin, margin, w, h, Math.min(s.radius * (w / 300), w / 2, h / 2), s.fit, print, dpr);
+    prints.set(key, made);
+    return made;
+  };
+
   const ratioOf = (s: Settings, media: Media | null, id: number) => {
     if (s.ratio) return s.ratio;
     if (!media) return PLACEHOLDER_RATIOS[Math.floor(rand(id, 6) * PLACEHOLDER_RATIOS.length)];
@@ -212,8 +277,9 @@ function createWorld(canvas: HTMLCanvasElement, stage: HTMLElement, read: () => 
     const lattice = LATTICES[s.lattice] ?? LATTICES.cloud;
     const presence = Math.min(1, (lattice.presence[s.amount] ?? lattice.presence.some) * s.density);
     // How far the eye sees, and where the haze begins, scale together.
-    const far = FAR * s.depth;
-    const haze = HAZE * s.depth;
+    const reachShare = handheld && s.lattice === "grid" ? 0.82 : 1;
+    const far = FAR * s.depth * reachShare;
+    const haze = HAZE * s.depth * reachShare;
     const f = focal();
     const from = look3();
     const halfX = width / (2 * f);
@@ -271,8 +337,8 @@ function createWorld(canvas: HTMLCanvasElement, stage: HTMLElement, read: () => 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
     ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = "medium";
     drawn = place(s);
+    printsLeft = 3;
     for (const tile of drawn) {
       const left = tile.x - tile.w / 2;
       const top = tile.y - tile.h / 2;
@@ -290,35 +356,12 @@ function createWorld(canvas: HTMLCanvasElement, stage: HTMLElement, read: () => 
       if (!loaded) continue;
       const alpha = tile.alpha * Math.min(1, (now - loaded.ready) / FADE_MS);
       ctx.globalAlpha = alpha;
-      // A cutout floats on its own; any other photo sits on a print. A canvas shadow isn't scaled by
-      // the transform, so its size is given in device pixels.
-      const print = !media.alpha;
-      if (print && tile.w > 28 && alpha > 0.2) {
-        const blur = Math.min(30, Math.max(3, tile.w * 0.08));
-        ctx.save();
-        ctx.shadowColor = PRINT_SHADOW;
-        ctx.shadowBlur = blur * dpr;
-        ctx.shadowOffsetY = blur * 0.35 * dpr;
-        ctx.fillStyle = PRINT;
-        outline(ctx, left, top, tile.w, tile.h, radius);
-        ctx.fill();
-        ctx.restore();
-      } else if (print) {
-        ctx.fillStyle = PRINT;
-        outline(ctx, left, top, tile.w, tile.h, radius);
-        ctx.fill();
-      }
-      ctx.save();
-      outline(ctx, left, top, tile.w, tile.h, radius);
-      ctx.clip();
-      drawFitted(ctx, loaded.image, left, top, tile.w, tile.h, s.fit);
-      ctx.restore();
-      if (print && tile.w > 8 && tile.h > 8) {
-        ctx.lineWidth = 1;
-        ctx.strokeStyle = PRINT_EDGE;
-        outline(ctx, left + 0.5, top + 0.5, tile.w - 1, tile.h - 1, Math.max(0, radius - 0.5));
-        ctx.stroke();
-      }
+      // A cutout floats on its own; any other photo sits on a print.
+      const ready = printOf(loaded.image, tile, s, !media.alpha);
+      const margin = tile.w * PRINT_MARGIN;
+      ctx.imageSmoothingQuality = ready ? "low" : "medium";
+      if (ready) ctx.drawImage(ready, left - margin, top - margin, tile.w + margin * 2, tile.h + margin * 2);
+      else drawPhoto(ctx, loaded.image, left, top, tile.w, tile.h, radius, s.fit, !media.alpha, dpr);
     }
     ctx.globalAlpha = 1;
   };
@@ -376,6 +419,10 @@ function createWorld(canvas: HTMLCanvasElement, stage: HTMLElement, read: () => 
       last = 0;
       return;
     }
+    if (last && now - last < gapMs) {
+      frame = requestAnimationFrame(tick);
+      return;
+    }
     const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
     last = now;
     if (drifting(s, paused, now)) goal.z += s.drift * dt;
@@ -420,6 +467,7 @@ function createWorld(canvas: HTMLCanvasElement, stage: HTMLElement, read: () => 
     sync() {
       const { settings: s } = read();
       if (!s) return;
+      prints.clear();
       for (const photo of s.photos) load(thumbOf(photo.media));
       draw(performance.now());
       kick();
@@ -428,6 +476,7 @@ function createWorld(canvas: HTMLCanvasElement, stage: HTMLElement, read: () => 
       width = w;
       height = h;
       dpr = Math.min(MAX_DPR, window.devicePixelRatio || 1);
+      prints.clear();
       canvas.width = Math.max(1, Math.round(w * dpr));
       canvas.height = Math.max(1, Math.round(h * dpr));
       draw(performance.now());
@@ -435,8 +484,11 @@ function createWorld(canvas: HTMLCanvasElement, stage: HTMLElement, read: () => 
     seen(ratio: number) {
       shown = ratio;
       visible = ratio > 0;
+      window.clearTimeout(release);
       if (visible) kick();
-      else if (frame) {
+      // Left behind, not just scrolled past: the prints' memory goes back to the phone. They are made again on return.
+      else release = window.setTimeout(() => prints.clear(), 10_000);
+      if (!visible && frame) {
         cancelAnimationFrame(frame);
         frame = 0;
         last = 0;
@@ -572,17 +624,13 @@ function createWorld(canvas: HTMLCanvasElement, stage: HTMLElement, read: () => 
       if (frame) cancelAnimationFrame(frame);
       frame = 0;
       window.clearTimeout(wake);
+      window.clearTimeout(release);
       images.clear();
     },
   };
 }
 
 type World = ReturnType<typeof createWorld>;
-
-/** A click on a button belongs to it, not to the world. */
-function onControl(target: EventTarget | null) {
-  return target instanceof Element && Boolean(target.closest("button, a, input, textarea, [contenteditable='true']"));
-}
 
 /**
  * An endless 3D world of photos, the near ones large, the far ones small and fading into the page.
@@ -591,8 +639,9 @@ function onControl(target: EventTarget | null) {
  * phone: pinch to move ahead or back, drag sideways, tap a photo. Left alone, it drifts slowly on.
  */
 export function InfiniteCard({ card }: { card: InfiniteCardType }) {
-  const { mode, theme, reduceMotion, scrollRoot, editor, openZoom } = useRender();
+  const { mode, theme, reduceMotion, scrollRoot, openZoom } = useRender();
   const editable = useEditable();
+  const pickPhoto = usePickPhoto(card.id);
   const photos = useMemo(() => card.items.flatMap((item) => (item.media ? [{ media: item.media, caption: item.caption }] : [])), [card.items]);
   const [paused, setPaused] = useState(false);
   /** Someone has moved through the world: the hint on how to has done its job. */
@@ -607,7 +656,7 @@ export function InfiniteCard({ card }: { card: InfiniteCardType }) {
 
   const interactive = mode !== "thumbnail";
   const zoomable = mode === "public" || mode === "preview";
-  const selected = editor?.selectedId === card.id;
+  const selected = useIsSelected(card.id);
   const drift = DRIFT[card.speed] ?? DRIFT.slow;
   const driftOn = interactive && !reduceMotion && drift > 0;
   const radius = cardRadius(card.style, theme);
@@ -671,15 +720,6 @@ export function InfiniteCard({ card }: { card: InfiniteCardType }) {
   if (mode === "public" && photos.length === 0) return null;
 
   const zoom = (index: number) => openZoom(photos, index);
-  /** Layout pixels, not screen ones: the builder's phone preview may be drawn scaled. */
-  const pointOf = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const element = event.currentTarget;
-    const rect = element.getBoundingClientRect();
-    return {
-      x: (event.clientX - rect.left) * (rect.width ? element.offsetWidth / rect.width : 1),
-      y: (event.clientY - rect.top) * (rect.height ? element.offsetHeight / rect.height : 1),
-    };
-  };
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.target !== event.currentTarget) return;
     const current = world.current;
@@ -696,13 +736,8 @@ export function InfiniteCard({ card }: { card: InfiniteCardType }) {
     } else return;
     event.preventDefault();
   };
-  const addPhotos = () => {
-    editor?.select(card.id);
-    editor?.pickMedia({ cardId: card.id, slot: "infinite:add", kind: "image" });
-  };
 
-  const tall = HEIGHTS[card.height] ?? HEIGHTS.m;
-  const chrome = { background: "rgba(255, 255, 255, 0.94)", color: "#1a1a1a", boxShadow: "0 6px 20px -8px rgba(0, 0, 0, 0.28), 0 0 0 1px rgba(0, 0, 0, 0.06)" };
+  const tall = WORLD_HEIGHTS[card.height] ?? WORLD_HEIGHTS.m;
   const hint =
     mode === "edit" && !selected
       ? "Click the card, then scroll to move through it"
@@ -710,15 +745,7 @@ export function InfiniteCard({ card }: { card: InfiniteCardType }) {
 
   return (
     <CardFrame card={card}>
-      {card.showHeading && (
-        <div
-          className="mb-6 flex flex-col gap-2 @2xl:mb-8"
-          style={{ alignItems: justifyFor(card.style.align), textAlign: card.style.align, paddingInline: "var(--lb-edge)" }}
-        >
-          <Eyebrow value={card.eyebrow} path={["eyebrow"]} />
-          <Title value={card.title} path={["title"]} placeholder="Gallery title" />
-        </div>
-      )}
+      <CardHeading card={card} placeholder="Gallery title" className="mb-6 @2xl:mb-8" style={{ paddingInline: "var(--lb-edge)" }} />
       <div
         ref={setStage}
         role="group"
@@ -770,28 +797,18 @@ export function InfiniteCard({ card }: { card: InfiniteCardType }) {
         {interactive && !engaged && photos.length > 0 && (
           <p
             className="lb-ui pointer-events-none absolute bottom-3 left-1/2 z-10 max-w-[calc(100%-7rem)] -translate-x-1/2 truncate rounded-full px-3 py-1.5 text-[11.5px] font-medium"
-            style={chrome}
+            style={CHROME}
           >
             {hint}
           </p>
         )}
 
         {editable && (
-          <button
-            type="button"
-            onClick={(event) => {
-              event.stopPropagation();
-              addPhotos();
-            }}
-            className={cn(
-              "lb-ui absolute z-10 flex items-center gap-1.5 rounded-full font-medium transition-opacity hover:opacity-90",
-              photos.length ? "bottom-3 left-3 px-3 py-1.5 text-[11.5px]" : "left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 px-4 py-2.5 text-[13px]"
-            )}
-            style={chrome}
-          >
-            <ImagePlus size={photos.length ? 13 : 16} />
-            Add photos
-          </button>
+          <AddPhotosButton
+            large={!photos.length}
+            className={cn("absolute z-10", photos.length ? "bottom-3 left-3" : "left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2")}
+            onAdd={() => pickPhoto("infinite:add")}
+          />
         )}
 
         {driftOn && photos.length > 0 && (
@@ -804,7 +821,7 @@ export function InfiniteCard({ card }: { card: InfiniteCardType }) {
             aria-label={paused ? "Let the gallery drift" : "Stop the gallery drifting"}
             title={paused ? "Drift" : "Stop drifting"}
             className="lb-ui absolute bottom-3 right-3 z-10 flex h-9 w-9 items-center justify-center rounded-full transition-opacity hover:opacity-90"
-            style={chrome}
+            style={CHROME}
           >
             {paused ? <Play size={14} fill="currentColor" /> : <Pause size={14} fill="currentColor" />}
           </button>

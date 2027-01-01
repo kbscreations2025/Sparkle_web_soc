@@ -1,36 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import Link from "next/link";
-import {
-  AlertTriangle,
-  ArrowLeft,
-  BarChart3,
-  Check,
-  CloudOff,
-  Eye,
-  EyeOff,
-  ExternalLink,
-  Copy,
-  ChevronDown,
-  Maximize2,
-  Minimize2,
-  FilePlus2,
-  Globe,
-  Layers,
-  Loader2,
-  Monitor,
-  MousePointerClick,
-  Palette,
-  PanelRightClose,
-  Play,
-  Redo2,
-  Share2,
-  SlidersHorizontal,
-  Smartphone,
-  Tablet,
-  Undo2,
-} from "lucide-react";
+import { AlertTriangle, ArrowLeft, BarChart3, Check, CloudOff, Eye, EyeOff, ExternalLink, Copy, ChevronDown, Maximize2, Minimize2, FilePlus2, Globe, Layers, Loader2, Monitor, MousePointerClick, Palette, PanelRightClose, Play, Redo2, Share2, SlidersHorizontal, Smartphone, Tablet, Undo2 } from "lucide-react";
 import type { Lookbook } from "@/lib/api";
 import { cloneCard, newCard, uid } from "@/lib/lookbook/defaults";
 import { move } from "@/lib/lookbook/edit";
@@ -45,6 +17,7 @@ import { usePageActions } from "@/lib/page-toolbar-context";
 import { publicUrl } from "@/lib/lookbook/slug";
 import { useDismissable } from "@/lib/useEscapeKey";
 import { LookbookRenderer } from "../LookbookRenderer";
+import { Preloader } from "../Preloader";
 import { AddCardPrompt } from "./AddCardPrompt";
 import { CARD_DRAG_TYPE, CARD_ICONS } from "./cardMeta";
 import { Hint } from "./controls";
@@ -129,6 +102,8 @@ export function LookbookBuilder({ initial }: { initial: Lookbook }) {
     </div>
   );
   const [replay, setReplay] = useState(0);
+  /** The opening, playing over the preview. A new number each time, so it starts afresh; null when it isn't. */
+  const [opening, setOpening] = useState<number | null>(null);
   const [busy, setBusy] = useState<"publish" | "unpublish" | null>(null);
   /** A card type being dragged over the preview: where it would land. */
   const [drop, setDrop] = useState<{ index: number; top: number } | null>(null);
@@ -336,10 +311,35 @@ export function LookbookBuilder({ initial }: { initial: Lookbook }) {
     [cardSettingsShowing]
   );
 
+  /** Puts the cards in the order given, by id: the list they came from may be a keystroke behind. */
+  const reorder = (order: LookbookCard[]) =>
+    commit((current) => {
+      const place = new Map(order.map((card, index) => [card.id, index]));
+      return { ...current, cards: [...current.cards].sort((a, b) => (place.get(a.id) ?? Infinity) - (place.get(b.id) ?? Infinity)) };
+    }, "reorder");
+
+  // The cards and the card lists are handed one set of functions that never changes, each calling the
+  // latest of its kind. Handed the functions themselves, everything would be drawn again on every edit.
+  const actions = { select, updateCard, pickMedia, moveCard, duplicateCard, toggleHidden, removeCard, focusText, addCard, revealCard, reorder };
+  const latest = useRef(actions);
+  useEffect(() => {
+    latest.current = actions;
+  });
   const bridge = useMemo<EditorBridge>(
-    () => ({ selectedId, select, updateCard, pickMedia, moveCard, duplicateCard, toggleHidden, removeCard, focusText }),
-    [selectedId, select, updateCard, pickMedia, moveCard, duplicateCard, toggleHidden, removeCard, focusText]
+    () => ({
+      select: (...args) => latest.current.select(...args),
+      updateCard: (...args) => latest.current.updateCard(...args),
+      pickMedia: (...args) => latest.current.pickMedia(...args),
+      moveCard: (...args) => latest.current.moveCard(...args),
+      duplicateCard: (...args) => latest.current.duplicateCard(...args),
+      toggleHidden: (...args) => latest.current.toggleHidden(...args),
+      removeCard: (...args) => latest.current.removeCard(...args),
+      focusText: (...args) => latest.current.focusText(...args),
+    }),
+    []
   );
+  /** For the card lists, which can follow a moment behind the typing. */
+  const listCards = useDeferredValue(design.cards);
 
   /* ── Keys ─────────────────────────────────────────────────────────── */
 
@@ -435,38 +435,44 @@ export function LookbookBuilder({ initial }: { initial: Lookbook }) {
     </button>
   );
 
-  const outline = (
-    <CardList
-      cards={design.cards}
-      selectedId={selectedId}
-      onSelect={(id) => {
-        select(id);
-        revealCard(id);
-        setMobilePanel("settings");
-      }}
-      onReorder={(cards) => commit((current) => ({ ...current, cards }), "reorder")}
-      onAdd={(type, index) => {
-        addCard(type, index);
-        setMobilePanel("preview");
-      }}
-      onDuplicate={duplicateCard}
-      onRemove={removeCard}
-      onCollapse={() => setOutlineOpen(false)}
-    />
+  const outline = useMemo(
+    () => (
+      <CardList
+        cards={listCards}
+        selectedId={selectedId}
+        onSelect={(id) => {
+          latest.current.select(id);
+          latest.current.revealCard(id);
+          setMobilePanel("settings");
+        }}
+        onReorder={(cards) => latest.current.reorder(cards)}
+        onAdd={(type, index) => {
+          latest.current.addCard(type, index);
+          setMobilePanel("preview");
+        }}
+        onDuplicate={(id) => latest.current.duplicateCard(id)}
+        onRemove={(id) => latest.current.removeCard(id)}
+        onCollapse={() => setOutlineOpen(false)}
+      />
+    ),
+    [listCards, selectedId]
   );
 
-  const rail = (
-    <CardRail
-      cards={design.cards}
-      selectedId={selectedId}
-      onSelect={(id) => {
-        select(id);
-        revealCard(id);
-      }}
-      onExpand={() => setOutlineOpen(true)}
-      onReorder={(cards) => commit((current) => ({ ...current, cards }), "reorder")}
-      onAdd={(type, index) => addCard(type, index)}
-    />
+  const rail = useMemo(
+    () => (
+      <CardRail
+        cards={listCards}
+        selectedId={selectedId}
+        onSelect={(id) => {
+          latest.current.select(id);
+          latest.current.revealCard(id);
+        }}
+        onExpand={() => setOutlineOpen(true)}
+        onReorder={(cards) => latest.current.reorder(cards)}
+        onAdd={(type, index) => latest.current.addCard(type, index)}
+      />
+    ),
+    [listCards, selectedId]
   );
 
   const settingsRail = (
@@ -546,6 +552,7 @@ export function LookbookBuilder({ initial }: { initial: Lookbook }) {
             resolved={resolved}
             setTheme={setTheme}
             pickLogo={() => picker.open({ kind: "image", multiple: false, key: "logo" })}
+            playOpening={() => setOpening((n) => (n ?? 0) + 1)}
           />
         )}
         {tab === "share" && (
@@ -585,43 +592,45 @@ export function LookbookBuilder({ initial }: { initial: Lookbook }) {
         {/* A real phone's screen, 390 × 844, scaled down whole when the column is smaller, so
             what's laid out is exactly a phone's page and only its size on screen changes. */}
         <div style={frame ? { width: frame.width * phoneScale, height: frame.height * phoneScale, flexShrink: 0 } : { display: "contents" }}>
-        <div
-          className={cn(
-            "relative flex min-h-0 flex-col overflow-hidden",
-            frame ? (device === "tablet" ? "rounded-[28px] border-[10px]" : "rounded-[44px] border-[10px] border-[#121212] shadow-[0_30px_80px_-30px_rgba(0,0,0,0.6)]") : "w-full flex-1"
-          )}
-          style={frame ? { width: frame.width, height: frame.height, transform: `scale(${phoneScale})`, transformOrigin: "top left" } : undefined}
-        >
           <div
-            ref={scroller}
-            className="slim-scrollbar relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
-            onDragOver={previewDragOver}
-            onDragLeave={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDrop(null);
-            }}
-            onDrop={previewDrop}
-            onClick={(event) => {
-              // A click on the page's background, not on a card, clears the selection.
-              if (!(event.target as Element).closest("section[data-card], .lb-ui")) setSelectedId(null);
-            }}
+            className={cn(
+              "relative flex min-h-0 flex-col overflow-hidden",
+              frame ? (device === "tablet" ? "rounded-[28px] border-[10px]" : "rounded-[44px] border-[10px] border-[#121212] shadow-[0_30px_80px_-30px_rgba(0,0,0,0.6)]") : "w-full flex-1"
+            )}
+            style={frame ? { width: frame.width, height: frame.height, transform: `scale(${phoneScale})`, transformOrigin: "top left" } : undefined}
           >
-            <div ref={content} className="relative min-h-full">
-              <LookbookRenderer
-                key={replay}
-                design={design}
-                mode={previewing ? "preview" : "edit"}
-                editor={previewing ? null : bridge}
-                scrollRoot={scroller}
-                screenHeight={screenHeight}
-                footer={previewing ? undefined : <AddCardPrompt count={design.cards.length} onAdd={(type) => addCard(type, design.cards.length)} />}
-                className="min-h-full"
-              />
-              {drop && (
-                <div className="pointer-events-none absolute inset-x-4 z-40 h-1 -translate-y-1/2 rounded-full bg-gold shadow-[0_0_0_3px_rgba(196,168,106,0.25)]" style={{ top: drop.top }} />
-              )}
+            <div
+              ref={scroller}
+              className="slim-scrollbar relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
+              onDragOver={previewDragOver}
+              onDragLeave={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDrop(null);
+              }}
+              onDrop={previewDrop}
+              onClick={(event) => {
+                // A click on the page's background, not on a card, clears the selection.
+                if (!(event.target as Element).closest("section[data-card], .lb-ui")) setSelectedId(null);
+              }}
+            >
+              <div ref={content} className="relative min-h-full">
+                <LookbookRenderer
+                  key={replay}
+                  design={design}
+                  mode={previewing ? "preview" : "edit"}
+                  editor={previewing ? null : bridge}
+                  selectedId={selectedId}
+                  scrollRoot={scroller}
+                  screenHeight={screenHeight}
+                  footer={previewing ? undefined : <AddCardPrompt count={design.cards.length} onAdd={(type) => addCard(type, design.cards.length)} />}
+                  className="min-h-full"
+                />
+                {drop && (
+                  <div className="pointer-events-none absolute inset-x-4 z-40 h-1 -translate-y-1/2 rounded-full bg-gold shadow-[0_0_0_3px_rgba(196,168,106,0.25)]" style={{ top: drop.top }} />
+                )}
+              </div>
             </div>
+            {opening !== null && <Preloader key={opening} theme={resolved} onDone={() => setOpening(null)} />}
           </div>
-        </div>
         </div>
       </div>
     </div>
@@ -735,7 +744,7 @@ export function LookbookBuilder({ initial }: { initial: Lookbook }) {
                           type="button"
                           onClick={() => {
                             setLiveMenu(false);
-                            void navigator.clipboard?.writeText(publicUrl(editor.summary.slug!)).catch(() => {});
+                            void navigator.clipboard?.writeText(publicUrl(editor.summary.slug!)).catch(() => { });
                           }}
                           className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[12px] text-cream hover:bg-white/[0.05]"
                         >
@@ -795,7 +804,9 @@ export function LookbookBuilder({ initial }: { initial: Lookbook }) {
             )}
           >
             <DrawerHandle overlay tabs={stripTabs} max={drawerMax} onResize={setDrawerVh} height={drawerHeight} onClose={() => setMobilePanel("preview")} />
-            <div className={cn("min-h-0 flex-1 flex-col", outlineOpen ? "flex" : "flex lg:hidden")}>{outline}</div>
+            <div className={cn("min-h-0 flex-1 flex-col", outlineOpen ? "flex" : "flex lg:hidden")}>
+              <WhileShown shown={isLarge ? outlineOpen : mobilePanel === "cards"}>{outline}</WhileShown>
+            </div>
             {!outlineOpen && <div className="hidden min-h-0 flex-1 lg:flex">{rail}</div>}
           </aside>
         )}
@@ -817,7 +828,9 @@ export function LookbookBuilder({ initial }: { initial: Lookbook }) {
               height={drawerHeight}
               onClose={() => setMobilePanel("preview")}
             />
-            <div className={cn("min-h-0 flex-1 flex-col", settingsOpen ? "flex" : "flex lg:hidden")}>{panel}</div>
+            <div className={cn("min-h-0 flex-1 flex-col", settingsOpen ? "flex" : "flex lg:hidden")}>
+              <WhileShown shown={isLarge ? settingsOpen : mobilePanel === "settings"}>{panel}</WhileShown>
+            </div>
             {!settingsOpen && <div className="hidden lg:flex">{settingsRail}</div>}
           </aside>
         )}
@@ -1030,6 +1043,14 @@ function DrawerHandle({
 }
 
 /** Whether a media query matches, kept in step as the window is resized. */
+/** A folded-away panel: it keeps its place and what was open in it, and is brought up to date when it is shown again. */
+const WhileShown = memo(
+  function WhileShown({ children }: { shown: boolean; children: ReactNode }) {
+    return children;
+  },
+  (_, next) => !next.shown
+);
+
 function useMedia(query: string) {
   const [matches, setMatches] = useState(false);
   useEffect(() => {

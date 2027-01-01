@@ -6,16 +6,6 @@
  */
 export type Path = readonly string[];
 
-export function getIn(target: unknown, path: Path): unknown {
-  let current = target;
-  for (const segment of path) {
-    if (Array.isArray(current)) current = current.find((entry) => entry?.id === segment);
-    else if (current && typeof current === "object") current = (current as Record<string, unknown>)[segment];
-    else return undefined;
-  }
-  return current;
-}
-
 export function setIn<T>(target: T, path: Path, value: unknown): T {
   if (path.length === 0) return value as T;
   const [head, ...rest] = path;

@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const ownerFields = require("./ownerFields");
 
 /**
  * A saved Marketing Kit — one Brand Story narrative, or one Affinity catalog
@@ -261,9 +262,7 @@ const presentationSchema = new mongoose.Schema(
 
 const marketingKitSchema = new mongoose.Schema(
   {
-    tenantId: { type: mongoose.Schema.Types.ObjectId, ref: "Tenant", required: true },
-    userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
-    userName: { type: String, required: true, trim: true, maxlength: 200 },
+    ...ownerFields,
 
     kind: { type: String, enum: MARKETING_KIT_TYPES, required: true },
     title: { type: String, default: "", trim: true, maxlength: 300 },

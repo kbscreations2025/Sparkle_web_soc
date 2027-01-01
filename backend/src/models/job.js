@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const { GENERATION_TOOLS } = require("../generations");
+const ownerFields = require("./ownerFields");
 
 /**
  * `queued` and `running` are the live states a client polls; the last three
@@ -26,11 +27,7 @@ const JOB_STATUSES = ["queued", "running", "completed", "failed", "cancelled"];
  */
 const jobSchema = new mongoose.Schema(
   {
-    tenantId: { type: mongoose.Schema.Types.ObjectId, ref: "Tenant", required: true },
-    userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
-    // Denormalised so a queue list can name who queued it without a join —
-    // same reasoning as Asset/Generation.
-    userName: { type: String, required: true, trim: true, maxlength: 200 },
+    ...ownerFields,
 
     /**
      * What the worker should run, e.g. "cleaning.generate". The registry maps

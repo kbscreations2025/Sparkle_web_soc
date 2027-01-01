@@ -14,8 +14,12 @@ const OPENROUTER_EQUIVALENTS = {
     "gemini-3.1-flash-image": "google/gemini-3.1-flash-image",
     // Text models — Image to Text, Marketing Kit writing, and the analysis
     // steps of Sketch to Image and Image to Video. See routeTextCall.
-    "gemini-2.5-pro": "google/gemini-2.5-pro",
-    "gemini-2.5-flash": "google/gemini-2.5-flash",
+    // Google retired 2.5 on 2026-12-01 and OpenRouter dropped it; these are the
+    // models Google's own API now answers those two ids with.
+    "gemini-2.5-pro": "google/gemini-3.8-flash",
+    "gemini-2.5-flash": "google/gemini-3.5-flash-lite",
+    // The cutout's masks — see services/segmentation.js. Not retired.
+    "gemini-2.5-flash-lite": "google/gemini-2.5-flash-lite",
     // Veo, for Image to Video — see routeVideoCall.
     "veo-3.1-generate-preview": "google/veo-3.1",
   },

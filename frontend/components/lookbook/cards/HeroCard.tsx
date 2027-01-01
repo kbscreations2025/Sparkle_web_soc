@@ -5,7 +5,7 @@ import { ChevronDown } from "lucide-react";
 import { safeColor, sizesFor, thumbOf, withAlpha } from "@/lib/lookbook/media";
 import type { HeroCard as HeroCardType } from "@/lib/lookbook/types";
 import { cn } from "@/lib/utils";
-import { useEditable, useRender } from "../context";
+import { useEditable, useOutline, useRender } from "../context";
 import { Txt } from "../EditableText";
 import { MediaView } from "../MediaView";
 import { CardFrame, DisplayTitle, Eyebrow, Lead, buttonRadius, cardRadius, justifyFor } from "../parts";
@@ -236,7 +236,8 @@ function FramedHero({ card }: { card: HeroCardType }) {
 }
 
 function HeroButton({ card }: { card: HeroCardType }) {
-  const { theme, cards, scrollToCard } = useRender();
+  const { theme, scrollToCard } = useRender();
+  const cards = useOutline();
   const editable = useEditable();
   if (card.buttonTarget === "none" || (!card.buttonLabel && !editable)) return null;
 
@@ -267,7 +268,8 @@ function HeroButton({ card }: { card: HeroCardType }) {
 
 /** A small nudge at the foot of a full-screen hero: there's more below. */
 function ScrollCue({ card }: { card: HeroCardType }) {
-  const { cards, scrollToCard, mode } = useRender();
+  const { scrollToCard, mode } = useRender();
+  const cards = useOutline();
   const index = cards.findIndex((entry) => entry.id === card.id);
   const next = cards.slice(index + 1).find((entry) => !entry.hidden);
   if (!next || mode === "thumbnail") return null;

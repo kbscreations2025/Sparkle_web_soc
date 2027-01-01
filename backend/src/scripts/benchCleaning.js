@@ -8,9 +8,7 @@
 require("dotenv").config();
 const fs = require("fs");
 const path = require("path");
-const { connectDb } = require("../db");
-const Tenant = require("../models/tenant");
-const { decryptSecret } = require("../secrets");
+const { openrouterKey } = require("./benchShared");
 const openrouter = require("../providers/openrouter");
 const { STUDIO_CLEANING_PROMPT, GOLD_SWATCH_NOTE } = require("../prompts/studioCleaning");
 
@@ -21,12 +19,7 @@ const PROMPT = SWATCH ? `${STUDIO_CLEANING_PROMPT}\n${GOLD_SWATCH_NOTE}` : STUDI
 async function main() {
   const [inputDir, outDir, only] = process.argv.slice(2);
   const models = only ? only.split(",") : openrouter.TRIAL_MODELS;
-  await connectDb();
-
-  const tenant = (await Tenant.find()).find((t) => t.routableProviders().some((p) => p.provider === "openrouter"));
-  if (!tenant) throw new Error("no tenant has an OpenRouter key");
-  const entry = tenant.routableProviders().find((p) => p.provider === "openrouter");
-  const apiKey = decryptSecret((await Tenant.loadProvider(tenant._id, entry._id)).credential, { provider: "openrouter" });
+  const apiKey = await openrouterKey();
 
   const inputs = fs.readdirSync(inputDir).filter((f) => /\.(jpe?g|png)$/i.test(f)).sort();
   fs.mkdirSync(outDir, { recursive: true });

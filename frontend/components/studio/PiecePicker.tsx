@@ -1,6 +1,9 @@
 import Image from "next/image";
 import { cn } from "@/lib/utils";
 
+/** The small copy of an example view, for a box the size of an icon. */
+export const viewIcon = (example: string) => example.replace(/([^/]+)\.jpg$/, "icons/$1.webp");
+
 /** The compact row a tool asks "what kind of piece" with, each piece shown by its first view. */
 export function PiecePicker<TId extends string>({
   pieces,
@@ -34,7 +37,7 @@ export function PiecePicker<TId extends string>({
             )}
           >
             <span className="relative h-8 w-8 shrink-0 overflow-hidden rounded-md border border-black/[0.06] bg-white">
-              <Image src={entry.views[0].example!} alt="" fill sizes="32px" className="object-contain" />
+              <Image src={viewIcon(entry.views[0].example!)} alt="" fill sizes="32px" className="object-contain" />
             </span>
             <span className="min-w-0 max-w-full">
               <span className={cn("block truncate text-[10px] font-medium leading-tight sm:text-[12px]", active ? "text-cream" : "text-muted")}>

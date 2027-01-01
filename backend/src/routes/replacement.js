@@ -4,6 +4,8 @@ const { resolveProviderModel } = require("../aiRouting");
 const { REPLACEMENT_JOB } = require("../jobs/replacement");
 const { CATEGORIES, CATEGORY_IDS, SIZE_IDS } = require("../prompts/replacement");
 const { queueGeneration, parseImages } = require("./queueGeneration");
+const { bad } = require("./_shared");
+const { clean } = require("../text");
 
 /**
  * Replacement — a card on Image Cleaning, so it runs under that tool's grant,
@@ -32,26 +34,20 @@ router.post("/", async (req, res) => {
   const body = req.body || {};
 
   const photo = parseImages(body.photo)[0];
-  if (!photo) {
-    return res.status(400).json({ status: "error", message: "add the photo to change", code: "invalid" });
-  }
+  if (!photo) return bad(res, "add the photo to change");
   const piece = parseImages(body.piece)[0] ?? null;
   const category = CATEGORY_IDS.includes(body.category) ? body.category : "ring";
   const size = SIZE_IDS.includes(body.size) ? body.size : null;
-  const description = typeof body.description === "string" ? body.description.trim().slice(0, 600) : "";
+  const description = clean(body.description, 600);
 
   const change = body.change && typeof body.change === "object" ? body.change : null;
-  const instruction = typeof change?.instruction === "string" ? change.instruction.trim().slice(0, 1000) : "";
+  const instruction = clean(change?.instruction, 1000);
   const isFollowUp = Boolean(instruction);
   // A change typed on the original photo (picked from the opening turn)
   // redoes the swap with it; on a result, it edits that result.
   const edited = isFollowUp && change.source !== "input" ? parseImages(change.image)[0] : null;
-  if (isFollowUp && change.source !== "input" && !edited) {
-    return res.status(400).json({ status: "error", message: "the image to change must be a data URI", code: "invalid" });
-  }
-  if (!isFollowUp && !piece && !description) {
-    return res.status(400).json({ status: "error", message: "add a photo of the new piece, or describe it", code: "invalid" });
-  }
+  if (isFollowUp && change.source !== "input" && !edited) return bad(res, "the image to change must be a data URI");
+  if (!isFollowUp && !piece && !description) return bad(res, "add a photo of the new piece, or describe it");
 
   let resolved = resolveProviderModel(body.model, body.quality);
   if (resolved.provider !== "gemini") resolved = resolveProviderModel(FALLBACK_MODEL, body.quality);

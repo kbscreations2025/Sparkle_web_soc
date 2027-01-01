@@ -1,12 +1,13 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import Image from "next/image";
 import { FileText, Plus, Trash2 } from "lucide-react";
 import { UploadSlotFace, uploadFrame } from "@/components/studio/UploadPrompt";
 import { hasProductionSheet, newPiece, type AffinityPiece } from "@/lib/affinity";
 import { compressImage } from "@/lib/image";
 import { readSheetFiles, SHEET_FILE_ACCEPT } from "@/lib/sheetFiles";
+import { useFileDrop } from "@/lib/useFileDrop";
 import { PasteImages } from "@/components/studio/PasteImages";
 import { cn } from "@/lib/utils";
 
@@ -249,7 +250,7 @@ function DropZone({
   filled: boolean;
   children: React.ReactNode;
 }) {
-  const [dragging, setDragging] = useState(false);
+  const { dragging, dropProps } = useFileDrop((transfer) => transfer.files.length && onFiles([...transfer.files]));
   return (
     <div
       role="button"
@@ -261,17 +262,7 @@ function DropZone({
           onClick();
         }
       }}
-      onDragOver={(event) => {
-        event.preventDefault();
-        setDragging(true);
-      }}
-      onDragLeave={() => setDragging(false)}
-      onDrop={(event) => {
-        event.preventDefault();
-        setDragging(false);
-        const files = [...event.dataTransfer.files];
-        if (files.length) onFiles(files);
-      }}
+      {...dropProps}
       className={cn(
         "relative flex h-40 w-full cursor-pointer flex-col items-center justify-center gap-1.5 overflow-hidden rounded-xl",
         uploadFrame({ dragging, filled })

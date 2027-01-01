@@ -1,3 +1,5 @@
+import type { Member, Organization } from "@/lib/api";
+
 /**
  * The console's table styling, in one place — every list in the admin shell
  * (organizations, members, API keys) is the same table with different columns,
@@ -24,3 +26,13 @@ export const COMPACT_HEAD =
 /** The scroll container: outer for a page-level table, nested for one inside a row. */
 export const TABLE_FRAME = "overflow-x-auto rounded-xl border border-white/10 bg-surface-raised/60";
 export const NESTED_TABLE_FRAME = "overflow-x-auto rounded-lg border border-white/10";
+
+/** The badge colours of an organization's or a person's status. */
+export const STATUS_TONE: Record<Organization["status"] | Member["status"], string> = {
+  active: "border-success/30 bg-success/10 text-success",
+  trial: "border-gold/30 bg-gold/10 text-gold",
+  invited: "border-gold/30 bg-gold/10 text-gold",
+  suspended: "border-error/25 bg-error/[0.08] text-error",
+  archived: "border-white/15 bg-white/[0.06] text-faint",
+  removed: "border-white/15 bg-white/[0.06] text-faint",
+};

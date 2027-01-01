@@ -1,6 +1,7 @@
 const express = require("express");
 const { requireAuth, requirePermission } = require("../middleware/auth");
 const { queueGeneration, parseImages } = require("./queueGeneration");
+const { bad } = require("./_shared");
 const { IMAGE_TO_VIDEO_JOB } = require("../jobs/imageToVideo");
 const {
   CAMERA_STYLES,
@@ -172,9 +173,7 @@ router.post("/", async (req, res) => {
    * rest are read by the design-spec pass in the handler.
    */
   const parsedViews = parseImages(Array.isArray(images) && images.length ? images : image).slice(0, MAX_VIEWS);
-  if (!parsedViews.length) {
-    return res.status(400).json({ status: "error", message: "upload a jewellery photo first", code: "invalid" });
-  }
+  if (!parsedViews.length) return bad(res, "upload a jewellery photo first");
 
   if (turntable) {
     return queueTurntable(req, res, { parsedViews, viewLabels, description, aspectRatio, resolution, durationSeconds, spin, preview, conversationId });
@@ -183,8 +182,7 @@ router.post("/", async (req, res) => {
   const scripted = camera === SCRIPT_CAMERA;
   const scriptLength = String(description ?? "").trim().length;
   if (scripted && (!scriptLength || scriptLength > SCRIPT_MAX)) {
-    const message = scriptLength ? `keep the script under ${SCRIPT_MAX} characters` : "write your script first";
-    return res.status(400).json({ status: "error", message, code: "invalid" });
+    return bad(res, scriptLength ? `keep the script under ${SCRIPT_MAX} characters` : "write your script first");
   }
 
   /*

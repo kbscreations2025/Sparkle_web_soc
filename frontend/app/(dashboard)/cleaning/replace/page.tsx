@@ -14,10 +14,8 @@ import {
   replaceJewellery,
   CLEANING_MODELS,
   DEFAULT_CLEANING_MODEL,
-  toModelOptions,
   resolveModelId,
   type ApiResult,
-  type CleaningModelId,
   type QueuedResult,
   type ReplacementCategory,
   type ReplacementSize,
@@ -25,15 +23,13 @@ import {
 import { compressImage, toEditableImage, editPreview } from "@/lib/image";
 import { useGenerationWorkspace, type RefineRequest } from "@/lib/useGenerationWorkspace";
 import { useAuth } from "@/lib/auth-context";
-import { useModelQuality } from "@/lib/useModelQuality";
+import { useModelPicker } from "@/lib/useModelPicker";
 import { can } from "@/lib/permissions";
 import { ToolAccessNotice } from "@/components/studio/ToolAccessNotice";
 import { PasteImages } from "@/components/studio/PasteImages";
 import { cn } from "@/lib/utils";
 
 const PERMISSION = "tool.cleaning.run";
-/** Gemini only: the answer is lined up with the photo by the frame Gemini is asked to return. */
-const MODEL_OPTIONS = toModelOptions(CLEANING_MODELS);
 
 /** What is being worn — each is fitted and sized against its own part of the body (ids as in prompts/replacement.js). */
 const CATEGORIES: { id: ReplacementCategory; label: string; placeholder: string }[] = [
@@ -78,8 +74,9 @@ export default function ReplacementPage() {
   const [piece, setPiece] = useState<string | null>(null);
   const [description, setDescription] = useState("");
   const [size, setSize] = useState<ReplacementSize | "described">("described");
-  const [model, setModel] = useState<CleaningModelId>(DEFAULT_CLEANING_MODEL);
-  const [quality, setQuality] = useModelQuality(model);
+  // Gemini only: the answer is lined up with the photo by the frame Gemini is asked to return.
+  const modelPicker = useModelPicker(CLEANING_MODELS, DEFAULT_CLEANING_MODEL);
+  const { value: model, quality } = modelPicker;
   const [dropTarget, setDropTarget] = useState<Slot | null>(null);
   /** Which box the file picker — or the library — is filling. */
   const pickingFor = useRef<Slot>("photo");
@@ -130,7 +127,7 @@ export default function ReplacementPage() {
     // the chat can go on changing it.
     onResume: ({ model: resumedModel, generations }) => {
       const resumed = resolveModelId(CLEANING_MODELS, resumedModel);
-      if (resumed) setModel(resumed);
+      if (resumed) modelPicker.onChange(resumed);
 
       const settings = [...generations].reverse().find((turn) => turn.replacement)?.replacement;
       if (settings) {
@@ -207,16 +204,11 @@ export default function ReplacementPage() {
     return (
       <GenerationResults
         workspace={workspace}
-        modelOptions={MODEL_OPTIONS}
-        modelValue={model}
-        onModelChange={setModel}
-        qualityValue={quality}
-        onQualityChange={setQuality}
+        picker={modelPicker}
         hints={REFINE_HINTS}
         busyLabel="Replacing…"
         resetLabel="Back to setup"
         downloadName="replacement.jpg"
-        modelLabel={CLEANING_MODELS.find((entry) => entry.id === model)?.label}
       />
     );
   }
@@ -334,9 +326,7 @@ export default function ReplacementPage() {
               onChange={setDescription}
               rows={2}
               placeholder={kind.placeholder}
-              footerEnd={
-                <InlineModelSelect models={CLEANING_MODELS} value={model} onChange={setModel} showQuality quality={quality} onQualityChange={setQuality} />
-              }
+              footerEnd={<InlineModelSelect {...modelPicker} />}
             />
 
             <RunButton

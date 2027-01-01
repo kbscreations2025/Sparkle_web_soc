@@ -296,36 +296,27 @@ router.patch(
   })
 );
 
-/**
- * Retires a rule rather than deleting the row: a charge made under it must
- * stay explainable after the rule stops applying. `?purge=true` is the
- * escape hatch for a rule created by mistake that never priced anything.
- */
+/** Retires a rule rather than deleting the row: a charge made under it must stay explainable after the rule stops applying. */
 router.delete(
   "/:id",
   handle(async (req, res) => {
     const { id } = req.params;
     if (!isId(id)) return bad(res, "invalid rule id");
 
-    const purge = req.query.purge === "true";
     const rule = await CreditPricingRule.findById(id);
     if (!rule) return res.status(404).json({ status: "error", message: "pricing rule not found" });
 
-    if (purge) {
-      await rule.deleteOne();
-    } else {
-      if (rule.effectiveTo) return bad(res, "that rule is already retired");
-      rule.effectiveTo = new Date();
-      await rule.save();
-    }
+    if (rule.effectiveTo) return bad(res, "that rule is already retired");
+    rule.effectiveTo = new Date();
+    await rule.save();
 
     logRequestAudit(req, {
       tenantId: rule.tenantId,
-      action: purge ? "pricing_rule.deleted" : "pricing_rule.retired",
+      action: "pricing_rule.retired",
       status: "success",
       targetType: "creditPricingRule",
       targetId: String(rule._id),
-      message: `${purge ? "deleted" : "retired"} pricing rule "${rule.label}"`,
+      message: `retired pricing rule "${rule.label}"`,
       metadata: { creditsPerUnit: rule.creditsPerUnit, providerRate: rule.providerRate },
     });
 

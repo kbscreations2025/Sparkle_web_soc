@@ -3,6 +3,7 @@ const { requireAuth } = require("../middleware/auth");
 const { checkText } = require("../spellcheck");
 const { LEXICON_SEED, normalizeTerm, lexiconWordMap } = require("../jewelryLexicon");
 const LexiconTerm = require("../models/lexiconTerm");
+const { bad } = require("./_shared");
 
 const router = express.Router();
 
@@ -33,9 +34,7 @@ async function savedTermsFor(tenantId) {
 router.post("/check", async (req, res) => {
   const text = typeof req.body?.text === "string" ? req.body.text : "";
 
-  if (text.length > MAX_TEXT_LENGTH) {
-    return res.status(400).json({ status: "error", message: "text is too long to check", code: "invalid" });
-  }
+  if (text.length > MAX_TEXT_LENGTH) return bad(res, "text is too long to check");
   if (!text.trim()) return res.json({ status: "success", issues: [] });
 
   try {
@@ -66,9 +65,7 @@ router.post("/", async (req, res) => {
   const term = typeof req.body?.term === "string" ? req.body.term.trim() : "";
   const normalized = normalizeTerm(term);
 
-  if (!term || normalized.length < 2 || term.length > 80) {
-    return res.status(400).json({ status: "error", message: "that is not a word we can save", code: "invalid" });
-  }
+  if (!term || normalized.length < 2 || term.length > 80) return bad(res, "that is not a word we can save");
 
   try {
     // Upsert, not create: two people adding the same word is ordinary, and the

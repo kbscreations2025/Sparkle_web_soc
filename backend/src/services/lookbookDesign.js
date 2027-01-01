@@ -175,6 +175,7 @@ module.exports = {
   MAX_DESIGN_BYTES,
   CARD_TYPES,
   DesignError,
+  isPlainObject,
   parseDesign,
   sanitizeDesign,
   publicDesign,

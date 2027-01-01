@@ -19,7 +19,8 @@ const { routeTextCall } = require("../aiRouting");
  * asked for at once and the first usable one wins.
  */
 
-const SEGMENT_MODEL = "gemini-2.5-flash";
+/** Gemini 3 models answer with boxes and no mask, so not one of those (tried 2026-12-30). */
+const SEGMENT_MODEL = "gemini-2.5-flash-lite";
 
 /** Long edge of the copy sent — the mask is coarse anyway, and a smaller image is a faster answer. */
 const SEND_SIDE = 1024;

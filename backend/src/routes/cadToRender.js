@@ -8,6 +8,8 @@ const { CAD_CATEGORIES } = require("../prompts/cadToRender");
 const { readerFor, readDetails } = require("../services/cadDetails");
 const Generation = require("../models/generation");
 const { queueGeneration, parseImages, readRefinement } = require("./queueGeneration");
+const { bad } = require("./_shared");
+const { clean } = require("../text");
 
 /** Corel / CAD to Render: a CAD sheet, the kind of piece on it, and the views wanted, one image each. */
 
@@ -26,7 +28,7 @@ const MAX_DETAILS = 2000;
  */
 router.post("/read", rateLimit({ windowMs: 60 * 60_000, max: 60, key: (req) => String(req.dbUser._id) }), async (req, res) => {
   const sheets = parseImages(req.body?.images).slice(0, MAX_SHEETS);
-  if (!sheets.length) return res.status(400).json({ status: "error", message: "Add your CAD drawing first", code: "invalid" });
+  if (!sheets.length) return bad(res, "Add your CAD drawing first");
   try {
     const call = readerFor(await loadTenantOrThrow(req.dbUser));
     res.json({ status: "success", ...(await readDetails({ sheets, call })) });
@@ -38,17 +40,16 @@ router.post("/read", rateLimit({ windowMs: 60 * 60_000, max: 60, key: (req) => S
 
 router.post("/", async (req, res) => {
   const body = req.body || {};
-  const invalid = (message) => res.status(400).json({ status: "error", message, code: "invalid" });
   const { provider, model, modelLabel, quality } = resolveProviderModel(body.model, body.quality);
   const shared = { provider, model, modelLabel, quality };
 
   if (body.refineImage || body.instruction) {
     // The sheet itself, picked in the chat: as an edit it would come back as the same drawing.
     if (body.refineSource === "input") {
-      return invalid("Pick one of the rendered photos to change. To render the drawing again, start a new render.");
+      return bad(res, "Pick one of the rendered photos to change. To render the drawing again, start a new render.");
     }
     const refinement = readRefinement(body);
-    if (!refinement) return invalid("Could not read the photo to change. Please try again.");
+    if (!refinement) return bad(res, "Could not read the photo to change. Please try again.");
     // The list this chat's photos were made to, so a change of metal doesn't change the stones.
     const first = mongoose.isValidObjectId(body.conversationId)
       ? await Generation.findOne({ conversationId: body.conversationId, userId: req.dbUser._id, "request.params.details": { $gt: "" } })
@@ -66,18 +67,18 @@ router.post("/", async (req, res) => {
   }
 
   const sheets = parseImages(body.images).slice(0, MAX_SHEETS);
-  if (!sheets.length) return invalid("Add your CAD drawing first");
+  if (!sheets.length) return bad(res, "Add your CAD drawing first");
 
-  if (!Object.hasOwn(CAD_CATEGORIES, String(body.category))) return invalid("Pick what kind of piece it is");
+  if (!Object.hasOwn(CAD_CATEGORIES, String(body.category))) return bad(res, "Pick what kind of piece it is");
   const { category } = body;
   const asked = Array.isArray(body.views) ? body.views : [];
   const views = CAD_CATEGORIES[category].views.filter((view) => asked.includes(view.id));
-  if (!views.length) return invalid("Pick at least one view");
+  if (!views.length) return bad(res, "Pick at least one view");
 
   const viewIds = views.map((view) => view.id);
   const labels = views.map((view) => view.label).join(", ");
-  const notes = typeof body.notes === "string" ? body.notes.trim().slice(0, 1000) : "";
-  const details = typeof body.details === "string" ? body.details.trim().slice(0, MAX_DETAILS) : "";
+  const notes = clean(body.notes, 1000);
+  const details = clean(body.details, MAX_DETAILS);
 
   return queueGeneration(req, res, {
     type: CAD_TO_RENDER_JOB,

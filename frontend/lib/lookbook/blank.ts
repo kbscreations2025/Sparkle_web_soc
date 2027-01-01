@@ -14,6 +14,7 @@ export const BLANK_THEME: LookbookTheme = {
   radius: 8,
   gap: 24,
   maxWidth: 1080,
+  preloader: { ...DEFAULT_THEME.preloader, enabled: true },
 };
 
 /** A new blank page, its hero titled with the lookbook's name when one was typed. */

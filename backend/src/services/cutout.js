@@ -1,5 +1,6 @@
 const sharp = require("sharp");
 const { encodeOutput } = require("../storage/outputEncoding");
+const { smoothstep, median, borderIndices, floodFromBorder } = require("../storage/pixels");
 
 /**
  * Lifting a piece of jewellery off its background — without redrawing it.
@@ -127,18 +128,19 @@ function localStd(plane, w, h, r) {
   return out;
 }
 
-/** Indices of the outermost pixel ring. */
-function borderIndices(w, h) {
-  const list = [];
-  for (let x = 0; x < w; x++) list.push(x, (h - 1) * w + x);
-  for (let y = 1; y < h - 1; y++) list.push(y * w, y * w + w - 1);
-  return list;
-}
-
-function median(values) {
-  if (!values.length) return 0;
-  const sorted = Float32Array.from(values).sort();
-  return sorted[sorted.length >> 1];
+/** The mean colour of a grid cell and the cells round it, out of those `use` has; null when it has none. */
+function meanAround(grid, use, gx, gy, gw, gh) {
+  const sum = [0, 0, 0];
+  let n = 0;
+  for (let ny = Math.max(0, gy - 1); ny <= Math.min(gh - 1, gy + 1); ny++) {
+    for (let nx = Math.max(0, gx - 1); nx <= Math.min(gw - 1, gx + 1); nx++) {
+      const q = ny * gw + nx;
+      if (!use[q]) continue;
+      for (let c = 0; c < 3; c++) sum[c] += grid[q * 3 + c];
+      n += 1;
+    }
+  }
+  return n ? sum.map((total) => total / n) : null;
 }
 
 /**
@@ -192,31 +194,11 @@ function buildPlate({ L, A, B }, mask, w, h, fallback) {
       for (let gy = 0; gy < gh; gy++) {
         for (let gx = 0; gx < gw; gx++) {
           const g = gy * gw + gx;
-          if (known[g]) continue;
-          let n = 0;
-          let l = 0;
-          let a = 0;
-          let b = 0;
-          for (let dy = -1; dy <= 1; dy++) {
-            for (let dx = -1; dx <= 1; dx++) {
-              const ny = gy + dy;
-              const nx = gx + dx;
-              if (ny < 0 || nx < 0 || ny >= gh || nx >= gw) continue;
-              const q = ny * gw + nx;
-              if (!known[q]) continue;
-              l += grid[q * 3];
-              a += grid[q * 3 + 1];
-              b += grid[q * 3 + 2];
-              n += 1;
-            }
-          }
-          if (n) {
-            grid[g * 3] = l / n;
-            grid[g * 3 + 1] = a / n;
-            grid[g * 3 + 2] = b / n;
-            next[g] = 1;
-            filled += 1;
-          }
+          const mean = known[g] ? null : meanAround(grid, known, gx, gy, gw, gh);
+          if (!mean) continue;
+          grid.set(mean, g * 3);
+          next[g] = 1;
+          filled += 1;
         }
       }
       known.set(next);
@@ -227,25 +209,11 @@ function buildPlate({ L, A, B }, mask, w, h, fallback) {
 
   // Two passes of a 3×3 box blur on the grid: a plate with corners would put
   // seams into the cutout's edge.
+  known.fill(1);
   for (let pass = 0; pass < 2; pass++) {
     const copy = grid.slice();
     for (let gy = 0; gy < gh; gy++) {
-      for (let gx = 0; gx < gw; gx++) {
-        for (let c = 0; c < 3; c++) {
-          let s = 0;
-          let n = 0;
-          for (let dy = -1; dy <= 1; dy++) {
-            for (let dx = -1; dx <= 1; dx++) {
-              const ny = gy + dy;
-              const nx = gx + dx;
-              if (ny < 0 || nx < 0 || ny >= gh || nx >= gw) continue;
-              s += copy[(ny * gw + nx) * 3 + c];
-              n += 1;
-            }
-          }
-          grid[(gy * gw + gx) * 3 + c] = s / n;
-        }
-      }
+      for (let gx = 0; gx < gw; gx++) grid.set(meanAround(copy, known, gx, gy, gw, gh), (gy * gw + gx) * 3);
     }
   }
 
@@ -275,32 +243,11 @@ function buildPlate({ L, A, B }, mask, w, h, fallback) {
   return plate;
 }
 
-/**
- * The backdrop's region: everything reachable from the border through pixels
- * that pass `allowed`. A BFS over a typed-array queue — a recursive fill
- * would overflow the stack on the first large backdrop.
- */
-function floodFromBorder(allowed, w, h) {
-  const region = new Uint8Array(w * h);
-  const queue = new Int32Array(w * h);
-  let head = 0;
-  let tail = 0;
-  for (const p of borderIndices(w, h)) {
-    if (allowed(p) && !region[p]) {
-      region[p] = 1;
-      queue[tail++] = p;
-    }
-  }
-  while (head < tail) {
-    const p = queue[head++];
-    const x = p % w;
-    const y = (p - x) / w;
-    if (x > 0 && !region[p - 1] && allowed(p - 1)) (region[p - 1] = 1), (queue[tail++] = p - 1);
-    if (x < w - 1 && !region[p + 1] && allowed(p + 1)) (region[p + 1] = 1), (queue[tail++] = p + 1);
-    if (y > 0 && !region[p - w] && allowed(p - w)) (region[p - w] = 1), (queue[tail++] = p - w);
-    if (y < h - 1 && !region[p + w] && allowed(p + w)) (region[p + w] = 1), (queue[tail++] = p + w);
-  }
-  return region;
+/** A pixel's four neighbours, -1 where the frame ends. */
+function neighbours(p, w, h) {
+  const x = p % w;
+  const y = (p - x) / w;
+  return [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, y > 0 ? p - w : -1, y < h - 1 ? p + w : -1];
 }
 
 /** Connected components of `mask` (4-neighbour), as an id per pixel and each component's size. */
@@ -316,11 +263,7 @@ function components(mask, w, h) {
     queue[tail++] = start;
     label[start] = id;
     while (head < tail) {
-      const p = queue[head++];
-      const x = p % w;
-      const y = (p - x) / w;
-      const n = [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, y > 0 ? p - w : -1, y < h - 1 ? p + w : -1];
-      for (const q of n) {
+      for (const q of neighbours(queue[head++], w, h)) {
         if (q >= 0 && mask[q] && label[q] === -1) {
           label[q] = id;
           queue[tail++] = q;
@@ -348,10 +291,7 @@ function distanceTo(target, w, h, cap) {
     const p = queue[head++];
     const d = dist[p];
     if (d + 1 >= cap) continue;
-    const x = p % w;
-    const y = (p - x) / w;
-    const n = [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, y > 0 ? p - w : -1, y < h - 1 ? p + w : -1];
-    for (const q of n) {
+    for (const q of neighbours(p, w, h)) {
       if (q >= 0 && dist[q] > d + 1) {
         dist[q] = d + 1;
         queue[tail++] = q;
@@ -516,11 +456,6 @@ function separate(rgb, w, h, semantic = null) {
 
   return { alpha, plate, shadow, plain, stats: { borderShare: borderHit / border.length, meanNoise, backdropShare } };
 }
-
-const smoothstep = (lo, hi, v) => {
-  const t = Math.min(1, Math.max(0, (v - lo) / (hi - lo)));
-  return t * t * (3 - 2 * t);
-};
 
 /**
  * Folds a vision model's outline of the piece into the colour-based alpha,

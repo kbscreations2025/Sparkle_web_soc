@@ -1,4 +1,4 @@
-import type { HistoryOutput, LibraryItem } from "../api";
+import type { LibraryItem } from "../api";
 import type { Aspect, ContactButton, Media, PresetAspect } from "./types";
 
 /* ── Pictures ────────────────────────────────────────────────────────── */
@@ -17,13 +17,6 @@ export function mediaFromLibraryItem(item: LibraryItem): Media {
     // Product Background's transparent cutouts are PNGs, and their thumbnails were flattened onto white.
     ...(item.mimeType === "image/png" && item.tool === "product_background" ? { alpha: true } : {}),
   };
-}
-
-/** A History result or input, by reference. */
-export function mediaFromHistoryOutput(output: HistoryOutput): Media {
-  return output.type === "video"
-    ? { kind: "video", url: output.url, posterUrl: output.thumbnailUrl, width: output.width, height: output.height }
-    : { kind: "image", url: output.url, thumbnailUrl: output.thumbnailUrl, width: output.width, height: output.height };
 }
 
 /** The small copy, where it's safe to show one; the original otherwise. */
@@ -62,7 +55,10 @@ export function responsiveSources(media: Media): { src: string; srcSet?: string 
  * column's cap, past which the slot stops growing.
  */
 export function sizesFor({ desktop, mobile, maxWidth }: { desktop: number; mobile: number; maxWidth: number | null }) {
-  const phone = `${Math.round(mobile * 100)}vw`;
+  // A phone's screen has three dots to a pixel, more than an eye can tell apart. A tile of half its width or less
+  // is asked for at two: the small copy fills that with room to spare, in a tenth of the memory.
+  const small = mobile <= 0.5 ? `(max-width: 767px) and (min-resolution: 2.5dppx) ${Math.round(mobile * 66)}vw, ` : "";
+  const phone = `${small}${Math.round(mobile * 100)}vw`;
   const tablet = `${Math.round(desktop * 100)}vw`;
   if (!maxWidth) return `(min-width: 768px) ${tablet}, ${phone}`;
   return `(min-width: ${maxWidth}px) ${Math.round(maxWidth * desktop)}px, (min-width: 768px) ${tablet}, ${phone}`;
@@ -154,11 +150,6 @@ export function luminance(hex: string): number {
     return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
   });
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
-/** Black or white, whichever reads better on `hex`. */
-export function readableOn(hex: string): string {
-  return luminance(hex) > 0.45 ? "#111111" : "#FFFFFF";
 }
 
 /* ── Contact links ───────────────────────────────────────────────────── */

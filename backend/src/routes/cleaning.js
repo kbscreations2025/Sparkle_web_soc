@@ -3,6 +3,8 @@ const { requireAuth, requirePermission } = require("../middleware/auth");
 const { resolveProviderModel } = require("../aiRouting");
 const { parseDataUri } = require("../generationService");
 const { queueGeneration, parseImages, readChatTurn } = require("./queueGeneration");
+const { bad } = require("./_shared");
+const { clean } = require("../text");
 const { CLEANING_JOB } = require("../jobs/cleaning");
 const { hasPermission } = require("../permissions");
 const Asset = require("../models/asset");
@@ -173,7 +175,7 @@ router.post("/", async (req, res) => {
   // Only alongside the built-in prompt: "Write my own" replaces it outright,
   // and a refinement carries its own instruction. Bounded so a pasted essay
   // can't crowd out the instructions it is added to.
-  const notes = !isRefinement && !customPrompt?.trim() && typeof extraNotes === "string" ? extraNotes.trim().slice(0, 2000) : "";
+  const notes = !isRefinement && !customPrompt?.trim() ? clean(extraNotes, 2000) : "";
   // The optional design number, for finding this thread again in History.
   // Labels the thread, so only a first pass sets it — see details.js.
   const details = isRefinement ? null : readDetails({ designNo });
@@ -182,14 +184,10 @@ router.post("/", async (req, res) => {
   // request — the same behaviour as the job's own BUILT_IN_PROMPTS lookup.
   const resolvedVariant = VARIANTS.includes(variant) ? variant : "default";
 
-  if (!sourceImage) {
-    return res.status(400).json({ status: "error", message: "no image provided", code: "invalid" });
-  }
+  if (!sourceImage) return bad(res, "no image provided");
 
   const parsed = parseDataUri(sourceImage);
-  if (!parsed) {
-    return res.status(400).json({ status: "error", message: "image must be a data URI", code: "invalid" });
-  }
+  if (!parsed) return bad(res, "image must be a data URI");
 
   // Invalid entries are dropped rather than rejecting the whole request —
   // references are inspiration, not required inputs, so one bad one

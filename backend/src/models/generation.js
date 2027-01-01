@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const { GENERATION_TOOLS, GENERATION_STATUSES, ASSET_ROLES, ASSET_TYPES } = require("../generations");
+const ownerFields = require("./ownerFields");
 
 /**
  * A denormalised copy of an Asset, embedded so a history thread renders from
@@ -40,9 +41,7 @@ const assetSnapshotSchema = new mongoose.Schema(
  */
 const generationSchema = new mongoose.Schema(
   {
-    tenantId: { type: mongoose.Schema.Types.ObjectId, ref: "Tenant", required: true },
-    userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
-    userName: { type: String, required: true, trim: true, maxlength: 200 },
+    ...ownerFields,
 
     conversationId: { type: mongoose.Schema.Types.ObjectId, ref: "Conversation", required: true },
     /** Turn number within the conversation, starting at 1. Orders the thread. */

@@ -1,5 +1,5 @@
-const { ASPECT_TEXT, ASPECT_RATIOS: CHARM_ASPECT_RATIOS } = require("./textToImage");
-const { buildReferenceNote } = require("./shared");
+const { ASPECT_TEXT, ASPECT_RATIOS } = require("./textToImage");
+const { buildReferenceNote, shuffled, NO_TEXT } = require("./shared");
 const { HANDS_NOTE } = require("./lifestyle");
 
 /**
@@ -152,16 +152,6 @@ const LIGHTS = [
   "cool, calm morning light",
 ];
 
-/** A copy of `list` in random order — each run gets its own mix. */
-function shuffled(list) {
-  const copy = [...list];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy;
-}
-
 /** Every image: the one necklace, built from the real charms, hanging the way real charms hang. */
 function necklaceBlock(count, metal) {
   const plural = count > 1;
@@ -192,8 +182,6 @@ const PHOTO_BLOCK = `A REAL PHOTOGRAPH — IT MUST NOT LOOK AI-GENERATED
 - The charms are the subject of the photo and clearly in focus, but they sit naturally in the scene at their real size.
 - Where a person appears: no face.`;
 
-const NO_TEXT = "NO TEXT — no words, letters, numbers, logos or watermarks anywhere in the image.";
-
 /** The scene for one image: a curated one, or the brand's brief with this image's own angle and light. */
 function sceneBlock({ brief, scene, composition, light, index, total }) {
   if (!brief) return `THE SCENE\n${scene.text}`;
@@ -211,7 +199,7 @@ function sceneBlock({ brief, scene, composition, light, index, total }) {
 function buildCharmStoryShots(options, sourceImages, count) {
   const brief = String(options.description || "").trim();
   const metal = CHARM_METALS[options.metal] || CHARM_METALS.match;
-  const aspect = Object.hasOwn(CHARM_ASPECT_RATIOS, options.aspect) ? options.aspect : "portrait";
+  const aspect = Object.hasOwn(ASPECT_RATIOS, options.aspect) ? options.aspect : "portrait";
 
   // Picked fresh for every run, without repeats until a list runs out.
   const scenes = shuffled(CHARM_SCENES);
@@ -263,7 +251,6 @@ function buildCharmStoryRefinePrompt({ instruction, referenceCount = 0 }) {
 
 module.exports = {
   CHARM_METAL_IDS: Object.keys(CHARM_METALS),
-  CHARM_ASPECT_RATIOS,
   buildCharmStoryShots,
   buildCharmStoryRefinePrompt,
 };

@@ -16,27 +16,23 @@ export function OptionChips<TId extends string>({
   options,
   value,
   onChange,
-  size = "md",
 }: {
   label?: ReactNode;
   options: readonly { id: TId; label: string; icon?: ReactNode }[];
   value: TId | "";
   /** Called with the id picked. Chips are single-choice; re-picking is the caller's to interpret. */
   onChange: (id: TId) => void;
-  /** "sm" for the dense lists inside the builder, "md" for a form section. */
-  size?: "sm" | "md";
 }) {
   return (
     <div className="space-y-2">
       {label && <p className="text-xs font-semibold uppercase tracking-wider text-cream">{label}</p>}
-      <div className={cn("flex flex-wrap", size === "sm" ? "gap-1.5" : "gap-2")}>
+      <div className="flex flex-wrap gap-2">
         {options.map((option) => (
           <Chip
             key={option.id}
             label={option.label}
             leading={option.icon}
             active={option.id === value}
-            size={size}
             onClick={() => onChange(option.id)}
           />
         ))}

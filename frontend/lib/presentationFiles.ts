@@ -1,6 +1,8 @@
 "use client";
 
-import { compressImage } from "./image";
+import { compressImage, IMAGE_TYPES } from "./image";
+import { openPdf, pageToJpeg } from "./pdf";
+import { excelToText } from "./sheetFiles";
 
 /**
  * Whatever someone drops onto the Presentation tool, read in the browser into
@@ -110,15 +112,6 @@ async function blobToImage(blob: Blob, name: string): Promise<string | null> {
   }
 }
 
-const MEDIA_TYPES: Record<string, string> = {
-  png: "image/png",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  gif: "image/gif",
-  webp: "image/webp",
-  bmp: "image/bmp",
-};
-
 /** The text runs of an Office XML part (`<a:t>` in slides, `<w:t>` in Word), paragraph by paragraph. */
 function officeText(xml: string, run: "a:t" | "w:t", paragraph: "a:p" | "w:p") {
   const doc = new DOMParser().parseFromString(xml, "application/xml");
@@ -144,7 +137,7 @@ async function zipMedia(zip: import("jszip"), folder: string, label: string, roo
   for (const entry of entries) {
     if (images.length >= room) break;
     const ext = entry.name.split(".").pop()?.toLowerCase() ?? "";
-    const type = MEDIA_TYPES[ext];
+    const type = IMAGE_TYPES[ext];
     if (!type) continue; // EMF/WMF/SVG previews — not something a slide can reuse
     const bytes = await entry.async("uint8array");
     if (bytes.byteLength < MIN_MEDIA_BYTES) continue;
@@ -182,12 +175,7 @@ async function readDocx(file: File, room: number) {
 }
 
 async function readExcel(file: File, room: number) {
-  const xlsx = await import("xlsx");
-  const workbook = xlsx.read(await file.arrayBuffer(), { type: "array" });
-  const text = workbook.SheetNames.map((name) => {
-    const csv = xlsx.utils.sheet_to_csv(workbook.Sheets[name], { blankrows: false });
-    return `Sheet: ${name}\n${csv}`;
-  }).join("\n\n");
+  const text = await excelToText(file);
 
   // A price list with a photo column: the Line Sheet reader already knows how
   // to pull each row's pictures out with its style number, which is exactly
@@ -211,9 +199,7 @@ async function readExcel(file: File, room: number) {
 }
 
 async function readPdf(file: File, room: number) {
-  const pdfjs = await import("pdfjs-dist");
-  pdfjs.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.mjs`;
-  const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
+  const pdf = await openPdf(file);
 
   const parts: string[] = [];
   const images: PresentationImage[] = [];
@@ -229,16 +215,8 @@ async function readPdf(file: File, room: number) {
     // A scanned page or a picture page: its look is the content, so it is
     // rendered and shown to the model instead.
     if (text.length < SPARSE_PAGE_CHARS && images.length < Math.min(room, MAX_RENDERED_PAGES)) {
-      const viewport = rendered.getViewport({ scale: PDF_PAGE_SCALE });
-      const canvas = document.createElement("canvas");
-      canvas.width = viewport.width;
-      canvas.height = viewport.height;
-      const context = canvas.getContext("2d");
-      if (!context) continue;
-      context.fillStyle = "#ffffff";
-      context.fillRect(0, 0, canvas.width, canvas.height);
-      await rendered.render({ canvasContext: context, viewport, canvas }).promise;
-      images.push({ src: canvas.toDataURL("image/jpeg", DECK_QUALITY), label: `${file.name} · page ${page}` });
+      const src = await pageToJpeg(rendered, PDF_PAGE_SCALE, DECK_QUALITY);
+      if (src) images.push({ src, label: `${file.name} · page ${page}` });
     }
   }
   if (pdf.numPages > MAX_PDF_PAGES) parts.push(`… ${pdf.numPages - MAX_PDF_PAGES} more pages not read`);

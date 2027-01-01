@@ -1,6 +1,14 @@
 "use client";
 
 import { useEffect, useEffectEvent, useState } from "react";
+import { getGrantCatalogue, listOrganizations } from "@/lib/api";
+
+/**
+ * What Organizations and API Keys both open on: every organization, and the
+ * grants and providers there are. Fetched together — neither depends on the
+ * other, so one round-trip's worth of waiting rather than two.
+ */
+export const loadOrgsAndCatalogue = () => Promise.all([listOrganizations(), getGrantCatalogue()]);
 
 /**
  * A console page's fetch: `loading` until the current `request` settles, and the page's

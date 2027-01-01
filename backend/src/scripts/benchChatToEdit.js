@@ -16,9 +16,7 @@
 require("dotenv").config();
 const fs = require("fs");
 const path = require("path");
-const { connectDb } = require("../db");
-const Tenant = require("../models/tenant");
-const { decryptSecret } = require("../secrets");
+const { openrouterKey, readPhoto } = require("./benchShared");
 const openrouter = require("../providers/openrouter");
 const { buildTurn } = require("../jobs/chatToEdit");
 const { matchColour } = require("../services/colorMatch");
@@ -30,11 +28,7 @@ async function main() {
   const models = modelList.split(",");
   fs.mkdirSync(outDir, { recursive: true });
 
-  await connectDb();
-  const tenant = (await Tenant.find()).find((t) => t.routableProviders().some((p) => p.provider === "openrouter"));
-  if (!tenant) throw new Error("no tenant has an OpenRouter key");
-  const entry = tenant.routableProviders().find((p) => p.provider === "openrouter");
-  const apiKey = decryptSecret((await Tenant.loadProvider(tenant._id, entry._id)).credential, { provider: "openrouter" });
+  const apiKey = await openrouterKey();
 
   const jobs = models.flatMap((modelId) =>
     cases.map((spec, index) => {
@@ -45,7 +39,7 @@ async function main() {
 
   await Promise.all(
     jobs.map(async ({ modelId, index, file, instruction }) => {
-      const base = { mimeType: /\.png$/i.test(file) ? "image/png" : "image/jpeg", base64: fs.readFileSync(file).toString("base64") };
+      const base = readPhoto(file);
       const { prompts, images, colourAnchors } = buildTurn({ instruction, base });
       const name = `${index + 1}__${modelId.replace(/[/.]/g, "_")}`;
       const started = Date.now();

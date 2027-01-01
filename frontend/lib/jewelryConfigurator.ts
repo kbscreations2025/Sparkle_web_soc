@@ -500,10 +500,10 @@ export function trendingOptionsFor(group: ConfiguratorGroup, trending: Record<st
   return flagged;
 }
 
-function shuffle<T>(items: T[], random: () => number): T[] {
+function shuffle<T>(items: T[]): T[] {
   const copy = [...items];
   for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
+    const j = Math.floor(Math.random() * (i + 1));
     [copy[i], copy[j]] = [copy[j], copy[i]];
   }
   return copy;
@@ -534,20 +534,18 @@ export function buildTrendCues({
   trends,
   trending,
   count,
-  random = Math.random,
 }: {
   sel: Record<string, string>;
   trends: JewelryTrend[];
   trending: Record<string, string[]>;
   count: number;
-  random?: () => number;
 }): TrendCue[] {
   const facets = TREND_FACETS.filter((key) => key !== "designStyle" && sel[key] === TRENDING);
-  const leads = wantsTrendMix(sel) ? shuffle(trends, random) : [];
+  const leads = wantsTrendMix(sel) ? shuffle(trends) : [];
   if (facets.length === 0 && leads.length === 0) return [];
 
   // Each row starts its rotation somewhere new, so two runs don't come out alike.
-  const start = Object.fromEntries(facets.map((key) => [key, Math.floor(random() * 100)]));
+  const start = Object.fromEntries(facets.map((key) => [key, Math.floor(Math.random() * 100)]));
 
   return Array.from({ length: Math.max(1, count) }, (_, index) => {
     const lead = leads.length ? leads[index % leads.length] : null;

@@ -11,14 +11,7 @@ import { InlineModelSelect } from "@/components/studio/InlineModelSelect";
 import { OptionChips } from "@/components/studio/OptionChips";
 import { ImagePreviewLayer, type PreviewImage } from "@/components/studio/ImagePreviewLayer";
 import { SinglePhotoUpload } from "@/components/studio/SinglePhotoUpload";
-import {
-  imageToSketch,
-  refineOn,
-  IMAGE_EDIT_MODELS,
-  DEFAULT_IMAGE_EDIT_MODEL,
-  toModelOptions,
-  type ImageEditModelId,
-} from "@/lib/api";
+import { imageToSketch, refineOn, IMAGE_EDIT_MODELS, DEFAULT_IMAGE_EDIT_MODEL } from "@/lib/api";
 import {
   SKETCH_STYLES,
   PHOTO_COUNT_OPTIONS,
@@ -28,12 +21,11 @@ import {
 import { compressImage, makeThumbnail } from "@/lib/image";
 import { useGenerationWorkspace } from "@/lib/useGenerationWorkspace";
 import { useAuth } from "@/lib/auth-context";
-import { useModelQuality } from "@/lib/useModelQuality";
+import { useModelPicker } from "@/lib/useModelPicker";
 import { can } from "@/lib/permissions";
 import { ToolAccessNotice } from "@/components/studio/ToolAccessNotice";
 
 const PERMISSION = "tool.image_to_sketch.run";
-const MODEL_OPTIONS = toModelOptions(IMAGE_EDIT_MODELS);
 const refineSketch = refineOn<string>("/api/image-to-sketch");
 
 const REFINE_HINTS = [
@@ -48,8 +40,8 @@ export default function ImageToSketchPage() {
 
   const [photo, setPhoto] = useState<string | null>(null);
   const [style, setStyle] = useState<SketchStyleId>("pencil");
-  const [model, setModel] = useState<ImageEditModelId>(DEFAULT_IMAGE_EDIT_MODEL);
-  const [quality, setQuality] = useModelQuality(model);
+  const picker = useModelPicker(IMAGE_EDIT_MODELS, DEFAULT_IMAGE_EDIT_MODEL);
+  const { value: model, quality } = picker;
   // Shared with the other photo tools — see useStoredImageCount.
   const [count, setCount] = useStoredImageCount("photo", PHOTO_COUNT_OPTIONS, DEFAULT_PHOTO_COUNT);
   const [preview, setPreview] = useState<PreviewImage | null>(null);
@@ -87,16 +79,11 @@ export default function ImageToSketchPage() {
     return (
       <GenerationResults
         workspace={workspace}
-        modelOptions={MODEL_OPTIONS}
-        modelValue={model}
-        onModelChange={setModel}
-        qualityValue={quality}
-        onQualityChange={setQuality}
+        picker={picker}
         hints={REFINE_HINTS}
         busyLabel={`Sketching ${count > 1 ? `${count} versions` : "your photo"}…`}
         resetLabel="New sketch"
         downloadName="sketch.png"
-        modelLabel={IMAGE_EDIT_MODELS.find((entry) => entry.id === model)?.label}
       />
     );
   }
@@ -141,7 +128,7 @@ export default function ImageToSketchPage() {
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-surface-raised px-3 py-2.5">
             <ImageCountSelector count={count} onChange={setCount} options={PHOTO_COUNT_OPTIONS} />
 
-            <InlineModelSelect models={IMAGE_EDIT_MODELS} value={model} onChange={setModel} showQuality quality={quality} onQualityChange={setQuality} />
+            <InlineModelSelect {...picker} />
           </div>
 
           <RunButton onClick={handleGenerate} disabled={!photo} icon={<PenLine size={14} />}>

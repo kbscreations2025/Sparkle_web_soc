@@ -64,6 +64,37 @@ export type FontId =
 export type LogoPlacement = "left" | "center" | "right" | "hidden";
 export type PageBackground = "solid" | "glow" | "gradient";
 
+export const PRELOADER_STYLES = ["classic", "counter", "iris", "sweep", "curtain", "shutter", "cascade", "wave"] as const;
+
+/** The page's opening: it starts under one colour, which moves off the way its style says (components/lookbook/Preloader.tsx). */
+export type Preloader = {
+  enabled: boolean;
+  style: (typeof PRELOADER_STYLES)[number];
+  color: string;
+  /** How many columns it is cut into: classic and cascade. */
+  steps: number;
+  speed: "calm" | "normal" | "quick";
+  /** The side that moves first (classic), or that the page appears from (sweep). */
+  from: "left" | "right";
+  /** Classic, cascade and wave. */
+  leaves: "up" | "down";
+  /** Seconds it covers the page, longer only for a slow first photo. */
+  hold: number;
+  showText: boolean;
+  /** Whatever the person writes, line breaks kept. Empty: the brand's name, or a line of our own. */
+  text: string;
+  /** Per cent of its usual size. */
+  textSize: number;
+  /** Null: the page's own big-title font. */
+  textFont: FontId | null;
+  textPlace: "top" | "middle" | "bottom";
+  /** Null: black or white, whichever reads on the colour. */
+  wordsColor: string | null;
+  showLogo: boolean;
+  /** Only on a visitor's first visit. */
+  onceOnly: boolean;
+};
+
 export type LookbookTheme = {
   /** Which starting design the page came from ("blank" for now). Kept for a future library of ready-made designs. */
   templateId: string;
@@ -104,6 +135,8 @@ export type LookbookTheme = {
   logoPlacement: LogoPlacement;
   /** Shown in the header beside the logo, or alone when there is none. */
   brandName: string;
+
+  preloader: Preloader;
 };
 
 /* ── Cards ───────────────────────────────────────────────────────────── */

@@ -5,6 +5,7 @@ const Lookbook = require("../models/lookbook");
 const LookbookSlug = require("../models/lookbookSlug");
 const Asset = require("../models/asset");
 const { parseDataUri } = require("../generationService");
+const { oneLine } = require("../text");
 const { uploadLibraryImage } = require("../storage/libraryImage");
 const { buildLibraryKey, uploadObject, publicUrlFor } = require("../storage/r2");
 const { isOwnPublicUrl } = require("../storage/ownUrl");
@@ -182,9 +183,10 @@ async function toOwnerLookbook(doc) {
 
 const ownerFilter = (dbUser, id) => ({ _id: id, tenantId: dbUser.tenantId, userId: dbUser._id, deletedAt: null });
 
-async function findOwn(dbUser, id) {
+/** The person's own lookbook, or just `fields` of it. */
+async function findOwn(dbUser, id, fields) {
   if (!mongoose.Types.ObjectId.isValid(id)) throw notFound();
-  const doc = await Lookbook.findOne(ownerFilter(dbUser, id));
+  const doc = await Lookbook.findOne(ownerFilter(dbUser, id), fields);
   if (!doc) throw notFound();
   return doc;
 }
@@ -197,8 +199,7 @@ async function findReadable(dbUser, id) {
   return doc;
 }
 
-const cleanTitle = (value, fallback = "Untitled lookbook") =>
-  (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, 200) : "") || fallback;
+const cleanTitle = (value) => oneLine(value, 200) || "Untitled lookbook";
 
 /* ── The owner's operations ─────────────────────────────────────────────── */
 
@@ -434,7 +435,7 @@ async function inspect(buffer) {
  * photographer delivered is what a client sees.
  */
 async function uploadMedia({ dbUser, id, file }) {
-  const doc = await findOwn(dbUser, id);
+  const doc = await findOwn(dbUser, id, "_id");
   const parsed = parseDataUri(typeof file === "string" ? file : "");
   if (!parsed) throw new LookbookError(400, "invalid", "That file isn't a photo or a video.");
 
@@ -622,6 +623,7 @@ async function readPublished(rawSlug, pin) {
 module.exports = {
   LookbookError,
   normalizeSlug,
+  findOwn,
   checkSlug,
   listLookbooks,
   getLookbook,

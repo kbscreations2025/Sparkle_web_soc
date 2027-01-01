@@ -5,6 +5,7 @@ const credit = require("../services/credits");
 const { loadTenantOrThrow } = require("../aiRouting");
 const { resolveIntent, intentForTool, refineCountFor, describeIntent } = require("../prompts/intent");
 const { lookAfter } = require("../prompts/chatToEdit");
+const { clean } = require("../text");
 
 /**
  * The half of an image-generating route that never varies: hand the work to
@@ -95,7 +96,7 @@ async function withRefineIntent({ dbUser, tool, request, payload }) {
  * run from the tool's own page.
  */
 function readChatTurn(body, tool, request) {
-  const message = typeof body?.chatMessage === "string" ? body.chatMessage.trim().slice(0, 2000) : "";
+  const message = clean(body?.chatMessage, 2000);
   return message ? { message, look: lookAfter(tool, request?.background) } : null;
 }
 

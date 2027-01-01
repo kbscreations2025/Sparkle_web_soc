@@ -13,13 +13,11 @@ type Aspect = { id: string; label: string; w: number; h: number };
  * take two rows and stay legible.
  */
 export function AspectChips<TId extends string>({
-  label = "Aspect Ratio",
   options,
   value,
   onChange,
   disabled = false,
 }: {
-  label?: string;
   options: readonly (Aspect & { id: TId })[];
   value: TId;
   onChange: (id: TId) => void;
@@ -28,7 +26,7 @@ export function AspectChips<TId extends string>({
 }) {
   return (
     <div className="space-y-2">
-      <p className="text-xs font-semibold uppercase tracking-wider text-cream">{label}</p>
+      <p className="text-xs font-semibold uppercase tracking-wider text-cream">Aspect Ratio</p>
       <div className="flex flex-wrap gap-2">
         {options.map((option) => {
           const active = option.id === value;

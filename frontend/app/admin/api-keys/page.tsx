@@ -3,8 +3,6 @@
 import { Fragment, useState, type FormEvent, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Eye, EyeOff, KeyRound, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import {
-  listOrganizations,
-  getGrantCatalogue,
   listAiProviders,
   addAiProvider,
   updateAiProvider,
@@ -18,7 +16,7 @@ import { cn } from "@/lib/utils";
 import { Select } from "@/components/ui/Select";
 import { TableFilterBar } from "@/components/admin/TableFilterBar";
 import { ErrorBanner } from "@/components/admin/ErrorBanner";
-import { useConsoleLoad } from "@/components/admin/useConsoleLoad";
+import { loadOrgsAndCatalogue, useConsoleLoad } from "@/components/admin/useConsoleLoad";
 
 const FIELD =
   "w-full rounded-lg border border-white/10 bg-white/[0.06] px-3 py-2 text-[12px] text-cream placeholder:text-faint outline-none focus:border-gold/40";
@@ -28,10 +26,6 @@ const DEFAULT_PRIORITY = 1;
 
 const PRIORITY_HELP =
   "Lowest priority runs first. Give the provider you want tried first the smaller number — e.g. gemini 1, openai 20.";
-
-// Fetched together: neither depends on the other, so one round-trip's worth
-// of waiting rather than two.
-const loadOrgsAndCatalogue = () => Promise.all([listOrganizations(), getGrantCatalogue()]);
 
 export default function ApiKeysPage() {
   const [organizations, setOrganizations] = useState<Organization[]>([]);

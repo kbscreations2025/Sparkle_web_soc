@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const ownerFields = require("./ownerFields");
 
 /**
  * A saved model photo — the person a piece of jewellery gets placed onto.
@@ -15,11 +16,7 @@ const mongoose = require("mongoose");
  */
 const lifestyleModelSchema = new mongoose.Schema(
   {
-    tenantId: { type: mongoose.Schema.Types.ObjectId, ref: "Tenant", required: true },
-    userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
-    // Denormalised, same as everywhere else, so an admin list can name the
-    // creator without a join.
-    userName: { type: String, required: true, trim: true, maxlength: 200 },
+    ...ownerFields,
 
     name: { type: String, required: true, trim: true, maxlength: 100 },
 

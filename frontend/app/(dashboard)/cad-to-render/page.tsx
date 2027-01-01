@@ -17,25 +17,23 @@ import {
   readCadDetails,
   refineCadRender,
   resolveModelId,
-  toModelOptions,
   DEFAULT_SKETCH_TO_IMAGE_MODEL,
   SKETCH_TO_IMAGE_MODELS,
-  type SketchToImageModelId,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { CAD_NOTE_IDEAS } from "@/lib/ideas";
 import { compressImage, makeThumbnail } from "@/lib/image";
 import { useLibraryPicker } from "@/lib/library";
 import { can } from "@/lib/permissions";
+import { useFileDrop } from "@/lib/useFileDrop";
 import { useGenerationWorkspace } from "@/lib/useGenerationWorkspace";
-import { useModelQuality } from "@/lib/useModelQuality";
+import { useModelPicker } from "@/lib/useModelPicker";
 import { PasteImages } from "@/components/studio/PasteImages";
 import { cn } from "@/lib/utils";
 
 const PERMISSION = "tool.cad_to_render.run";
 /** Sketch to Image's list: its models were chosen by how faithfully they follow a drawing. */
 const MODELS = SKETCH_TO_IMAGE_MODELS;
-const MODEL_OPTIONS = toModelOptions(MODELS);
 /** The backend takes as many (routes/cadToRender.js). */
 const MAX_SHEETS = 4;
 /** Below this long edge a sheet of several views leaves its small stones a few pixels each, too few to count. */
@@ -47,65 +45,65 @@ const PIECES = [
     id: "ring",
     label: "Ring",
     views: [
-      { id: "ring-front", label: "Front", hint: "Stone facing you", example: "/product-views/plain-ring-front.jpg" },
-      { id: "ring-upright", label: "Upright", hint: "Standing, through the band", example: "/product-views/plain-ring-upright.jpg" },
-      { id: "ring-side", label: "Side", hint: "Profile of the setting", example: "/product-views/plain-ring-side.jpg" },
-      { id: "ring-tilted", label: "Tilted 3/4", hint: "Leaning, seen from an angle", example: "/product-views/plain-ring-tilted.jpg" },
+      { id: "ring-front", label: "Front", hint: "Stone facing you", example: "/product-views/icons/plain-ring-front.webp" },
+      { id: "ring-upright", label: "Upright", hint: "Standing, through the band", example: "/product-views/icons/plain-ring-upright.webp" },
+      { id: "ring-side", label: "Side", hint: "Profile of the setting", example: "/product-views/icons/plain-ring-side.webp" },
+      { id: "ring-tilted", label: "Tilted 3/4", hint: "Leaning, seen from an angle", example: "/product-views/icons/plain-ring-tilted.webp" },
     ],
   },
   {
     id: "bridal",
     label: "Bridal set",
     views: [
-      { id: "bridal-front", label: "Front", hint: "Both rings, facing you", example: "/product-views/ring-front.jpg" },
-      { id: "bridal-upright", label: "Upright", hint: "Engagement ring only", example: "/product-views/ring-upright.jpg" },
-      { id: "bridal-side", label: "Side", hint: "Both rings, in profile", example: "/product-views/ring-side.jpg" },
-      { id: "bridal-tilted", label: "Tilted 3/4", hint: "Both rings, from an angle", example: "/product-views/ring-three-quarter.jpg" },
+      { id: "bridal-front", label: "Front", hint: "Both rings, facing you", example: "/product-views/icons/ring-front.webp" },
+      { id: "bridal-upright", label: "Upright", hint: "Engagement ring only", example: "/product-views/icons/ring-upright.webp" },
+      { id: "bridal-side", label: "Side", hint: "Both rings, in profile", example: "/product-views/icons/ring-side.webp" },
+      { id: "bridal-tilted", label: "Tilted 3/4", hint: "Both rings, from an angle", example: "/product-views/icons/ring-three-quarter.webp" },
     ],
   },
   {
     id: "bangle",
     label: "Bangle",
     views: [
-      { id: "bangle-front", label: "Front", hint: "Lying flat, front facing you", example: "/product-views/bangle-front.jpg" },
-      { id: "bangle-upright", label: "Upright", hint: "Standing, looking through it", example: "/product-views/bangle-upright.jpg" },
-      { id: "bangle-side", label: "Side", hint: "Narrow profile of the band", example: "/product-views/bangle-side.jpg" },
-      { id: "bangle-angle", label: "Tilted 3/4", hint: "Set diagonally", example: "/product-views/bangle-angle.jpg" },
+      { id: "bangle-front", label: "Front", hint: "Lying flat, front facing you", example: "/product-views/icons/bangle-front.webp" },
+      { id: "bangle-upright", label: "Upright", hint: "Standing, looking through it", example: "/product-views/icons/bangle-upright.webp" },
+      { id: "bangle-side", label: "Side", hint: "Narrow profile of the band", example: "/product-views/icons/bangle-side.webp" },
+      { id: "bangle-angle", label: "Tilted 3/4", hint: "Set diagonally", example: "/product-views/icons/bangle-angle.webp" },
     ],
   },
   {
     id: "bracelet",
     label: "Bracelet",
     views: [
-      { id: "bracelet-loop", label: "Clasp back", hint: "Fastened, front facing you", example: "/product-views/bracelet-loop.jpg" },
-      { id: "bracelet-straight", label: "Laid straight", hint: "Opened out in one line", example: "/product-views/bracelet-straight.jpg" },
-      { id: "bracelet-clasp", label: "Clasp front", hint: "Fastened, clasp facing you", example: "/product-views/bracelet-clasp.jpg" },
+      { id: "bracelet-loop", label: "Clasp back", hint: "Fastened, front facing you", example: "/product-views/icons/bracelet-loop.webp" },
+      { id: "bracelet-straight", label: "Laid straight", hint: "Opened out in one line", example: "/product-views/icons/bracelet-straight.webp" },
+      { id: "bracelet-clasp", label: "Clasp front", hint: "Fastened, clasp facing you", example: "/product-views/icons/bracelet-clasp.webp" },
     ],
   },
   {
     id: "necklace",
     label: "Necklace",
     views: [
-      { id: "necklace-full", label: "Full", hint: "The whole necklace", example: "/product-views/necklace-full.jpg" },
-      { id: "necklace-close", label: "Close-up", hint: "The front part, closer", example: "/product-views/necklace-close.jpg" },
+      { id: "necklace-full", label: "Full", hint: "The whole necklace", example: "/product-views/icons/necklace-full.webp" },
+      { id: "necklace-close", label: "Close-up", hint: "The front part, closer", example: "/product-views/icons/necklace-close.webp" },
     ],
   },
   {
     id: "earrings",
     label: "Earrings",
     views: [
-      { id: "earring-front-side", label: "Front + side", hint: "One face-on, one in profile", example: "/product-views/earring-front-side.jpg" },
-      { id: "earring-pair", label: "Pair front", hint: "Both facing you", example: "/product-views/earring-pair.jpg" },
-      { id: "earring-front-angle", label: "Front + 3/4", hint: "One face-on, one turned", example: "/product-views/earring-front-angle.jpg" },
+      { id: "earring-front-side", label: "Front + side", hint: "One face-on, one in profile", example: "/product-views/icons/earring-front-side.webp" },
+      { id: "earring-pair", label: "Pair front", hint: "Both facing you", example: "/product-views/icons/earring-pair.webp" },
+      { id: "earring-front-angle", label: "Front + 3/4", hint: "One face-on, one turned", example: "/product-views/icons/earring-front-angle.webp" },
     ],
   },
   {
     id: "pendant",
     label: "Pendant",
     views: [
-      { id: "pendant-front", label: "Front", hint: "Hanging, facing you", example: "/product-views/pendant-front.jpg" },
-      { id: "pendant-side", label: "Side", hint: "Profile with the bail", example: "/product-views/pendant-side.jpg" },
-      { id: "pendant-angle", label: "3/4 angle", hint: "Turned a little", example: "/product-views/pendant-angle.jpg" },
+      { id: "pendant-front", label: "Front", hint: "Hanging, facing you", example: "/product-views/icons/pendant-front.webp" },
+      { id: "pendant-side", label: "Side", hint: "Profile with the bail", example: "/product-views/icons/pendant-side.webp" },
+      { id: "pendant-angle", label: "3/4 angle", hint: "Turned a little", example: "/product-views/icons/pendant-angle.webp" },
     ],
   },
 ];
@@ -132,11 +130,10 @@ export default function CadToRenderPage() {
   const [readError, setReadError] = useState("");
   /** The latest reading, so an earlier drawing's answer can't land on this one. */
   const latestRead = useRef(0);
-  const [model, setModel] = useState<SketchToImageModelId>(DEFAULT_SKETCH_TO_IMAGE_MODEL);
-  const [quality, setQuality] = useModelQuality(model);
+  const picker = useModelPicker(MODELS, DEFAULT_SKETCH_TO_IMAGE_MODEL);
+  const { value: model, quality } = picker;
   /** The size of the last drawing added, when it is too small to read well. */
   const [small, setSmall] = useState<string | null>(null);
-  const [dragging, setDragging] = useState(false);
   const [enlarged, setEnlarged] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const library = useLibraryPicker(fileInput);
@@ -147,7 +144,7 @@ export default function CadToRenderPage() {
     onRefine: (body) => refineCadRender({ ...body, model, quality }),
     onResume: ({ model: resumed }) => {
       const found = resolveModelId(MODELS, resumed);
-      if (found) setModel(found);
+      if (found) picker.onChange(found);
     },
   });
 
@@ -169,16 +166,6 @@ export default function CadToRenderPage() {
     setUnsure(result.unsure ?? []);
   }
 
-  // Leaving the page drops whatever is still being read.
-  useEffect(() => () => void (latestRead.current = -1), []);
-
-  if (!can(user, PERMISSION)) {
-    return <ToolAccessNotice tool="Corel / CAD to Render" />;
-  }
-
-  const { views } = PIECES.find((piece) => piece.id === category)!;
-  const picked = views.filter((view) => !off.includes(view.id));
-
   async function accept(files: File[]) {
     const pictures = files.filter((file) => file.type.startsWith("image/"));
     if (!pictures.length) {
@@ -198,6 +185,18 @@ export default function CadToRenderPage() {
       workspace.setError(err instanceof Error ? err.message : "Could not read those files");
     }
   }
+
+  const { dragging, dropProps } = useFileDrop((transfer) => void accept([...transfer.files]));
+
+  // Leaving the page drops whatever is still being read.
+  useEffect(() => () => void (latestRead.current = -1), []);
+
+  if (!can(user, PERMISSION)) {
+    return <ToolAccessNotice tool="Corel / CAD to Render" />;
+  }
+
+  const { views } = PIECES.find((piece) => piece.id === category)!;
+  const picked = views.filter((view) => !off.includes(view.id));
 
   async function handleGenerate() {
     if (!sheets.length || !picked.length || reading) return;
@@ -227,16 +226,11 @@ export default function CadToRenderPage() {
     return (
       <GenerationResults
         workspace={workspace}
-        modelOptions={MODEL_OPTIONS}
-        modelValue={model}
-        onModelChange={setModel}
-        qualityValue={quality}
-        onQualityChange={setQuality}
+        picker={picker}
         hints={REFINE_HINTS}
         busyLabel="Rendering your CAD…"
         resetLabel="New render"
         downloadName="cad-render.png"
-        modelLabel={MODELS.find((entry) => entry.id === model)?.label}
       />
     );
   }
@@ -267,16 +261,7 @@ export default function CadToRenderPage() {
               <span className="text-[10px] text-faint">The more sides it shows, the closer the photos</span>
             </div>
             <div
-              onDragOver={(event) => {
-                event.preventDefault();
-                setDragging(true);
-              }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={(event) => {
-                event.preventDefault();
-                setDragging(false);
-                void accept([...event.dataTransfer.files]);
-              }}
+              {...dropProps}
               className={cn("flex flex-1 flex-col rounded-xl p-3", uploadFrame({ dragging, filled: sheets.length > 0 }))}
             >
               {sheets.length === 0 ? (
@@ -424,7 +409,7 @@ export default function CadToRenderPage() {
                 placeholder="Only what differs from the drawing: white gold, a sapphire centre, matte finish…"
                 ideas={CAD_NOTE_IDEAS}
                 onPasteImage={(file) => accept([file])}
-                footerEnd={<InlineModelSelect models={MODELS} value={model} onChange={setModel} showQuality quality={quality} onQualityChange={setQuality} />}
+                footerEnd={<InlineModelSelect {...picker} />}
               />
               <RunButton onClick={handleGenerate} disabled={!sheets.length || !picked.length || reading} icon={<Sparkles size={14} />}>
                 {!sheets.length

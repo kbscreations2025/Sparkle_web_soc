@@ -3,6 +3,8 @@ const config = require("../config");
 const MarketingKit = require("../models/marketingKit");
 const { reachFilter } = require("../permissions");
 const { uploadLibraryImage } = require("../storage/libraryImage");
+const { mapLimit } = require("../mapLimit");
+const { mimeForKey } = require("./lifestyleModels");
 
 /**
  * Saved Marketing Kits — the documents the Brand Story and Affinity result
@@ -70,7 +72,6 @@ async function storeImage({ tenantId, userId, kitId, role, image, fileName = nul
  * size isn't known without reading the photo, and nothing needs it.
  */
 function modelPointerImage(ref) {
-  const extension = String(ref.r2Key).split(".").pop().toLowerCase();
   return {
     _id: new mongoose.Types.ObjectId(),
     role: "model",
@@ -79,7 +80,7 @@ function modelPointerImage(ref) {
     url: ref.url,
     thumbnailKey: null,
     thumbnailUrl: ref.thumbnailUrl ?? null,
-    mimeType: { png: "image/png", webp: "image/webp" }[extension] || "image/jpeg",
+    mimeType: mimeForKey(ref.r2Key),
     sizeBytes: 0,
     width: null,
     height: null,
@@ -362,16 +363,8 @@ async function savePresentationRedesign({ dbUser, title, fileName, images, desig
 
   const kitId = new mongoose.Types.ObjectId();
   const common = { tenantId: dbUser.tenantId, userId: dbUser._id, kitId };
-  const storedImages = new Array(images.length);
-  let next = 0;
-  await Promise.all(
-    Array.from({ length: Math.min(REDESIGN_UPLOADS_AT_ONCE, images.length) }, async () => {
-      while (next < images.length) {
-        const index = next++;
-        const image = images[index];
-        storedImages[index] = await storeImage({ ...common, role: "upload", image, fileName: image.label || null });
-      }
-    })
+  const storedImages = await mapLimit(images, REDESIGN_UPLOADS_AT_ONCE, (image) =>
+    storeImage({ ...common, role: "upload", image, fileName: image.label || null })
   );
 
   const kit = await createKit(dbUser, kitId, {
@@ -407,7 +400,7 @@ async function savePresentationRedesign({ dbUser, title, fileName, images, desig
  * opened later with a plan its design wasn't laid out from catches up then.
  */
 async function savePresentationPlan({ dbUser, kitId, plan, instruction, reply, generationId = null }) {
-  const kit = await MarketingKit.findOne({ _id: kitId, tenantId: dbUser.tenantId, userId: dbUser._id, deletedAt: null });
+  const kit = await findOwnKit(dbUser, kitId);
   if (!kit?.presentation?.redesign) return null;
 
   kit.presentation.redesign = { ...kit.presentation.redesign, plan };
@@ -428,7 +421,7 @@ async function savePresentationPlan({ dbUser, kitId, plan, instruction, reply, g
  * slides the person has rearranged by hand.
  */
 async function savePresentationEdit({ dbUser, kitId, outline, instruction, reply }) {
-  const kit = await MarketingKit.findOne({ _id: kitId, tenantId: dbUser.tenantId, userId: dbUser._id, deletedAt: null });
+  const kit = await findOwnKit(dbUser, kitId);
   if (!kit?.presentation) return null;
 
   kit.presentation.outline = outline;
@@ -606,6 +599,12 @@ async function listKits({ dbUser, kind, cursor, limit, scope }) {
   };
 }
 
+/** The person's own kit, as a query, or null for an id that isn't one. Anyone in reach may read a kit; changing one is its owner's alone. */
+function findOwnKit(dbUser, id) {
+  if (!mongoose.Types.ObjectId.isValid(id)) return null;
+  return MarketingKit.findOne({ _id: id, tenantId: dbUser.tenantId, userId: dbUser._id, deletedAt: null });
+}
+
 /**
  * One kit in full.
  *
@@ -630,8 +629,7 @@ async function getKit({ dbUser, id }) {
  * what the model actually wrote.
  */
 async function updateKit({ dbUser, id, changes }) {
-  if (!mongoose.Types.ObjectId.isValid(id)) return null;
-  const kit = await MarketingKit.findOne({ _id: id, tenantId: dbUser.tenantId, userId: dbUser._id, deletedAt: null });
+  const kit = await findOwnKit(dbUser, id);
   if (!kit) return null;
 
   if (typeof changes.title === "string") kit.title = changes.title.slice(0, 300);
@@ -719,8 +717,7 @@ async function updateKit({ dbUser, id, changes }) {
 
 /** Soft delete. The R2 objects are left for the purge sweep, as elsewhere. */
 async function deleteKit({ dbUser, id }) {
-  if (!mongoose.Types.ObjectId.isValid(id)) return null;
-  const kit = await MarketingKit.findOne({ _id: id, tenantId: dbUser.tenantId, userId: dbUser._id, deletedAt: null });
+  const kit = await findOwnKit(dbUser, id);
   if (!kit) return null;
 
   kit.deletedAt = new Date();
@@ -738,6 +735,7 @@ module.exports = {
   savePresentationEdit,
   saveKitSafely,
   listKits,
+  findOwnKit,
   getKit,
   updateKit,
   deleteKit,

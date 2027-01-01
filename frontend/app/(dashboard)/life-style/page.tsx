@@ -9,9 +9,9 @@ import { OptionChips } from "@/components/studio/OptionChips";
 import { AspectChips } from "@/components/studio/AspectChips";
 import { PromptCard } from "@/components/studio/PromptCard";
 import { ErrorBanner, RunButton } from "@/components/studio/ToolChrome";
-import { UploadZone, type UploadItem } from "@/components/studio/UploadZone";
+import { UploadZone } from "@/components/studio/UploadZone";
 import { ModelLibrary } from "@/components/studio/ModelLibrary";
-import { ImagePreviewLayer, type PreviewImage } from "@/components/studio/ImagePreviewLayer";
+import { ImagePreviewLayer } from "@/components/studio/ImagePreviewLayer";
 import {
   lifestyle,
   refineLifestyle,
@@ -19,8 +19,6 @@ import {
   DEFAULT_LIFESTYLE_MODEL,
   LIFESTYLE_ASPECTS,
   DEFAULT_LIFESTYLE_ASPECT,
-  toModelOptions,
-  type LifestyleModelId,
   type LifestyleAspectId,
 } from "@/lib/api";
 import {
@@ -34,25 +32,23 @@ import {
   spotLabel,
 } from "@/lib/lifestyleOptions";
 import { makeThumbnail } from "@/lib/image";
-import { filesToUploadItems, uploadErrorMessage } from "@/lib/uploads";
+import { useUploadList } from "@/lib/uploads";
 import { useGenerationWorkspace, type RefineRequest } from "@/lib/useGenerationWorkspace";
 import { modelRequestFields, useModelLibrary } from "@/lib/useModelLibrary";
 import { useAuth } from "@/lib/auth-context";
-import { useModelQuality } from "@/lib/useModelQuality";
+import { useModelPicker } from "@/lib/useModelPicker";
 import { can } from "@/lib/permissions";
 import { ToolAccessNotice } from "@/components/studio/ToolAccessNotice";
 import { cn } from "@/lib/utils";
 
 const PERMISSION = "tool.life_style.run";
-const MODEL_OPTIONS = toModelOptions(LIFESTYLE_MODELS);
 
 export default function LifeStylePage() {
   const { user } = useAuth();
 
   const library = useModelLibrary();
-  const [jewelry, setJewelry] = useState<UploadItem[]>([]);
-  /** A jewellery photo opened for a closer look, or to annotate before it's placed. */
-  const [jewelryPreview, setJewelryPreview] = useState<PreviewImage | null>(null);
+  const photos = useUploadList();
+  const jewelry = photos.items;
   /** Every kind of piece picked — any mix of them, or none for "from the photo". */
   const [categories, setCategories] = useState<string[]>([]);
   /** The exact spot picked for each category, if any. */
@@ -62,8 +58,8 @@ export default function LifeStylePage() {
   const [aspectRatio, setAspectRatio] = useState<LifestyleAspectId>(DEFAULT_LIFESTYLE_ASPECT);
   const [description, setDescription] = useState("");
   const fullDescription = withFixedNote(description);
-  const [model, setModel] = useState<LifestyleModelId>(DEFAULT_LIFESTYLE_MODEL);
-  const [quality, setQuality] = useModelQuality(model);
+  const picker = useModelPicker(LIFESTYLE_MODELS, DEFAULT_LIFESTYLE_MODEL);
+  const { value: model, quality } = picker;
 
   /**
    * The jewellery photos, kept for the refine turns as well as the first
@@ -88,14 +84,7 @@ export default function LifeStylePage() {
     return <ToolAccessNotice tool="Lifestyle" />;
   }
 
-  async function addJewelry(files: File[]) {
-    try {
-      const added = await filesToUploadItems(files);
-      setJewelry((current) => [...current, ...added]);
-    } catch (err) {
-      workspace.setError(uploadErrorMessage(err));
-    }
-  }
+  const addJewelry = (files: File[]) => photos.add(files, workspace.setError);
 
   async function handleGenerate() {
     if (jewelry.length === 0 || !library.choice || library.saving) return;
@@ -154,16 +143,11 @@ export default function LifeStylePage() {
     return (
       <GenerationResults
         workspace={workspace}
-        modelOptions={MODEL_OPTIONS}
-        modelValue={model}
-        onModelChange={setModel}
-        qualityValue={quality}
-        onQualityChange={setQuality}
+        picker={picker}
         hints={HINTS}
         busyLabel="Placing the jewellery…"
         resetLabel="New shot"
         downloadName="lifestyle.png"
-        modelLabel={LIFESTYLE_MODELS.find((entry) => entry.id === model)?.label}
       />
     );
   }
@@ -231,13 +215,7 @@ export default function LifeStylePage() {
                   </span>
                 )}
               </h2>
-              <UploadZone
-                items={jewelry}
-                onAdd={addJewelry}
-                onRemove={(id) => setJewelry((c) => c.filter((i) => i.id !== id))}
-                onPreview={(item) => setJewelryPreview({ src: item.dataUrl, key: item.id })}
-                compact
-              />
+              <UploadZone items={jewelry} onAdd={addJewelry} onRemove={photos.remove} onPreview={photos.open} compact />
             </section>
 
             <PromptCard
@@ -247,7 +225,7 @@ export default function LifeStylePage() {
               onChange={setDescription}
               onPasteImage={(file) => addJewelry([file])}
               placeholder="Optional — e.g. warmer light, a softer background"
-              footerEnd={<InlineModelSelect models={LIFESTYLE_MODELS} value={model} onChange={setModel} showQuality quality={quality} onQualityChange={setQuality} />}
+              footerEnd={<InlineModelSelect {...picker} />}
             />
 
             <RunButton onClick={handleGenerate} disabled={!ready} icon={<Sparkles size={14} />}>
@@ -257,14 +235,7 @@ export default function LifeStylePage() {
         </div>
       </div>
 
-      <ImagePreviewLayer
-        preview={jewelryPreview}
-        onClose={() => setJewelryPreview(null)}
-        onSave={(marked, key) =>
-          setJewelry((current) => current.map((item) => (item.id === key ? { ...item, dataUrl: marked } : item)))
-        }
-        downloadName="jewellery.jpg"
-      />
+      <ImagePreviewLayer {...photos.preview} downloadName="jewellery.jpg" />
     </div>
   );
 }

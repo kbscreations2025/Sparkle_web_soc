@@ -57,7 +57,6 @@ import {
   SlidersHorizontal,
   Square,
   Table,
-  Type,
   X,
   Layers2,
   Shuffle,
@@ -78,13 +77,15 @@ import {
   type CardStyle,
   type ContactButton,
   type ContactKind,
+  type DriftSpeed,
   type LookbookCard,
   type Media,
   type MediaKind,
   type PresetAspect,
+  type StoriesFrameSize,
 } from "@/lib/lookbook/types";
 import type { MediaSlot } from "../context";
-import { ColorField, Field, HALVES, Hint, LAYOUT_ITEM, NumberInput, Range, Section, Segmented, Select, TextArea, TextInput, Toggle } from "./controls";
+import { ColorField, Field, HALVES, Hint, LAYOUT_ITEM, NumberInput, Range, Section, Segmented, Select, TextArea, TextInput, ToggleField } from "./controls";
 import { CARD_ICONS } from "./cardMeta";
 import { WhatsAppIcon } from "../WhatsAppIcon";
 
@@ -471,19 +472,7 @@ export function Inspector({ card, theme, update, pickMedia, onReplay, reveal = n
 
 /* ── Per-type settings ─────────────────────────────────────────────── */
 
-function ContentSection({
-  card,
-  theme,
-  set,
-  update,
-  pickMedia,
-}: {
-  card: LookbookCard;
-  theme: ResolvedTheme;
-  set: (patch: Partial<LookbookCard>, key?: string) => void;
-  update: InspectorProps["update"];
-  pickMedia: InspectorProps["pickMedia"];
-}) {
+function ContentSection({ card, theme, set, update, pickMedia }: Pick<InspectorProps, "card" | "theme" | "update" | "pickMedia"> & { set: SetCard }) {
   let body: ReactNode = null;
   switch (card.type) {
     case "hero":
@@ -549,9 +538,7 @@ function ContentSection({
           <Field label="Columns on a phone">
             <Range value={card.mobileColumns} min={1} max={3} onChange={(mobileColumns) => set({ mobileColumns }, "mobileColumns")} />
           </Field>
-          <Field label="Captions under photos" inline>
-            <Toggle checked={card.showCaptions} onChange={(showCaptions) => set({ showCaptions })} />
-          </Field>
+          <ToggleField label="Captions under photos" checked={card.showCaptions} onChange={(showCaptions) => set({ showCaptions })} />
         </div>
       );
       break;
@@ -560,9 +547,7 @@ function ContentSection({
         <div className={HALVES}>
           <MediaField label="Photo" media={card.media} onPick={() => pickMedia("media", "image")} onRemove={() => set({ media: null })} />
           <div className="space-y-2.5">
-            <Field label="Show the price" hint="Hidden prices are left out of the public page completely." inline>
-              <Toggle checked={card.showPrice} onChange={(showPrice) => set({ showPrice })} />
-            </Field>
+            <ToggleField label="Show the price" hint="Hidden prices are left out of the public page completely." checked={card.showPrice} onChange={(showPrice) => set({ showPrice })} />
             {card.showPrice && (
               <Field label="Price">
                 <TextInput value={card.price} onChange={(price) => set({ price }, "price")} placeholder="₹ 1,25,000" />
@@ -573,7 +558,7 @@ function ContentSection({
       );
       break;
     case "showcase":
-      body = <ShowcaseItems card={card} update={update} pickMedia={pickMedia} />;
+      body = <ShowcaseItems card={card} update={update} set={set} pickMedia={pickMedia} />;
       break;
     case "stories":
       body = <StoriesItems card={card} update={update} set={set} pickMedia={pickMedia} />;
@@ -611,15 +596,9 @@ function ContentSection({
         <div className={HALVES}>
           <MediaField label="Clip" media={card.media} onPick={() => pickMedia("media", "video")} onRemove={() => set({ media: null })} kind="video" />
           <div className="space-y-2.5">
-            <Field label="Play by itself" hint="Muted and looping, while on screen." inline>
-              <Toggle checked={card.autoplay} onChange={(autoplay) => set({ autoplay })} />
-            </Field>
-            <Field label="Loop" inline>
-              <Toggle checked={card.loop} onChange={(loop) => set({ loop })} />
-            </Field>
-            <Field label="Show controls" inline>
-              <Toggle checked={card.showControls} onChange={(showControls) => set({ showControls })} />
-            </Field>
+            <ToggleField label="Play by itself" hint="Muted and looping, while on screen." checked={card.autoplay} onChange={(autoplay) => set({ autoplay })} />
+            <ToggleField label="Loop" checked={card.loop} onChange={(loop) => set({ loop })} />
+            <ToggleField label="Show controls" checked={card.showControls} onChange={(showControls) => set({ showControls })} />
           </div>
         </div>
       );
@@ -627,16 +606,8 @@ function ContentSection({
     case "specs":
       body = (
         <>
-          <Field label="Show prices" hint="Hidden prices are left out of the public page completely, not just hidden." inline>
-            <Toggle checked={card.showPrices} onChange={(showPrices) => set({ showPrices })} />
-          </Field>
-          <button
-            type="button"
-            onClick={() => update((current) => (current.type === "specs" ? { ...current, rows: [...current.rows, { id: uid(), name: "", detail: "", price: "" }] } : current))}
-            className="flex items-center gap-1 text-[12px] font-medium text-gold hover:underline"
-          >
-            <Plus size={13} /> Add a row
-          </button>
+          <ToggleField label="Show prices" hint="Hidden prices are left out of the public page completely, not just hidden." checked={card.showPrices} onChange={(showPrices) => set({ showPrices })} />
+          <AddLink onClick={() => update((current) => (current.type === "specs" ? { ...current, rows: [...current.rows, { id: uid(), name: "", detail: "", price: "" }] } : current))}>Add a row</AddLink>
           <p className="text-[11px] text-faint">Type the pieces, details and prices straight into the table.</p>
         </>
       );
@@ -722,92 +693,166 @@ function MediaField({
   );
 }
 
-/** The names on a Showcase card, each with its picture and line: add, reorder, remove. */
-function ShowcaseItems({ card, update, pickMedia }: { card: Extract<LookbookCard, { type: "showcase" }>; update: InspectorProps["update"]; pickMedia: InspectorProps["pickMedia"] }) {
-  const change = (fn: (items: Extract<LookbookCard, { type: "showcase" }>["items"]) => Extract<LookbookCard, { type: "showcase" }>["items"], key?: string) =>
-    update((current) => (current.type === "showcase" ? { ...current, items: fn(current.items) } : current), key && `${card.id}:${key}`);
-  const patch = (id: string, fields: Partial<Extract<LookbookCard, { type: "showcase" }>["items"][number]>, key?: string) =>
+type SetCard = (patch: Partial<LookbookCard>, key?: string) => void;
+
+/** What each card type's own settings are handed. */
+type SettingsProps<T extends LookbookCard["type"]> = Pick<InspectorProps, "update" | "pickMedia"> & {
+  card: Extract<LookbookCard, { type: T }>;
+  set: SetCard;
+};
+
+const SIZES: { id: StoriesFrameSize; label: string; title: string }[] = [
+  { id: "s", label: "S", title: "Small" },
+  { id: "m", label: "M", title: "Medium" },
+  { id: "l", label: "L", title: "Large" },
+];
+const HEIGHTS: typeof SIZES = [
+  { id: "s", label: "S", title: "About half the screen" },
+  { id: "m", label: "M", title: "Most of the screen" },
+  { id: "l", label: "L", title: "Nearly all the screen" },
+];
+const SPEEDS: { id: DriftSpeed; label: string }[] = [
+  { id: "off", label: "Off" },
+  { id: "slow", label: "Slow" },
+  { id: "medium", label: "Medium" },
+  { id: "fast", label: "Fast" },
+];
+
+type ListCard = Extract<LookbookCard, { type: "showcase" | "stories" | "stack" | "passage" }>;
+
+/** Edits to a card's list. The card is read again as each edit lands, and left alone if it is no longer the same kind. */
+function itemEdits<Card extends ListCard>(card: Card, update: InspectorProps["update"]) {
+  type Item = Card["items"][number];
+  const change = (fn: (items: Item[]) => Item[], key?: string) =>
+    update(
+      (current) => (current.type === card.type ? ({ ...current, items: fn((current as Card).items) } as LookbookCard) : current),
+      key && `${card.id}:${key}`
+    );
+  const patch = (id: string, fields: Partial<Item>, key?: string) =>
     change((items) => items.map((item) => (item.id === id ? { ...item, ...fields } : item)), key);
+  return { change, patch };
+}
+
+/** One row of a card's list: what it is given, then the buttons to move it or take it out. */
+function ItemRow<Item extends { id: string }>({
+  items,
+  index,
+  noun,
+  keepOne = true,
+  change,
+  children,
+}: {
+  items: Item[];
+  index: number;
+  /** What the row is, for the remove button's tooltip. */
+  noun: string;
+  /** The last row can't be removed. */
+  keepOne?: boolean;
+  change: (fn: (items: Item[]) => Item[]) => void;
+  children: ReactNode;
+}) {
   return (
-    <div className="space-y-2">
-      <Field label="Heading" hint="A small heading and a title above the picture. Off by default; click them on the page to write." inline>
-        <Toggle checked={card.showHeading} onChange={(showHeading) => update((current) => (current.type === "showcase" ? { ...current, showHeading } : current))} />
-      </Field>
-      <p className="text-[11px] text-faint">Each name has its own picture. Scrolling the list on the page changes the picture.</p>
-      {card.items.map((item, index) => (
-        <div key={item.id} className="flex items-start gap-2 rounded-lg border border-white/[0.08] bg-white/[0.02] p-2">
-          <div className="relative shrink-0">
-            <button
-              type="button"
-              onClick={() => pickMedia(`showcase:${item.id}`, "image")}
-              title={item.media ? "Replace the photo" : "Add a photo"}
-              className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-md border border-white/[0.08] bg-white/[0.04] text-faint hover:border-gold/40"
-            >
-              {item.media ? (
-                // eslint-disable-next-line @next/next/no-img-element -- a small thumbnail
-                <img src={thumbOf(item.media)} alt="" className="h-full w-full object-cover" />
-              ) : (
-                <ImagePlus size={15} />
-              )}
-            </button>
-            {item.media && (
-              <button
-                type="button"
-                title="Remove the photo"
-                aria-label="Remove the photo"
-                onClick={() => patch(item.id, { media: null })}
-                className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-black/70 text-white shadow transition-colors hover:bg-red-500"
-              >
-                <X size={9} />
-              </button>
-            )}
-          </div>
-          <div className="min-w-0 flex-1 space-y-1">
-            <TextInput value={item.title} onChange={(title) => patch(item.id, { title }, `title:${item.id}`)} placeholder="Name" />
-            <TextInput value={item.subtitle} onChange={(subtitle) => patch(item.id, { subtitle }, `sub:${item.id}`)} placeholder="A line about it" />
-          </div>
-          <div className="flex shrink-0 flex-col items-center gap-0.5">
-            <button type="button" title="Move up" disabled={index === 0} onClick={() => change((items) => move(items, index, index - 1))} className="text-faint hover:text-cream disabled:opacity-25">
-              <ArrowUp size={12} />
-            </button>
-            <button type="button" title="Remove this name" disabled={card.items.length <= 1} onClick={() => change((items) => items.filter((entry) => entry.id !== item.id))} className="text-faint hover:text-red-400 disabled:opacity-25">
-              <X size={12} />
-            </button>
-            <button type="button" title="Move down" disabled={index === card.items.length - 1} onClick={() => change((items) => move(items, index, index + 1))} className="text-faint hover:text-cream disabled:opacity-25">
-              <ArrowDown size={12} />
-            </button>
-          </div>
-        </div>
-      ))}
-      <button
-        type="button"
-        onClick={() => change((items) => [...items, { id: uid(), media: null, title: "New piece", subtitle: "" }])}
-        className="flex items-center gap-1 text-[12px] font-medium text-gold hover:underline"
-      >
-        <Plus size={13} /> Add a name
-      </button>
+    <div className="flex items-start gap-2 rounded-lg border border-white/[0.08] bg-white/[0.02] p-2">
+      {children}
+      <div className="flex shrink-0 flex-col items-center gap-0.5">
+        <button type="button" title="Move up" disabled={index === 0} onClick={() => change((list) => move(list, index, index - 1))} className="text-faint hover:text-cream disabled:opacity-25">
+          <ArrowUp size={12} />
+        </button>
+        <button type="button" title={`Remove this ${noun}`} disabled={keepOne && items.length <= 1} onClick={() => change((list) => list.filter((entry) => entry.id !== items[index].id))} className="text-faint hover:text-red-400 disabled:opacity-25">
+          <X size={12} />
+        </button>
+        <button type="button" title="Move down" disabled={index === items.length - 1} onClick={() => change((list) => move(list, index, index + 1))} className="text-faint hover:text-cream disabled:opacity-25">
+          <ArrowDown size={12} />
+        </button>
+      </div>
     </div>
   );
 }
 
-type StoriesCardData = Extract<LookbookCard, { type: "stories" }>;
+/** A row's small picture: tap it to choose one. The cross in its corner takes the picture away and keeps the row. */
+function RowPicture({
+  media,
+  className,
+  empty,
+  replaceTitle = "Replace the photo",
+  removeTitle = "Remove the photo",
+  onPick,
+  onRemove,
+}: {
+  media: Media | null;
+  className: string;
+  /** Shown while there is no picture. */
+  empty: ReactNode;
+  replaceTitle?: string;
+  removeTitle?: string;
+  onPick: () => void;
+  onRemove?: () => void;
+}) {
+  const thumb = media && thumbOf(media);
+  return (
+    <div className="relative shrink-0">
+      <button
+        type="button"
+        onClick={onPick}
+        title={media ? replaceTitle : "Add a photo"}
+        className={cn("flex items-center justify-center overflow-hidden rounded-md border border-white/[0.08] bg-white/[0.04] text-faint hover:border-gold/40", className)}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element -- a small thumbnail */}
+        {thumb ? <img src={thumb} alt="" className="h-full w-full object-cover" /> : empty}
+      </button>
+      {media && onRemove && (
+        <button
+          type="button"
+          title={removeTitle}
+          aria-label={removeTitle}
+          onClick={onRemove}
+          className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-black/70 text-white shadow transition-colors hover:bg-red-500"
+        >
+          <X size={9} />
+        </button>
+      )}
+    </div>
+  );
+}
+
+function AddLink({ onClick, icon = <Plus size={13} />, children }: { onClick: () => void; icon?: ReactNode; children: ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} className="flex items-center gap-1 text-[12px] font-medium text-gold hover:underline">
+      {icon} {children}
+    </button>
+  );
+}
+
+/** The names on a Showcase card, each with its picture and line: add, reorder, remove. */
+function ShowcaseItems({ card, update, set, pickMedia }: SettingsProps<"showcase">) {
+  const { change, patch } = itemEdits(card, update);
+  return (
+    <div className="space-y-2">
+      <ToggleField label="Heading" hint="A small heading and a title above the picture. Off by default; click them on the page to write." checked={card.showHeading} onChange={(showHeading) => set({ showHeading })} />
+      <p className="text-[11px] text-faint">Each name has its own picture. Scrolling the list on the page changes the picture.</p>
+      {card.items.map((item, index) => (
+        <ItemRow key={item.id} items={card.items} index={index} noun="name" change={change}>
+          <RowPicture
+            media={item.media}
+            className="h-12 w-12"
+            empty={<ImagePlus size={15} />}
+            onPick={() => pickMedia(`showcase:${item.id}`, "image")}
+            onRemove={() => patch(item.id, { media: null })}
+          />
+          <div className="min-w-0 flex-1 space-y-1">
+            <TextInput value={item.title} onChange={(title) => patch(item.id, { title }, `title:${item.id}`)} placeholder="Name" />
+            <TextInput value={item.subtitle} onChange={(subtitle) => patch(item.id, { subtitle }, `sub:${item.id}`)} placeholder="A line about it" />
+          </div>
+        </ItemRow>
+      ))}
+      <AddLink onClick={() => change((items) => [...items, { id: uid(), media: null, title: "New piece", subtitle: "" }])}>Add a name</AddLink>
+    </div>
+  );
+}
 
 /** A Stories card's settings and its stories, each a photo or a clip with a caption: add, reorder, remove. */
-function StoriesItems({
-  card,
-  update,
-  set,
-  pickMedia,
-}: {
-  card: StoriesCardData;
-  update: InspectorProps["update"];
-  set: (patch: Partial<LookbookCard>, key?: string) => void;
-  pickMedia: InspectorProps["pickMedia"];
-}) {
-  const change = (fn: (items: StoriesCardData["items"]) => StoriesCardData["items"], key?: string) =>
-    update((current) => (current.type === "stories" ? { ...current, items: fn(current.items) } : current), key && `${card.id}:${key}`);
-  const patch = (id: string, fields: Partial<StoriesCardData["items"][number]>, key?: string) =>
-    change((items) => items.map((item) => (item.id === id ? { ...item, ...fields } : item)), key);
+function StoriesItems({ card, update, set, pickMedia }: SettingsProps<"stories">) {
+  const { change, patch } = itemEdits(card, update);
   return (
     <div className="space-y-2.5">
       <div className={HALVES}>
@@ -821,57 +866,24 @@ function StoriesItems({
           <Range value={card.seconds} min={2} max={15} onChange={(seconds) => set({ seconds }, "seconds")} format={(value) => `${value}s`} />
         </Field>
         <Field label="Size" hint="How big the story is on a computer. A phone always fits it to the screen.">
-          <Segmented
-            value={card.size}
-            options={[
-              { id: "s", label: "S", title: "Small" },
-              { id: "m", label: "M", title: "Medium" },
-              { id: "l", label: "L", title: "Large" },
-            ]}
-            onChange={(size) => set({ size })}
-          />
+          <Segmented value={card.size} options={SIZES} onChange={(size) => set({ size })} />
         </Field>
-        <Field label="Loop" hint="After the last story, start again from the first." inline>
-          <Toggle checked={card.loop} onChange={(loop) => set({ loop })} />
-        </Field>
-        <Field label="Arrows" hint="Round back and next buttons at the sides. Tapping the left or right of a story works either way." inline>
-          <Toggle checked={card.showArrows} onChange={(showArrows) => set({ showArrows })} />
-        </Field>
-        <Field label="Heading" hint="A small heading and a title above the stories. Click them on the page to write." inline>
-          <Toggle checked={card.showHeading} onChange={(showHeading) => set({ showHeading })} />
-        </Field>
+        <ToggleField label="Loop" hint="After the last story, start again from the first." checked={card.loop} onChange={(loop) => set({ loop })} />
+        <ToggleField label="Arrows" hint="Round back and next buttons at the sides. Tapping the left or right of a story works either way." checked={card.showArrows} onChange={(showArrows) => set({ showArrows })} />
+        <ToggleField label="Heading" hint="A small heading and a title above the stories. Click them on the page to write." checked={card.showHeading} onChange={(showHeading) => set({ showHeading })} />
       </div>
       <p className="text-[11px] text-faint">Each story is a photo or a clip. Type a caption here, or click it on the page.</p>
       {card.items.map((item, index) => (
-        <div key={item.id} className="flex items-start gap-2 rounded-lg border border-white/[0.08] bg-white/[0.02] p-2">
-          <div className="relative shrink-0">
-            <button
-              type="button"
-              onClick={() => pickMedia(`stories:${item.id}`, item.media?.kind ?? "image")}
-              title={item.media ? "Replace" : "Add a photo"}
-              className="flex h-14 w-[2.1rem] items-center justify-center overflow-hidden rounded-md border border-white/[0.08] bg-white/[0.04] text-faint hover:border-gold/40"
-            >
-              {item.media && thumbOf(item.media) ? (
-                // eslint-disable-next-line @next/next/no-img-element -- a small thumbnail
-                <img src={thumbOf(item.media)} alt="" className="h-full w-full object-cover" />
-              ) : item.media?.kind === "video" ? (
-                <Play size={13} />
-              ) : (
-                <ImagePlus size={14} />
-              )}
-            </button>
-            {item.media && (
-              <button
-                type="button"
-                title="Remove the picture"
-                aria-label="Remove the picture"
-                onClick={() => patch(item.id, { media: null })}
-                className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-black/70 text-white shadow transition-colors hover:bg-red-500"
-              >
-                <X size={9} />
-              </button>
-            )}
-          </div>
+        <ItemRow key={item.id} items={card.items} index={index} noun="story" change={change}>
+          <RowPicture
+            media={item.media}
+            className="h-14 w-[2.1rem]"
+            empty={item.media?.kind === "video" ? <Play size={13} /> : <ImagePlus size={14} />}
+            replaceTitle="Replace"
+            removeTitle="Remove the picture"
+            onPick={() => pickMedia(`stories:${item.id}`, item.media?.kind ?? "image")}
+            onRemove={() => patch(item.id, { media: null })}
+          />
           <div className="min-w-0 flex-1 space-y-1">
             <TextInput value={item.caption} onChange={(caption) => patch(item.id, { caption }, `caption:${item.id}`)} placeholder={`Caption for story ${index + 1}`} />
             <button
@@ -882,173 +894,66 @@ function StoriesItems({
               <Play size={10} /> {item.media?.kind === "video" ? "Replace the clip" : "Use a clip"}
             </button>
           </div>
-          <div className="flex shrink-0 flex-col items-center gap-0.5">
-            <button type="button" title="Move up" disabled={index === 0} onClick={() => change((items) => move(items, index, index - 1))} className="text-faint hover:text-cream disabled:opacity-25">
-              <ArrowUp size={12} />
-            </button>
-            <button type="button" title="Remove this story" disabled={card.items.length <= 1} onClick={() => change((items) => items.filter((entry) => entry.id !== item.id))} className="text-faint hover:text-red-400 disabled:opacity-25">
-              <X size={12} />
-            </button>
-            <button type="button" title="Move down" disabled={index === card.items.length - 1} onClick={() => change((items) => move(items, index, index + 1))} className="text-faint hover:text-cream disabled:opacity-25">
-              <ArrowDown size={12} />
-            </button>
-          </div>
-        </div>
+        </ItemRow>
       ))}
       <div className="flex flex-wrap gap-x-4 gap-y-1">
-        <button type="button" onClick={() => pickMedia("stories:add", "image")} className="flex items-center gap-1 text-[12px] font-medium text-gold hover:underline">
-          <Plus size={13} /> Add photos
-        </button>
-        <button type="button" onClick={() => pickMedia("stories:add", "video")} className="flex items-center gap-1 text-[12px] font-medium text-gold hover:underline">
-          <Play size={12} /> Add a clip
-        </button>
+        <AddLink onClick={() => pickMedia("stories:add", "image")}>Add photos</AddLink>
+        <AddLink onClick={() => pickMedia("stories:add", "video")} icon={<Play size={12} />}>Add a clip</AddLink>
       </div>
     </div>
   );
 }
 
-type StackCardData = Extract<LookbookCard, { type: "stack" }>;
-
 /** A Stack card's settings and its cards, each a photo with a line under the stack: add, reorder, remove. */
-function StackItems({
-  card,
-  update,
-  set,
-  pickMedia,
-}: {
-  card: StackCardData;
-  update: InspectorProps["update"];
-  set: (patch: Partial<LookbookCard>, key?: string) => void;
-  pickMedia: InspectorProps["pickMedia"];
-}) {
-  const change = (fn: (items: StackCardData["items"]) => StackCardData["items"], key?: string) =>
-    update((current) => (current.type === "stack" ? { ...current, items: fn(current.items) } : current), key && `${card.id}:${key}`);
-  const patch = (id: string, fields: Partial<StackCardData["items"][number]>, key?: string) =>
-    change((items) => items.map((item) => (item.id === id ? { ...item, ...fields } : item)), key);
+function StackItems({ card, update, set, pickMedia }: SettingsProps<"stack">) {
+  const { change, patch } = itemEdits(card, update);
   return (
     <div className="space-y-2.5">
       <div className={HALVES}>
         <Field label="Size" hint="How big the stack is on a computer. A phone always fits it to the screen.">
-          <Segmented
-            value={card.size}
-            options={[
-              { id: "s", label: "S", title: "Small" },
-              { id: "m", label: "M", title: "Medium" },
-              { id: "l", label: "L", title: "Large" },
-            ]}
-            onChange={(size) => set({ size })}
-          />
+          <Segmented value={card.size} options={SIZES} onChange={(size) => set({ size })} />
         </Field>
-        <Field label="Counter" hint="“03 / 08” under the stack: which card is in front, of how many." inline>
-          <Toggle checked={card.showCount} onChange={(showCount) => set({ showCount })} />
-        </Field>
-        <Field label="Turn by itself" hint="Sends the front card to the back every few seconds, as well as on a tap. It waits while the pointer is over it." inline>
-          <Toggle checked={card.autoplay} onChange={(autoplay) => set({ autoplay })} />
-        </Field>
+        <ToggleField label="Counter" hint="“03 / 08” under the stack: which card is in front, of how many." checked={card.showCount} onChange={(showCount) => set({ showCount })} />
+        <ToggleField label="Turn by itself" hint="Sends the front card to the back every few seconds, as well as on a tap. It waits while the pointer is over it." checked={card.autoplay} onChange={(autoplay) => set({ autoplay })} />
         {card.autoplay && (
           <Field label="Every">
             <Range value={card.seconds} min={2} max={10} onChange={(seconds) => set({ seconds }, "seconds")} format={(value) => `${value}s`} />
           </Field>
         )}
-        <Field label="Heading" hint="A small heading and a title above the stack. Click them on the page to write." inline>
-          <Toggle checked={card.showHeading} onChange={(showHeading) => set({ showHeading })} />
-        </Field>
+        <ToggleField label="Heading" hint="A small heading and a title above the stack. Click them on the page to write." checked={card.showHeading} onChange={(showHeading) => set({ showHeading })} />
       </div>
       <p className="text-[11px] text-faint">A tap on the stack sends the front card to the back. Each card&apos;s line shows under the stack while it is in front.</p>
       {card.items.map((item, index) => (
-        <div key={item.id} className="flex items-start gap-2 rounded-lg border border-white/[0.08] bg-white/[0.02] p-2">
-          <div className="relative shrink-0">
-            <button
-              type="button"
-              onClick={() => pickMedia(`stack:${item.id}`, "image")}
-              title={item.media ? "Replace the photo" : "Add a photo"}
-              className="flex h-12 w-10 items-center justify-center overflow-hidden rounded-md border border-white/[0.08] bg-white/[0.04] text-[11px] font-semibold text-faint hover:border-gold/40"
-            >
-              {item.media && thumbOf(item.media) ? (
-                // eslint-disable-next-line @next/next/no-img-element -- a small thumbnail
-                <img src={thumbOf(item.media)} alt="" className="h-full w-full object-cover" />
-              ) : (
-                String(index + 1).padStart(2, "0")
-              )}
-            </button>
-            {item.media && (
-              <button
-                type="button"
-                title="Remove the photo"
-                aria-label="Remove the photo"
-                onClick={() => patch(item.id, { media: null })}
-                className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-black/70 text-white shadow transition-colors hover:bg-red-500"
-              >
-                <X size={9} />
-              </button>
-            )}
-          </div>
+        <ItemRow key={item.id} items={card.items} index={index} noun="card" change={change}>
+          <RowPicture
+            media={item.media}
+            className="h-12 w-10 text-[11px] font-semibold"
+            empty={String(index + 1).padStart(2, "0")}
+            onPick={() => pickMedia(`stack:${item.id}`, "image")}
+            onRemove={() => patch(item.id, { media: null })}
+          />
           <div className="min-w-0 flex-1">
             <TextInput value={item.caption} onChange={(caption) => patch(item.id, { caption }, `caption:${item.id}`)} placeholder={`Line for card ${index + 1}`} />
           </div>
-          <div className="flex shrink-0 flex-col items-center gap-0.5">
-            <button type="button" title="Move up" disabled={index === 0} onClick={() => change((items) => move(items, index, index - 1))} className="text-faint hover:text-cream disabled:opacity-25">
-              <ArrowUp size={12} />
-            </button>
-            <button type="button" title="Remove this card" disabled={card.items.length <= 1} onClick={() => change((items) => items.filter((entry) => entry.id !== item.id))} className="text-faint hover:text-red-400 disabled:opacity-25">
-              <X size={12} />
-            </button>
-            <button type="button" title="Move down" disabled={index === card.items.length - 1} onClick={() => change((items) => move(items, index, index + 1))} className="text-faint hover:text-cream disabled:opacity-25">
-              <ArrowDown size={12} />
-            </button>
-          </div>
-        </div>
+        </ItemRow>
       ))}
-      <button type="button" onClick={() => pickMedia("stack:add", "image")} className="flex items-center gap-1 text-[12px] font-medium text-gold hover:underline">
-        <Plus size={13} /> Add photos
-      </button>
+      <AddLink onClick={() => pickMedia("stack:add", "image")}>Add photos</AddLink>
     </div>
   );
 }
 
-type InfiniteCardData = Extract<LookbookCard, { type: "infinite" }>;
-
 /** An Infinite gallery's settings and its photos. */
-function InfiniteSettings({
-  card,
-  update,
-  set,
-  pickMedia,
-}: {
-  card: InfiniteCardData;
-  update: InspectorProps["update"];
-  set: (patch: Partial<LookbookCard>, key?: string) => void;
-  pickMedia: InspectorProps["pickMedia"];
-}) {
+function InfiniteSettings({ card, update, set, pickMedia }: SettingsProps<"infinite">) {
   return (
     <div className="space-y-2.5">
       <div className={HALVES}>
         <Field label="Drift" hint="When no one is moving through it, the world slowly drifts on by itself at this speed. Off keeps it still until someone scrolls or drags.">
-          <Segmented
-            value={card.speed}
-            options={[
-              { id: "off", label: "Off" },
-              { id: "slow", label: "Slow" },
-              { id: "medium", label: "Medium" },
-              { id: "fast", label: "Fast" },
-            ]}
-            onChange={(speed) => set({ speed })}
-          />
+          <Segmented value={card.speed} options={SPEEDS} onChange={(speed) => set({ speed })} />
         </Field>
         <Field label="Height" hint="How much of the screen the world takes. Never all of it, so the page can still be scrolled past it.">
-          <Segmented
-            value={card.height}
-            options={[
-              { id: "s", label: "S", title: "About half the screen" },
-              { id: "m", label: "M", title: "Most of the screen" },
-              { id: "l", label: "L", title: "Nearly all the screen" },
-            ]}
-            onChange={(height) => set({ height })}
-          />
+          <Segmented value={card.height} options={HEIGHTS} onChange={(height) => set({ height })} />
         </Field>
-        <Field label="Heading" hint="A small heading and a title above the field. Click them on the page to write." inline>
-          <Toggle checked={card.showHeading} onChange={(showHeading) => set({ showHeading })} />
-        </Field>
+        <ToggleField label="Heading" hint="A small heading and a title above the field. Click them on the page to write." checked={card.showHeading} onChange={(showHeading) => set({ showHeading })} />
       </div>
       <Field label="Density" hint="How full the world is. A few photos repeat to fill it, each time somewhere else.">
         <Range value={card.density ?? 100} min={20} max={200} step={5} onChange={(density) => set({ density }, "density")} format={(value) => `${value}%`} />
@@ -1067,38 +972,14 @@ function InfiniteSettings({
   );
 }
 
-type PassageCardData = Extract<LookbookCard, { type: "passage" }>;
-
 /** A Passage gallery's settings and its photos, each with the name shown under it at the front. */
-function PassageSettings({
-  card,
-  theme,
-  update,
-  set,
-  pickMedia,
-}: {
-  card: PassageCardData;
-  theme: ResolvedTheme;
-  update: InspectorProps["update"];
-  set: (patch: Partial<LookbookCard>, key?: string) => void;
-  pickMedia: InspectorProps["pickMedia"];
-}) {
-  const change = (fn: (items: PassageCardData["items"]) => PassageCardData["items"], key?: string) =>
-    update((current) => (current.type === "passage" ? { ...current, items: fn(current.items) } : current), key && `${card.id}:${key}`);
+function PassageSettings({ card, theme, update, set, pickMedia }: SettingsProps<"passage"> & { theme: ResolvedTheme }) {
+  const { change, patch } = itemEdits(card, update);
   return (
     <div className="space-y-2.5">
       <div className={HALVES}>
         <Field label="Walk" hint="The pace the passage walks on at by itself, the photos passing by on either side. Off keeps it still until someone scrolls or drags; either way the wheel moves along it.">
-          <Segmented
-            value={card.speed}
-            options={[
-              { id: "off", label: "Off" },
-              { id: "slow", label: "Slow" },
-              { id: "medium", label: "Medium" },
-              { id: "fast", label: "Fast" },
-            ]}
-            onChange={(speed) => set({ speed })}
-          />
+          <Segmented value={card.speed} options={SPEEDS} onChange={(speed) => set({ speed })} />
         </Field>
         <Field label="How many" hint="How many of the grid's cells hold a photo or a panel; the rest stay empty. A few photos repeat along the passage.">
           <Segmented
@@ -1112,19 +993,9 @@ function PassageSettings({
           />
         </Field>
         <Field label="Height" hint="How much of the screen the passage takes. Never all of it, so the page can still be scrolled past it.">
-          <Segmented
-            value={card.height}
-            options={[
-              { id: "s", label: "S", title: "About half the screen" },
-              { id: "m", label: "M", title: "Most of the screen" },
-              { id: "l", label: "L", title: "Nearly all the screen" },
-            ]}
-            onChange={(height) => set({ height })}
-          />
+          <Segmented value={card.height} options={HEIGHTS} onChange={(height) => set({ height })} />
         </Field>
-        <Field label="Colour panels" hint="Panels of colour hung among the photos, as on a gallery's painted walls." inline>
-          <Toggle checked={card.showTiles} onChange={(showTiles) => set({ showTiles })} />
-        </Field>
+        <ToggleField label="Colour panels" hint="Panels of colour hung among the photos, as on a gallery's painted walls." checked={card.showTiles} onChange={(showTiles) => set({ showTiles })} />
         {card.showTiles && (
           <Field label="Panel colour">
             <ColorField
@@ -1134,97 +1005,37 @@ function PassageSettings({
             />
           </Field>
         )}
-        <Field label="Heading" hint="A small heading and a title above the passage. Click them on the page to write." inline>
-          <Toggle checked={card.showHeading} onChange={(showHeading) => set({ showHeading })} />
-        </Field>
+        <ToggleField label="Heading" hint="A small heading and a title above the passage. Click them on the page to write." checked={card.showHeading} onChange={(showHeading) => set({ showHeading })} />
       </div>
       <p className="text-[11px] text-faint">
         Each photo&apos;s name shows under it when it is tapped and comes to the front. You can also click the name there, on the page, to write it.
       </p>
       {card.items.map((item, index) => (
-        <div key={item.id} className="flex items-start gap-2 rounded-lg border border-white/[0.08] bg-white/[0.02] p-2">
-          <button
-            type="button"
-            onClick={() => pickMedia(`passage:${item.id}`, "image")}
-            title={item.media ? "Replace the photo" : "Add a photo"}
-            className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md border border-white/[0.08] bg-white/[0.04] text-faint hover:border-gold/40"
-          >
-            {item.media ? (
-              // eslint-disable-next-line @next/next/no-img-element -- a small thumbnail
-              <img src={thumbOf(item.media)} alt="" className="h-full w-full object-cover" />
-            ) : (
-              <ImagePlus size={14} />
-            )}
-          </button>
+        <ItemRow key={item.id} items={card.items} index={index} noun="photo" keepOne={false} change={change}>
+          <RowPicture media={item.media} className="h-12 w-12" empty={<ImagePlus size={14} />} onPick={() => pickMedia(`passage:${item.id}`, "image")} />
           <div className="min-w-0 flex-1">
-            <TextInput value={item.caption} onChange={(caption) => change((items) => items.map((entry) => (entry.id === item.id ? { ...entry, caption } : entry)), `caption:${item.id}`)} placeholder={`Name of photo ${index + 1}`} />
+            <TextInput value={item.caption} onChange={(caption) => patch(item.id, { caption }, `caption:${item.id}`)} placeholder={`Name of photo ${index + 1}`} />
           </div>
-          <div className="flex shrink-0 flex-col items-center gap-0.5">
-            <button type="button" title="Move up" disabled={index === 0} onClick={() => change((items) => move(items, index, index - 1))} className="text-faint hover:text-cream disabled:opacity-25">
-              <ArrowUp size={12} />
-            </button>
-            <button type="button" title="Remove this photo" onClick={() => change((items) => items.filter((entry) => entry.id !== item.id))} className="text-faint hover:text-red-400">
-              <X size={12} />
-            </button>
-            <button type="button" title="Move down" disabled={index === card.items.length - 1} onClick={() => change((items) => move(items, index, index + 1))} className="text-faint hover:text-cream disabled:opacity-25">
-              <ArrowDown size={12} />
-            </button>
-          </div>
-        </div>
+        </ItemRow>
       ))}
-      <button type="button" onClick={() => pickMedia("passage:add", "image")} className="flex items-center gap-1 text-[12px] font-medium text-gold hover:underline">
-        <Plus size={13} /> Add photos
-      </button>
+      <AddLink onClick={() => pickMedia("passage:add", "image")}>Add photos</AddLink>
     </div>
   );
 }
 
-type OrbitCardData = Extract<LookbookCard, { type: "orbit" }>;
-
 /** An Orbit's settings and its photos. */
-function OrbitSettings({
-  card,
-  update,
-  set,
-  pickMedia,
-}: {
-  card: OrbitCardData;
-  update: InspectorProps["update"];
-  set: (patch: Partial<LookbookCard>, key?: string) => void;
-  pickMedia: InspectorProps["pickMedia"];
-}) {
+function OrbitSettings({ card, update, set, pickMedia }: SettingsProps<"orbit">) {
   return (
     <div className="space-y-2.5">
       <div className={HALVES}>
         <Field label="Turning" hint="How fast the ring of cards goes round. It slows under the mouse, and stops while a card is brought forward.">
-          <Segmented
-            value={card.speed}
-            options={[
-              { id: "off", label: "Off" },
-              { id: "slow", label: "Slow" },
-              { id: "medium", label: "Medium" },
-              { id: "fast", label: "Fast" },
-            ]}
-            onChange={(speed) => set({ speed })}
-          />
+          <Segmented value={card.speed} options={SPEEDS} onChange={(speed) => set({ speed })} />
         </Field>
         <Field label="Size" hint="How large the cards are on a computer. A phone always fits the ring to the screen.">
-          <Segmented
-            value={card.size}
-            options={[
-              { id: "s", label: "S", title: "Small" },
-              { id: "m", label: "M", title: "Medium" },
-              { id: "l", label: "L", title: "Large" },
-            ]}
-            onChange={(size) => set({ size })}
-          />
+          <Segmented value={card.size} options={SIZES} onChange={(size) => set({ size })} />
         </Field>
-        <Field label="Numbers" hint="“001”, “002”… in each card's corner." inline>
-          <Toggle checked={card.showNumbers} onChange={(showNumbers) => set({ showNumbers })} />
-        </Field>
-        <Field label="Heading" hint="A small heading and a title above the ring. Click them on the page to write." inline>
-          <Toggle checked={card.showHeading} onChange={(showHeading) => set({ showHeading })} />
-        </Field>
+        <ToggleField label="Numbers" hint="“001”, “002”… in each card's corner." checked={card.showNumbers} onChange={(showNumbers) => set({ showNumbers })} />
+        <ToggleField label="Heading" hint="A small heading and a title above the ring. Click them on the page to write." checked={card.showHeading} onChange={(showHeading) => set({ showHeading })} />
       </div>
       <GalleryItems card={card} update={update} pickMedia={pickMedia} max={ORBIT_MAX_CARDS} />
       <p className="text-[11px] text-faint">
@@ -1234,40 +1045,16 @@ function OrbitSettings({
   );
 }
 
-type ReelCardData = Extract<LookbookCard, { type: "reel" }>;
-
 /** An Elastic reel's settings and its photos. */
-function ReelSettings({
-  card,
-  update,
-  set,
-  pickMedia,
-}: {
-  card: ReelCardData;
-  update: InspectorProps["update"];
-  set: (patch: Partial<LookbookCard>, key?: string) => void;
-  pickMedia: InspectorProps["pickMedia"];
-}) {
+function ReelSettings({ card, update, set, pickMedia }: SettingsProps<"reel">) {
   return (
     <div className="space-y-2.5">
       <div className={HALVES}>
         <Field label="Height" hint="How much of the screen the dock takes.">
-          <Segmented
-            value={card.height}
-            options={[
-              { id: "s", label: "S", title: "About half the screen" },
-              { id: "m", label: "M", title: "Most of the screen" },
-              { id: "l", label: "L", title: "Nearly all the screen" },
-            ]}
-            onChange={(height) => set({ height })}
-          />
+          <Segmented value={card.height} options={HEIGHTS} onChange={(height) => set({ height })} />
         </Field>
-        <Field label="Names" hint="Each photo's name and its place (“03 / 08”) under the slice that is open." inline>
-          <Toggle checked={card.showCaptions} onChange={(showCaptions) => set({ showCaptions })} />
-        </Field>
-        <Field label="Heading" hint="A small heading and a title above the dock. Click them on the page to write." inline>
-          <Toggle checked={card.showHeading} onChange={(showHeading) => set({ showHeading })} />
-        </Field>
+        <ToggleField label="Names" hint="Each photo's name and its place (“03 / 08”) under the slice that is open." checked={card.showCaptions} onChange={(showCaptions) => set({ showCaptions })} />
+        <ToggleField label="Heading" hint="A small heading and a title above the dock. Click them on the page to write." checked={card.showHeading} onChange={(showHeading) => set({ showHeading })} />
       </div>
       <Field label="Swell" hint="How wide the open slice grows, and how far the neighbours give way. More opens the picture wider; less keeps the row even.">
         <Range value={card.swell ?? 100} min={40} max={180} step={5} onChange={(swell) => set({ swell }, "swell")} format={(value) => `${value}%`} />
@@ -1490,15 +1277,7 @@ const VALUE_HINTS: Record<ContactKind, { label: string; placeholder: string }> =
   link: { label: "Web address", placeholder: "https://yourbrand.com" },
 };
 
-function ContactButtons({
-  card,
-  update,
-  set,
-}: {
-  card: Extract<LookbookCard, { type: "contact" }>;
-  update: InspectorProps["update"];
-  set: (patch: Partial<LookbookCard>, key?: string) => void;
-}) {
+function ContactButtons({ card, update, set }: Omit<SettingsProps<"contact">, "pickMedia">) {
   const setButton = (id: string, patch: Partial<ContactButton>, key?: string) =>
     update(
       (current) => (current.type === "contact" ? { ...current, buttons: current.buttons.map((button) => (button.id === id ? { ...button, ...patch } : button)) } : current),
@@ -1539,12 +1318,8 @@ function ContactButtons({
           )}
         </div>
       ))}
-      <button type="button" onClick={add} className="flex items-center gap-1 text-[12px] font-medium text-gold hover:underline">
-        <Plus size={13} /> Add a button
-      </button>
-      <Field label="Keep the main button floating" hint="A WhatsApp-style button stays at the bottom of the screen as clients scroll." inline>
-        <Toggle checked={card.floating} onChange={(floating) => set({ floating })} />
-      </Field>
+      <AddLink onClick={add}>Add a button</AddLink>
+      <ToggleField label="Keep the main button floating" hint="A WhatsApp-style button stays at the bottom of the screen as clients scroll." checked={card.floating} onChange={(floating) => set({ floating })} />
     </>
   );
 }

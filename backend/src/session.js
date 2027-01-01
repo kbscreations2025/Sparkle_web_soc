@@ -185,15 +185,4 @@ async function checkSession(accessToken, refreshToken) {
   return { status: "ok", user: reverified.user, accessToken: refreshed.accessToken };
 }
 
-/**
- * The older yes-or-no form: the session, or null for anything else. Kept so a
- * caller that only needs "is there a session right now" has a simple shape.
- * Never use it to decide whether to end a session; use checkSession, which
- * tells "ended" apart from "couldn't check".
- */
-async function resolveSession(accessToken, refreshToken) {
-  const session = await checkSession(accessToken, refreshToken);
-  return session.status === "ok" ? { user: session.user, accessToken: session.accessToken } : null;
-}
-
-module.exports = { checkSession, resolveSession, peekVerifiedSession };
+module.exports = { checkSession, peekVerifiedSession };

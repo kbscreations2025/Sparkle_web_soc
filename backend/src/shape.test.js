@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const sharp = require("sharp");
 
 // Stand-ins for everything outside the app; the requests to OpenRouter are the app's own, caught on their way out.
+require("./storage/r2").uploadObject = async () => {};
 require("./secrets").decryptSecret = () => "key";
 const Tenant = require("./models/tenant");
 Tenant.loadProvider = async () => ({ credential: {} });

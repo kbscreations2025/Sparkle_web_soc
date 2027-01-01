@@ -11,11 +11,8 @@ const dataScopeSchema = new mongoose.Schema(
     kind: { type: String, enum: SCOPE_KINDS, default: "own" },
     userIds: { type: [mongoose.Schema.Types.ObjectId], ref: "User", default: [] },
 
-    // Optional limiters — an *absent* field means "no limit", which is why none
-    // of these carry a default. Writing `toolKeys: []` would read as "no tools".
-    toolKeys: { type: [String] },
+    /** Nothing older than this. Absent means no limit. */
     notBefore: Date,
-    canExport: Boolean,
 
     grantedByUserId: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     grantedAt: Date,

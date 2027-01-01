@@ -18,25 +18,23 @@ import {
   refineSketchToImage,
   SKETCH_TO_IMAGE_MODELS,
   DEFAULT_SKETCH_TO_IMAGE_MODEL,
-  toModelOptions,
   type SketchDrawingType,
-  type SketchToImageModelId,
 } from "@/lib/api";
 import { PHOTO_COUNT_OPTIONS, DEFAULT_PHOTO_COUNT } from "@/lib/jewelryConfigurator";
 import { useStoredImageCount } from "@/lib/useStoredImageCount";
 import { compressImage, makeThumbnail } from "@/lib/image";
 import { useLibraryPicker } from "@/lib/library";
 import { SKETCH_NOTE_IDEAS } from "@/lib/ideas";
+import { useFileDrop } from "@/lib/useFileDrop";
 import { useGenerationWorkspace } from "@/lib/useGenerationWorkspace";
 import { useAuth } from "@/lib/auth-context";
-import { useModelQuality } from "@/lib/useModelQuality";
+import { useModelPicker } from "@/lib/useModelPicker";
 import { can } from "@/lib/permissions";
 import { ToolAccessNotice } from "@/components/studio/ToolAccessNotice";
 import { PasteImages } from "@/components/studio/PasteImages";
 import { cn } from "@/lib/utils";
 
 const PERMISSION = "tool.sketch_to_image.run";
-const MODEL_OPTIONS = toModelOptions(SKETCH_TO_IMAGE_MODELS);
 
 /** Several views of one piece go to the model together, so it sees the whole design. */
 const MAX_SKETCHES = 6;
@@ -56,12 +54,10 @@ const DRAWING_TYPES: readonly { value: SketchDrawingType; label: string; short: 
 function DrawingTypeSelector({
   value,
   onChange,
-  disabled,
   className,
 }: {
   value: SketchDrawingType;
   onChange: (value: SketchDrawingType) => void;
-  disabled?: boolean;
   className?: string;
 }) {
   return (
@@ -84,10 +80,9 @@ function DrawingTypeSelector({
               role="radio"
               aria-checked={active}
               onClick={() => onChange(option.value)}
-              disabled={disabled}
               title={option.title}
               className={cn(
-                "flex h-5 items-center rounded-md px-1.5 text-[10px] font-medium whitespace-nowrap transition-colors disabled:opacity-40",
+                "flex h-5 items-center rounded-md px-1.5 text-[10px] font-medium whitespace-nowrap transition-colors",
                 active ? "bg-gold/15 text-gold" : "text-muted hover:bg-white/[0.06] hover:text-cream"
               )}
             >
@@ -124,15 +119,15 @@ export default function SketchToImagePage() {
 
   const [sketches, setSketches] = useState<string[]>([]);
   const [notes, setNotes] = useState("");
-  const [model, setModel] = useState<SketchToImageModelId>(DEFAULT_SKETCH_TO_IMAGE_MODEL);
-  const [quality, setQuality] = useModelQuality(model);
+  const picker = useModelPicker(SKETCH_TO_IMAGE_MODELS, DEFAULT_SKETCH_TO_IMAGE_MODEL);
+  const { value: model, quality } = picker;
   // Not remembered between visits on purpose: a CAD choice left on would turn
   // the next hand sketch into a multi-view sheet without anyone noticing.
   const [drawingType, setDrawingType] = useState<SketchDrawingType>("sketch");
   const isCad = drawingType === "cad";
   // Shared with the other photo tools — see useStoredImageCount.
   const [count, setCount] = useStoredImageCount("photo", PHOTO_COUNT_OPTIONS, DEFAULT_PHOTO_COUNT);
-  const [dragging, setDragging] = useState(false);
+  const { dragging, dropProps } = useFileDrop((transfer) => void accept([...transfer.files]));
   const [preview, setPreview] = useState<PreviewImage | null>(null);
   /** Whether the blank drawing sheet is open, for a design with no sketch to upload. */
   const [drawing, setDrawing] = useState(false);
@@ -200,16 +195,11 @@ export default function SketchToImagePage() {
     return (
       <GenerationResults
         workspace={workspace}
-        modelOptions={MODEL_OPTIONS}
-        modelValue={model}
-        onModelChange={setModel}
-        qualityValue={quality}
-        onQualityChange={setQuality}
+        picker={picker}
         hints={REFINE_HINTS}
         busyLabel={`Rendering ${count > 1 ? `${count} images` : "your sketch"}…`}
         resetLabel="New render"
         downloadName="render.png"
-        modelLabel={SKETCH_TO_IMAGE_MODELS.find((entry) => entry.id === model)?.label}
         // Switch here, pick your sketch in the thread and send, to render it the other way.
         composerControls={
           <InlineDropdown
@@ -259,16 +249,7 @@ export default function SketchToImagePage() {
             </div>
 
             <div
-              onDragOver={(event) => {
-                event.preventDefault();
-                setDragging(true);
-              }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={(event) => {
-                event.preventDefault();
-                setDragging(false);
-                accept([...event.dataTransfer.files]);
-              }}
+              {...dropProps}
               className={cn("rounded-xl p-3", uploadFrame({ dragging, filled: sketches.length > 0 }))}
             >
               {sketches.length === 0 ? (
@@ -382,7 +363,7 @@ export default function SketchToImagePage() {
               // dropping it on the uploader, just without leaving the keyboard.
               onPasteImage={(file) => accept([file])}
               footerStart={<ImageCountSelector count={count} onChange={setCount} options={PHOTO_COUNT_OPTIONS} />}
-              footerEnd={<InlineModelSelect models={SKETCH_TO_IMAGE_MODELS} value={model} onChange={setModel} showQuality quality={quality} onQualityChange={setQuality} />}
+              footerEnd={<InlineModelSelect {...picker} />}
             />
 
             {/* The drawing type picks the prompt, so it sits beside the button

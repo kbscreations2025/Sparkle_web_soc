@@ -7,31 +7,23 @@ import { ImageCountSelector } from "@/components/studio/ImageCountSelector";
 import { InlineModelSelect } from "@/components/studio/InlineModelSelect";
 import { AspectChips } from "@/components/studio/AspectChips";
 import { OptionChips } from "@/components/studio/OptionChips";
-import { PromptCard } from "@/components/studio/PromptCard";
+import { PromptCard, StarterIdeas } from "@/components/studio/PromptCard";
 import { ErrorBanner, OpeningRun, RunButton } from "@/components/studio/ToolChrome";
-import { UploadZone, type UploadItem } from "@/components/studio/UploadZone";
-import { ImagePreviewLayer, type PreviewImage } from "@/components/studio/ImagePreviewLayer";
+import { UploadZone } from "@/components/studio/UploadZone";
+import { ImagePreviewLayer } from "@/components/studio/ImagePreviewLayer";
 import { ToolAccessNotice } from "@/components/studio/ToolAccessNotice";
-import {
-  charmStory,
-  refineCharmStory,
-  IMAGE_EDIT_MODELS,
-  DEFAULT_IMAGE_EDIT_MODEL,
-  toModelOptions,
-  type ImageEditModelId,
-} from "@/lib/api";
+import { charmStory, refineCharmStory, IMAGE_EDIT_MODELS, DEFAULT_IMAGE_EDIT_MODEL } from "@/lib/api";
 import { CAMPAIGN_ASPECTS } from "@/lib/campaignOptions";
 import { CHARM_COUNT_OPTIONS, CHARM_METALS, MAX_CHARMS } from "@/lib/charmStory";
 import { makeThumbnail } from "@/lib/image";
 import { useKitOpensInChat } from "@/lib/useKitOpensInChat";
-import { filesToUploadItems, uploadErrorMessage } from "@/lib/uploads";
+import { useUploadList } from "@/lib/uploads";
 import { useGenerationWorkspace, type RefineRequest } from "@/lib/useGenerationWorkspace";
 import { useAuth } from "@/lib/auth-context";
-import { useModelQuality } from "@/lib/useModelQuality";
+import { useModelPicker } from "@/lib/useModelPicker";
 import { can } from "@/lib/permissions";
 
 const PERMISSION = "tool.marketing_kit.run";
-const MODEL_OPTIONS = toModelOptions(IMAGE_EDIT_MODELS);
 
 const HINTS = ["Bunch the charms closer together", "More natural, softer daylight", "Less polished, more candid", "Move the camera closer"];
 
@@ -65,14 +57,17 @@ function CharmShotsWorkspace() {
   const { user } = useAuth();
   const kitLink = useKitOpensInChat("/marketing-kit/charms");
 
-  const [charms, setCharms] = useState<UploadItem[]>([]);
-  const [charmPreview, setCharmPreview] = useState<PreviewImage | null>(null);
+  const photos = useUploadList({
+    max: MAX_CHARMS,
+    tooMany: `Up to ${MAX_CHARMS} charms at a time — the extra ones were left out.`,
+  });
+  const charms = photos.items;
   const [metal, setMetal] = useState<string>("match");
   const [description, setDescription] = useState("");
   const [aspect, setAspect] = useState<string>("portrait");
   const [count, setCount] = useState(4);
-  const [model, setModel] = useState<ImageEditModelId>(DEFAULT_IMAGE_EDIT_MODEL);
-  const [quality, setQuality] = useModelQuality(model);
+  const picker = useModelPicker(IMAGE_EDIT_MODELS, DEFAULT_IMAGE_EDIT_MODEL);
+  const { value: model, quality } = picker;
 
   const onRefine = useCallback((body: RefineRequest) => refineCharmStory({ ...body, model, quality }), [model, quality]);
 
@@ -86,20 +81,7 @@ function CharmShotsWorkspace() {
     return <ToolAccessNotice tool="Marketing Kit" />;
   }
 
-  async function addCharms(files: File[]) {
-    try {
-      const added = await filesToUploadItems(files);
-      setCharms((current) => {
-        const next = [...current, ...added];
-        if (next.length > MAX_CHARMS) {
-          workspace.setError(`Up to ${MAX_CHARMS} charms at a time — the extra ones were left out.`);
-        }
-        return next.slice(0, MAX_CHARMS);
-      });
-    } catch (err) {
-      workspace.setError(uploadErrorMessage(err));
-    }
-  }
+  const addCharms = (files: File[]) => photos.add(files, workspace.setError);
 
   const brief = description.trim();
   const ready = charms.length > 0;
@@ -137,16 +119,11 @@ function CharmShotsWorkspace() {
     return (
       <GenerationResults
         workspace={workspace}
-        modelOptions={MODEL_OPTIONS}
-        modelValue={model}
-        onModelChange={setModel}
-        qualityValue={quality}
-        onQualityChange={setQuality}
+        picker={picker}
         hints={HINTS}
         busyLabel={`Styling ${count > 1 ? `${count} charm shots` : "your charm shot"}…`}
         resetLabel="New charm shots"
         downloadName="charm-shot.png"
-        modelLabel={IMAGE_EDIT_MODELS.find((entry) => entry.id === model)?.label}
       />
     );
   }
@@ -179,7 +156,7 @@ function CharmShotsWorkspace() {
                     <div key={charm.id} className="relative h-16 w-16 shrink-0 rounded-lg border border-white/[0.10] bg-white p-1">
                       <button
                         type="button"
-                        onClick={() => setCharmPreview({ src: charm.dataUrl, key: charm.id })}
+                        onClick={() => photos.open(charm)}
                         title={charm.name}
                         className="block h-full w-full"
                       >
@@ -189,7 +166,7 @@ function CharmShotsWorkspace() {
                       <button
                         type="button"
                         aria-label="Remove charm"
-                        onClick={() => setCharms((current) => current.filter((entry) => entry.id !== charm.id))}
+                        onClick={() => photos.remove(charm.id)}
                         className="absolute right-0.5 top-0.5 rounded-full bg-black/50 p-0.5 text-white/70 hover:text-white"
                       >
                         <X size={10} />
@@ -214,22 +191,9 @@ function CharmShotsWorkspace() {
                 placeholder="e.g. on a sunlit beach towel with seashells, soft peach light — leave empty for our curated scenes"
                 onPasteImage={(file) => addCharms([file])}
                 footerStart={<ImageCountSelector count={count} onChange={setCount} options={CHARM_COUNT_OPTIONS} />}
-                footerEnd={<InlineModelSelect models={IMAGE_EDIT_MODELS} value={model} onChange={setModel} showQuality quality={quality} onQualityChange={setQuality} />}
+                footerEnd={<InlineModelSelect {...picker} />}
               />
-              {!brief && (
-                <div className="flex flex-wrap gap-1.5">
-                  {BRIEF_IDEAS.map((idea) => (
-                    <button
-                      key={idea}
-                      type="button"
-                      onClick={() => setDescription(idea)}
-                      className="rounded-full border border-white/[0.10] px-2.5 py-1 text-[10.5px] text-faint transition-colors hover:border-gold/30 hover:text-cream"
-                    >
-                      {idea}
-                    </button>
-                  ))}
-                </div>
-              )}
+              {!brief && <StarterIdeas ideas={BRIEF_IDEAS} onPick={setDescription} />}
             </div>
 
             <RunButton onClick={handleGenerate} disabled={!ready} icon={<Sparkles size={14} />}>
@@ -239,11 +203,7 @@ function CharmShotsWorkspace() {
         </div>
       </div>
 
-      <ImagePreviewLayer
-        preview={charmPreview}
-        onClose={() => setCharmPreview(null)}
-        onSave={(marked, key) => setCharms((current) => current.map((item) => (item.id === key ? { ...item, dataUrl: marked } : item)))}
-      />
+      <ImagePreviewLayer {...photos.preview} />
     </div>
   );
 }

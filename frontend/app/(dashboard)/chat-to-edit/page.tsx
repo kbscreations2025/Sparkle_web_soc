@@ -11,8 +11,7 @@ import { ChatInputBar } from "@/components/studio/ChatInputBar";
 import { ReadOnlyChatNotice } from "@/components/studio/ReadOnlyChatNotice";
 import { usePhotoPicker } from "@/components/studio/SinglePhotoUpload";
 import { StudioSplitLayout } from "@/components/studio/StudioSplitLayout";
-import { AnnotationOverlay } from "@/components/studio/AnnotationOverlay";
-import { AnnotationLayer } from "@/components/studio/AnnotationLayer";
+import { AnnotationLayer, StageAnnotation } from "@/components/studio/AnnotationLayer";
 import { ToolHeader } from "@/components/studio/ToolHeader";
 import { turnImages, type ChatMsg } from "@/components/studio/chat";
 import {
@@ -487,13 +486,7 @@ export default function ChatToEditPage() {
               </div>
             )}
 
-            {annotating && annotating.target === "stage" && (
-              <AnnotationOverlay
-                src={annotating.src}
-                onAttach={attach.saveAnnotation}
-                onClose={() => setAnnotating(null)}
-              />
-            )}
+            <StageAnnotation attachments={attach} />
           </>
         }
       />

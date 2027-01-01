@@ -155,9 +155,8 @@ router.patch(
     /*
      * The shared validator, not a hand-rolled copy. The copy that used to
      * live here checked the kind and the member ids but knew nothing about
-     * `toolKeys`, `notBefore` or `canExport` — so saving a member through
-     * this route silently dropped their tool limiter, and resultReadFilter
-     * reads a missing limiter as no limit at all.
+     * `notBefore`, so saving a member through this route silently dropped
+     * their limit, and reachFilter reads a missing one as no limit at all.
      */
     const scope = await validateScope(dataScope, tenantId);
     if (scope.error) return bad(res, scope.error);

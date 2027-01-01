@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const ownerFields = require("./ownerFields");
 
 /**
  * A Live Lookbook: an animated marketing page built out of cards, shared as a
@@ -45,9 +46,7 @@ const publishedSchema = new mongoose.Schema(
 
 const lookbookSchema = new mongoose.Schema(
   {
-    tenantId: { type: mongoose.Schema.Types.ObjectId, ref: "Tenant", required: true },
-    userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
-    userName: { type: String, required: true, trim: true, maxlength: 200 },
+    ...ownerFields,
 
     /** The person's name for the page. Also its title on the web, unless the page sets its own. */
     title: { type: String, default: "Untitled lookbook", trim: true, maxlength: 200 },

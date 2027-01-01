@@ -6,7 +6,8 @@ import { AnimatePresence, motion } from "framer-motion";
 import { CheckCircle2, TriangleAlert, X } from "lucide-react";
 import type { QueuedJob } from "@/lib/api";
 import { useJobs } from "@/lib/jobs-context";
-import { conversationHref, TOOL_LABELS } from "@/lib/nav";
+import { jobHref } from "@/lib/marketingKits";
+import { TOOL_LABELS } from "@/lib/nav";
 import { formatDuration } from "@/lib/job-progress";
 import { cn } from "@/lib/utils";
 import { useThumbnail } from "@/lib/thumbnail";
@@ -61,7 +62,7 @@ export function JobToasts() {
 
 function JobToast({ job, onDismiss }: { job: QueuedJob; onDismiss: () => void }) {
   const failed = job.status !== "completed";
-  const href = conversationHref(job.tool, job.result?.conversationId, job.result?.modelLabel, job.request?.mode);
+  const href = jobHref(job);
   // The result's stored thumbnail, not the result itself: this icon is 36px
   // and the result is often a 4K original. `job.preview` (the input photo)
   // only when there's no result to show.

@@ -6,14 +6,32 @@ const MAX_SIDE = 2048;
 /** High enough that retouching detail survives the round trip. */
 const JPEG_QUALITY = 0.88;
 
+/** The picture formats a browser can show, by the extension an Office file stores them under. */
+export const IMAGE_TYPES: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  bmp: "image/bmp",
+};
+
 /**
  * Shrinks and re-encodes a picked file to a data URI before it is uploaded.
  *
  * Phone photos are routinely 8–12MB, which is slow to send and no more useful
- * to the model than a 2048px version. Falls back to the untouched file if
- * canvas encoding fails, so a strange format still gets a chance upstream.
+ * to the model than a 2048px version.
  */
 export function compressImage(file: File): Promise<string> {
+  return reencode(file, MAX_SIDE, "image/jpeg", JPEG_QUALITY);
+}
+
+/**
+ * `file` redrawn with its long edge at most `maxSide`. Falls back to the
+ * untouched file if canvas encoding fails, so a strange format still gets a
+ * chance upstream.
+ */
+function reencode(file: File, maxSide: number, type: string, quality?: number): Promise<string> {
   return new Promise((resolve, reject) => {
     const objectUrl = URL.createObjectURL(file);
     const img = new Image();
@@ -26,7 +44,7 @@ export function compressImage(file: File): Promise<string> {
     img.onload = () => {
       URL.revokeObjectURL(objectUrl);
 
-      const scale = Math.min(1, MAX_SIDE / Math.max(img.width, img.height));
+      const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
       const canvas = document.createElement("canvas");
       canvas.width = Math.round(img.width * scale);
       canvas.height = Math.round(img.height * scale);
@@ -42,13 +60,10 @@ export function compressImage(file: File): Promise<string> {
       canvas.toBlob(
         (blob) => {
           if (!blob) return resolve(readAsDataUrl(file)); // unsupported encoder — send the original
-          const reader = new FileReader();
-          reader.onload = () => resolve(String(reader.result));
-          reader.onerror = () => resolve(readAsDataUrl(file));
-          reader.readAsDataURL(blob);
+          resolve(readAsDataUrl(blob).catch(() => readAsDataUrl(file)));
         },
-        "image/jpeg",
-        JPEG_QUALITY
+        type,
+        quality
       );
     };
 
@@ -65,34 +80,7 @@ export function compressImage(file: File): Promise<string> {
 export function compressGraphic(file: File, maxSide = 1600): Promise<string> {
   if (file.type === "image/svg+xml") return readAsDataUrl(file);
   const transparent = ["image/png", "image/webp", "image/gif"].includes(file.type);
-  if (!transparent) return compressImage(file);
-
-  return new Promise((resolve, reject) => {
-    const objectUrl = URL.createObjectURL(file);
-    const img = new Image();
-    img.onerror = () => {
-      URL.revokeObjectURL(objectUrl);
-      reject(new Error(`Could not read ${file.name}`));
-    };
-    img.onload = () => {
-      URL.revokeObjectURL(objectUrl);
-      const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.round(img.width * scale);
-      canvas.height = Math.round(img.height * scale);
-      const context = canvas.getContext("2d");
-      if (!context) return resolve(readAsDataUrl(file));
-      context.drawImage(img, 0, 0, canvas.width, canvas.height);
-      canvas.toBlob((blob) => {
-        if (!blob) return resolve(readAsDataUrl(file));
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = () => resolve(readAsDataUrl(file));
-        reader.readAsDataURL(blob);
-      }, "image/png");
-    };
-    img.src = objectUrl;
-  });
+  return transparent ? reencode(file, maxSide, "image/png") : compressImage(file);
 }
 
 /** Long edge of a queue thumbnail. Enough to recognise a piece, not to inspect it. */
@@ -128,10 +116,7 @@ export function makeThumbnail(dataUrl: string): Promise<string | null> {
       canvas.toBlob(
         (blob) => {
           if (!blob) return resolve(null);
-          const reader = new FileReader();
-          reader.onload = () => resolve(String(reader.result));
-          reader.onerror = () => resolve(null);
-          reader.readAsDataURL(blob);
+          resolve(readAsDataUrl(blob).catch(() => null));
         },
         "image/jpeg",
         THUMB_QUALITY
@@ -141,11 +126,12 @@ export function makeThumbnail(dataUrl: string): Promise<string | null> {
   });
 }
 
-function readAsDataUrl(file: File): Promise<string> {
+/** A file's bytes as a data URI, untouched. A picked file that can't be read is named in the error. */
+export function readAsDataUrl(file: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error(`Could not read ${file.name}`));
+    reader.onerror = () => reject(file instanceof File ? new Error(`Could not read ${file.name}`) : reader.error);
     reader.readAsDataURL(file);
   });
 }

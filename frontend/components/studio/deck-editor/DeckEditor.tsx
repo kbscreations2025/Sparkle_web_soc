@@ -158,16 +158,17 @@ export function DeckEditor({
     return () => stage.removeEventListener("wheel", onWheel);
   }, []);
 
-  // Saved once a change settles, rather than once per frame of a drag.
-  const first = useRef(true);
   useEffect(() => {
     if (latestRef) latestRef.current = design;
   }, [design, latestRef]);
+
+  // Saved once a change settles, rather than once per frame of a drag. Opening a deck changes nothing, so it saves
+  // nothing. Told by the last values seen and not by a "first run" flag: `next dev` runs every effect twice.
+  const seen = useRef<{ design: DeckDesign; onSave: typeof onSave } | null>(null);
   useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
+    const last = seen.current;
+    seen.current = { design, onSave };
+    if (!last || (last.design === design && last.onSave === onSave)) return;
     const timer = setTimeout(() => onSave(design), 700);
     return () => clearTimeout(timer);
   }, [design, onSave]);

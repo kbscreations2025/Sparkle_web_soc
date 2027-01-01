@@ -37,7 +37,6 @@ export function CreateLookbookDialog({
   heading = "Name your lookbook",
   note,
   beforeCreate,
-  footer,
 }: {
   start: LookbookStart;
   onClose: () => void;
@@ -49,8 +48,6 @@ export function CreateLookbookDialog({
    * saves the open lookbook here, so leaving it never loses an edit.
    */
   beforeCreate?: () => Promise<boolean>;
-  /** Below the button, e.g. a link to somewhere else. */
-  footer?: ReactNode;
 }) {
   const router = useRouter();
   const [name, setName] = useState("");
@@ -128,7 +125,6 @@ export function CreateLookbookDialog({
             {busy ? <Loader2 size={15} className="animate-spin" /> : <Plus size={15} />}
             Create and start editing
           </button>
-          {footer}
         </form>
       </div>
     </div>,

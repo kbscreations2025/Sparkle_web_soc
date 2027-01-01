@@ -6,12 +6,13 @@ import { ErrorBanner, OpeningRun } from "./ToolChrome";
 import { ChatInputBar } from "./ChatInputBar";
 import { GenerationStage } from "./GenerationStage";
 import { StudioSplitLayout } from "./StudioSplitLayout";
-import { AnnotationOverlay } from "./AnnotationOverlay";
-import { AnnotationLayer } from "./AnnotationLayer";
+import { AnnotationLayer, StageAnnotation } from "./AnnotationLayer";
 import { ToolHeader } from "./ToolHeader";
 import { ReadOnlyChatNotice } from "./ReadOnlyChatNotice";
+import { toModelOptions } from "@/lib/api";
 import { chatIdeas } from "@/lib/ideas";
 import type { useGenerationWorkspace } from "@/lib/useGenerationWorkspace";
+import type { ModelPicker } from "@/lib/useModelPicker";
 
 /**
  * The screen every generate-then-refine tool shows once it has run: the result
@@ -22,41 +23,22 @@ import type { useGenerationWorkspace } from "@/lib/useGenerationWorkspace";
  */
 export function GenerationResults<TModel extends string>({
   workspace,
-  modelOptions,
-  modelValue,
-  onModelChange,
-  qualityValue,
-  onQualityChange,
+  picker,
   hints,
   busyLabel,
   resetLabel = "Start over",
   downloadName = "generated.png",
-  modelLabel,
-  checkerboard,
   onReset,
   composerControls,
 }: {
   workspace: ReturnType<typeof useGenerationWorkspace>;
-  modelOptions: readonly {
-    value: TModel;
-    label: string;
-    quality?: string;
-    qualities?: readonly string[];
-  }[];
-  modelValue: TModel;
-  onModelChange: (value: TModel) => void;
-  /** The output size for a refinement — see ChatInputBar. */
-  qualityValue?: string;
-  onQualityChange?: (quality: string) => void;
+  /** The page's own model and output size, which a refinement runs on too. */
+  picker: ModelPicker<TModel>;
   /** The page's own quick changes, first in the composer's list of ideas. */
   hints?: string[];
   busyLabel: string;
   resetLabel?: string;
   downloadName?: string;
-  /** Shown as a badge beside the result count. */
-  modelLabel?: string;
-  /** Show results over a checkerboard — for a tool whose results can be transparent. */
-  checkerboard?: boolean;
   /** Replaces the header's "start over" — for a page that returns to its own view instead. */
   onReset?: () => void;
   /** A tool's own settings for the next turn, shown in the composer — see ChatInputBar's `extraControls`. */
@@ -88,6 +70,8 @@ export function GenerationResults<TModel extends string>({
   } = workspace;
 
   const { annotating, setAnnotating } = attach;
+  /** Shown as a badge beside the result count. */
+  const modelLabel = picker.models.find((entry) => entry.id === picker.value)?.label;
 
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden">
@@ -144,11 +128,11 @@ export function GenerationResults<TModel extends string>({
                 onRemoveAttachment={attach.removeAttachment}
                 onAttachFiles={attach.addReferenceImages}
                 onPasteImage={(file) => attach.addReferenceImages([file])}
-                modelOptions={modelOptions}
-                modelValue={modelValue}
-                onModelChange={onModelChange}
-                qualityValue={qualityValue}
-                onQualityChange={onQualityChange}
+                modelOptions={toModelOptions(picker.models)}
+                modelValue={picker.value}
+                onModelChange={picker.onChange}
+                qualityValue={picker.quality}
+                onQualityChange={picker.onQualityChange}
                 placeholder={displayImg ? "Tap for ideas, or describe a change…" : "Waiting for the first result…"}
                 ideas={chatIdeas(workspace.tool, hints)}
                 extraControls={composerControls}
@@ -170,19 +154,12 @@ export function GenerationResults<TModel extends string>({
               busyLabel={busyLabel}
               emptyLabel="Nothing yet"
               downloadName={downloadName}
-              checkerboard={checkerboard}
               onExpand={annotating ? undefined : setLightboxSrc}
               // Marking up an image only makes sense as the start of a turn.
               onAnnotate={readOnly || annotating || !displayImg ? undefined : (src) => setAnnotating({ src, target: "stage" })}
             />
 
-            {annotating && annotating.target === "stage" && (
-              <AnnotationOverlay
-                src={annotating.src}
-                onAttach={attach.saveAnnotation}
-                onClose={() => setAnnotating(null)}
-              />
-            )}
+            <StageAnnotation attachments={attach} />
           </>
         }
       />

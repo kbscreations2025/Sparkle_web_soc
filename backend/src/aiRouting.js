@@ -280,7 +280,7 @@ async function routeTextCall({ tenant, provider = "gemini", modelId, prompt, ima
  * The two providers take differently shaped inputs: Gemini gets its SDK
  * `image`/`config`, OpenRouter gets the raw `views` and plain settings.
  */
-async function routeVideoCall({ tenant, provider = "gemini", modelId, prompt, image, config, views, frames, generateAudio, onPoll }) {
+async function routeVideoCall({ tenant, provider = "gemini", modelId, prompt, image, config, views, frames, generateAudio }) {
   return runOnCandidates(tenant, candidatesFor(tenant, provider, modelId), noKeyMessage(provider), ({ entry, mod, apiKey, modelId: resolvedModelId }) =>
     entry.provider === "openrouter"
       ? mod.generateVideo({
@@ -295,9 +295,8 @@ async function routeVideoCall({ tenant, provider = "gemini", modelId, prompt, im
           aspectRatio: config.aspectRatio,
           resolution: config.resolution,
           durationSeconds: config.durationSeconds,
-          onPoll,
         })
-      : mod.generateVideo({ apiKey, modelId: resolvedModelId, prompt, image, config, onPoll })
+      : mod.generateVideo({ apiKey, modelId: resolvedModelId, prompt, image, config })
   );
 }
 

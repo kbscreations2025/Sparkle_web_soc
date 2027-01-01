@@ -356,10 +356,3 @@ export function conversationHref(
   const path = workspacePathFor(tool, modelLabel, mode);
   return path && conversationId ? `${path}?conversationId=${conversationId}` : null;
 }
-
-/**
- * Announced on the dashboard but not built. No permission and no nav pill:
- * granting one would reveal a pill that leads nowhere. Once built, an entry
- * moves up to TOOLS with its `href` and `permission`.
- */
-export const UPCOMING_TOOLS: Tool[] = [];
